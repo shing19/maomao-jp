@@ -58,6 +58,8 @@ try {
   ok(r.status === 206 && (await r.arrayBuffer()).byteLength === 10, '公网后缀 Range 应返回末尾 10 字节');
   r = await fetch(base + '/video/h264.mp4', { headers: { range: 'bytes=999999-' } });
   ok(r.status === 416, '公网越界 Range 应返回 416');
+  r = await fetch(base + '/video/h264.mp4', { method: 'HEAD' });
+  ok(r.status === 200 && r.headers.get('content-length') === String(fakeVideo.length) && (await r.arrayBuffer()).byteLength === 0, '公网 HEAD 应只返回长度不返回内容');
   r = await fetch(base + '/video/hevc.mp4');
   ok(r.status === 404, '缺失的 hevc 媒体应 404');
   r = await fetch(base + '/server.mjs');
@@ -76,6 +78,8 @@ try {
   }
   r = await fetch(base + '/video/01.mp4', { headers: { range: 'bytes=100-199' } });
   ok(r.status === 206 && r.headers.get('content-range') === `bytes 100-199/${fakeVideo.length}` && (await r.arrayBuffer()).byteLength === 100, '本机视频 Range 应返回 206');
+  r = await fetch(base + '/video/01.mp4', { method: 'HEAD' });
+  ok(r.status === 200 && r.headers.get('content-length') === String(fakeVideo.length) && (await r.arrayBuffer()).byteLength === 0, '本机视频 HEAD 应只返回长度不返回内容');
   // fetch 会规范化 ..，这里用原始请求行
   const raw = await new Promise((res, rej) => http.get(base + '/', { path: '/..%2fserver.mjs' }, (m) => { m.resume(); res(m.statusCode); }).on('error', rej));
   ok(raw === 404, '本机路径穿越应 404');
