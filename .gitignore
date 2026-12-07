@@ -1,0 +1,19 @@
+# Video & media files (never commit raw or encoded videos)
+*.mp4
+*.mkv
+*.mov
+*.webm
+*.avi
+*.m4v
+*.ts
+video/
+
+# Local verification screenshots, private deploy manifests & temp artifacts
+evidence/
+deploy/manifest.json
+
+# Dependencies & OS/env files
+node_modules/
+.DS_Store
+.env
+.env.*

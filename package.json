@@ -1,0 +1,1 @@
+{ "name": "jp-learn-video", "private": true, "type": "module", "scripts": { "start": "node server.mjs", "subs": "node scripts/build-subs.mjs" } }

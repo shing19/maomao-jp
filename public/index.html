@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>猫猫陪你学日语</title>
+<link rel="icon" href="assets/pet-idle-120.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#timeline">跳到时间轴</a>
+<header class="top">
+  <div class="brand">
+    <img id="pet" src="assets/pet-idle-120.png" alt="" width="46" height="60">
+    <div><h1>猫猫陪你学日语</h1><p>药屋少女的呢喃 · 第 1 集</p></div>
+  </div>
+  <div class="tools" role="group" aria-label="显示设置">
+    <button class="sw" id="t-ruby" role="switch" aria-checked="true"><span class="sw-label">显示注音</span><span class="sw-track" aria-hidden="true"><i></i></span></button>
+    <button class="sw" id="t-follow" role="switch" aria-checked="true"><span class="sw-label">时间轴跟随播放</span><span class="sw-track" aria-hidden="true"><i></i></span></button>
+    <div class="seg" role="group" aria-label="时间轴内容">
+      <button data-f="all" aria-pressed="true">全部</button>
+      <button data-f="sub" aria-pressed="false">字幕</button>
+      <button data-f="card" aria-pressed="false">知识卡</button>
+    </div>
+  </div>
+</header>
+<main class="layout">
+  <section class="stage" aria-label="视频">
+    <div class="player" id="player">
+      <div class="frame" id="frame">
+        <video id="v" src="/video/01.mp4" preload="metadata" playsinline></video>
+        <div class="overlay" id="overlay" aria-hidden="true"></div>
+      </div>
+      <div class="cbar" id="cbar" role="group" aria-label="播放控制条">
+        <input class="seekbar" id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="播放进度">
+        <div class="crow">
+          <button class="cb" id="c-play" aria-label="播放" title="播放"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path class="ic-play" d="M8 5.5v13l11-6.5z" fill="currentColor"/><path class="ic-pause" d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg></button>
+          <output class="ctime" id="c-time">0:00 / 0:00</output>
+          <span class="cspace"></span>
+          <button class="cb" id="c-mute" aria-label="静音" title="静音"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path class="ic-vol" d="M15.5 8.5a5 5 0 0 1 0 7M17.8 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="ic-muted" d="M15 9.5l5 5M20 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+          <input class="volbar" id="c-vol" type="range" min="0" max="100" value="100" aria-label="音量">
+          <button class="cb" id="b-full2" aria-label="全屏" title="全屏"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path class="ic-enter" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path class="ic-exit" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="cmenu-wrap"><button class="cb" id="c-more" aria-label="更多" title="更多" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="5.5" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="18.5" r="1.9" fill="currentColor"/></svg></button>
+            <div class="cmenu" id="c-menu" role="menu" hidden><span class="cm-h">播放速度</span><button role="menuitemradio" data-r="0.75">0.75×</button><button role="menuitemradio" data-r="1">1×</button><button role="menuitemradio" data-r="1.25">1.25×</button><span class="cm-h">其他</span><button role="menuitem" id="c-pip">画中画</button><a role="menuitem" id="c-dl" href="/video/01.mp4" download="药屋少女的呢喃-S01E01.mp4">下载视频</a></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="deck">
+      <div class="now" aria-live="off"><span class="now-k" id="now-k">字幕</span><span class="now-t" id="now-t">—</span></div>
+      <div class="clock"><output id="clock">00:00 / 00:00</output></div>
+    </div>
+    <div class="track" id="track" aria-label="全集进度与知识卡位置"><div class="fill" id="fill"></div></div>
+    <div class="ctl" role="group" aria-label="播放控制">
+      <button class="btn" id="b-prev">上一句</button>
+      <button class="btn" id="b-replay">重听本句</button>
+      <button class="btn primary icon" id="b-play" aria-label="播放" title="播放"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path class="ic-play" d="M8 5.5v13l11-6.5z" fill="currentColor"/><path class="ic-pause" d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg></button>
+      <button class="btn" id="b-next">下一句</button>
+      <button class="btn" id="b-full" aria-pressed="false">全屏</button>
+      <label class="rate">倍速
+        <select id="rate"><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option></select>
+      </label>
+    </div>
+    <p class="hint">键盘：↑ ↓ 选条目，Enter 从起点播放；空格 播放/暂停；[ ] 上/下一句；R 重听；F 全屏，Esc 退出。</p>
+  </section>
+  <section class="panel" aria-label="时间轴">
+    <div class="panel-head"><h2>本集时间轴</h2><span id="count"></span></div>
+    <ol class="timeline" id="timeline"></ol>
+  </section>
+</main>
+<div id="jpl-now" hidden data-episode="S01E01"></div>
+<script src="app.js"></script>
+<script src="zimu-fullscreen.js"></script>
+</body>
+</html>
