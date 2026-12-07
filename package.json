@@ -1,1 +1,1 @@
-{ "name": "jp-learn-video", "private": true, "type": "module", "scripts": { "start": "node server.mjs", "subs": "node scripts/build-subs.mjs" } }
+{ "name": "jp-learn-video", "private": true, "type": "module", "scripts": { "start": "node server.mjs", "subs": "node scripts/build-subs.mjs", "ci": "node scripts/ci/check-repo.mjs && node scripts/ci/check-data.mjs && node scripts/ci/smoke.mjs" } }
