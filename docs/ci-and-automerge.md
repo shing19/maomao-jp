@@ -1,0 +1,62 @@
+# CI 与自动合并（L0 / L2）
+
+## CI 检查什么
+
+`.github/workflows/ci.yml` 在每个 PR 和每次 push 到 `main` 时运行，只有一个 job：`ci-gate`（它就是 `main` 分支保护里的 required status check，改名要同步改保护规则）。固定 Node 22.12.0、Python 3.12.8，不读本地视频、不用任何密钥、不访问线上站点，约 1 分钟。
+
+| 步骤 | 脚本 | 覆盖 |
+| --- | --- | --- |
+| 语法与静态检查 | `scripts/ci/check-repo.mjs` | 所有跟踪的 `.js/.mjs/.cjs` 跑 `node --check`；`.py` 跑 `py_compile`；禁止提交视频（mp4/mkv/mov/webm/avi/m4v/ts 等）与超过 2 MB 的文件；扫描本机绝对路径（macOS/Linux/Windows 用户目录）和常见 token/私钥特征（GitHub、`sk-` 类 API key、AWS、Google、Slack、PEM 私钥） |
+| 数据完整性 | `scripts/ci/check-data.mjs` | `subs.json`：id 连续、时间有效且有序、片段格式、`plain` 与 `lines` 一致；`cards.json`：字段与类型、id 唯一且等于 `episode-cue`、时间区间、`lines` 与解释行数、`cue` 指向存在的字幕且 `source_line`/起点与之吻合；`zh-top.json`：键是有效 cue、`top < bottom ≤ 1` |
+| 构建与核心冒烟 | `scripts/ci/smoke.mjs` | `deploy/build.py` 构建（含 `--h264-only`）并检查产物与播放器改写；在产物上启动 `deploy/server.mjs`，用几 KB 假 mp4 验证页面、数据、Range 206/416、404、405、CSP 头；启动根目录 `server.mjs` 验证页面、数据、视频 Range 与路径穿越 404 |
+
+本机跑同一套：`npm run ci`。
+
+已知边界：CI 只看 PR 最终的文件树，不审 PR 中间提交的历史；隐私扫描是特征匹配，不能代替提交前自查。
+
+## 分层规则
+
+- **L0：可以自动合并。** 纯 Bug 修复、测试、重构、文档、CI 本身的小改动。开 PR 后执行 `gh pr merge --auto --squash --delete-branch`，`ci-gate` 全绿即自动合入，分支自动删除。
+- **L2：必须 Shing 确认，不得开自动合并。** 涉及公网部署（Hostinger、`deploy/` 的上线行为、域名/隧道）、付费 API（模型、TTS、存储等会产生费用或需要密钥的调用）、重大交互设计（播放器、字幕、知识卡的主要交互或视觉改版）。PR 描述写明 `L2`，等 Shing 明确同意后再手动合并。
+
+拿不准就按 L2 处理。
+
+## 仓库设置（本仓库已开）
+
+- Settings → General：开启 Allow auto-merge、Automatically delete head branches。
+- `main` 分支保护：Required status check = `ci-gate`；不要求审批人数（单人仓库要求审批会让自动合并永远卡住）；不要求分支与 main 同步（`strict: false`，减少自动合并卡在“需要更新分支”）；不对管理员强制（`enforce_admins: false`），出事故时管理员仍可直接 hotfix。
+
+取舍：非管理员无法绕过 CI；管理员保留逃生口，代价是管理员身份的直接 push 不受 CI 约束，所以日常改动一律走 PR。
+
+## 复制到其他仓库的极简模板
+
+1. 拷文件：`.github/workflows/ci.yml`，以及 `scripts/ci/check-repo.mjs`（通用，可原样复用）。`check-data.mjs` 和 `smoke.mjs` 是本项目专用，换成目标仓库自己的数据校验和冒烟脚本；在 `package.json` 加 `"ci"` 脚本串起来。
+2. 本机先跑通：`npm run ci`（或依次 `node scripts/ci/<脚本>.mjs`）。
+3. 走 PR 合入 CI 配置，等 `ci-gate` 在 GitHub 上至少跑过一次。
+4. 开设置并加保护（把 `OWNER/REPO` 换掉）：
+
+```bash
+gh api -X PATCH repos/OWNER/REPO -F allow_auto_merge=true -F delete_branch_on_merge=true
+gh api -X PUT repos/OWNER/REPO/branches/main/protection --input - <<'JSON'
+{
+  "required_status_checks": { "strict": false, "checks": [{ "context": "ci-gate", "app_id": 15368 }] },
+  "enforce_admins": false,
+  "required_pull_request_reviews": null,
+  "restrictions": null
+}
+JSON
+# 回读确认
+gh api repos/OWNER/REPO --jq '{allow_auto_merge, delete_branch_on_merge}'
+gh api repos/OWNER/REPO/branches/main/protection --jq '{checks: .required_status_checks.checks, strict: .required_status_checks.strict, enforce_admins: .enforce_admins.enabled}'
+```
+
+`app_id: 15368` 是 GitHub Actions，限定只认 Actions 报的 `ci-gate`。
+
+5. 日常 L0 PR：
+
+```bash
+git switch -c fix/xxx && git commit -am "fix: ..." && git push -u origin HEAD
+gh pr create --fill
+gh pr merge --auto --squash --delete-branch
+gh pr checks --watch
+```

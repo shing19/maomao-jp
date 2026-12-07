@@ -1,0 +1,35 @@
+# 轻量、确定、无密钥：不读本地大视频，不访问线上站点。
+# job 名 ci-gate 是 main 分支保护的 required status check，改名需同步改保护规则。
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci-gate:
+    name: ci-gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.8'
+      - name: 语法与静态检查（JS / Python / 隐私路径与密钥 / 视频与大文件）
+        run: node scripts/ci/check-repo.mjs
+      - name: 数据完整性（subs / cards / zh-top 结构与交叉引用）
+        run: node scripts/ci/check-data.mjs
+      - name: 构建与核心冒烟（deploy/build.py、deploy/server.mjs、server.mjs）
+        run: node scripts/ci/smoke.mjs
