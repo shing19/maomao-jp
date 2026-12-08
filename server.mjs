@@ -4,7 +4,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseRange } from './deploy/range.mjs';
+import { parseRange, UNSATISFIABLE } from './deploy/range.mjs';
 const root = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 4517);
 const VIDEO = process.env.VIDEO || path.join(root, 'video', '01.mp4');
@@ -16,15 +16,15 @@ const send = (res, code, body, type = 'text/plain; charset=utf-8') => { res.writ
 function serveVideo(req, res) {
   const size = fs.statSync(VIDEO).size;
   const head = { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'cache-control': 'no-store' };
-  if (req.headers.range === undefined) { res.writeHead(200, { ...head, 'content-length': size }); return req.method === 'HEAD' ? res.end() : fs.createReadStream(VIDEO).pipe(res); }
-  const r = parseRange(req.headers.range, size);
-  if (!r) { res.writeHead(416, { 'content-range': `bytes */${size}` }); return res.end(); }
+  const r = req.method !== 'GET' || req.headers.range === undefined ? null : parseRange(req.headers.range, size); // RFC 9110：Range 只对 GET 有定义
+  if (r === UNSATISFIABLE) { res.writeHead(416, { 'content-range': `bytes */${size}` }); return res.end(); }
+  if (!r) { res.writeHead(200, { ...head, 'content-length': size }); return req.method === 'HEAD' ? res.end() : fs.createReadStream(VIDEO).pipe(res); }
   res.writeHead(206, { ...head, 'content-range': `bytes ${r.start}-${r.end}/${size}`, 'content-length': r.end - r.start + 1 });
-  if (req.method === 'HEAD') return res.end();
   fs.createReadStream(VIDEO, r).on('error', () => res.destroy()).pipe(res);
 }
 http.createServer((req, res) => {
-  const p = new URL(req.url, 'http://x').pathname;
+  let p;
+  try { p = new URL(req.url, 'http://x').pathname; } catch { return send(res, 400, 'bad request'); } // 如 `GET http://[`，否则整个进程崩溃
   if (p === '/video/01.mp4') return serveVideo(req, res);
   const f = routes.get(p);
   let body;

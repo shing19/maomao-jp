@@ -7,9 +7,9 @@
 - 打包：`python3 deploy/build.py <新目录> [--h264-only]`，按 `deploy/site-files.json` 复制站点文件（连同 `server.mjs`、`range.mjs`、`site-files.json` 一起放进发布包），把 `<video src="/video/01.mp4">` 换成两个 `<source>`，并在 `app.js` 末尾追加「下载链接跟随 `currentSrc`」
 - 编码选择：`<source src="/video/hevc.mp4" type='video/mp4; codecs="hvc1.1.6.L120.90, mp4a.40.2"'>` 在前，`/video/h264.mp4` 在后
 - 显式路由：`deploy/server.mjs` 读取发布包里的 `site-files.json` 名单 + `/`、`/ep01`、两个视频，`/video/01.mp4` 指向 H.264；其他路径一律 404，只允许 GET/HEAD
-- Range 直出：视频返回 206 和 `Content-Range`，缓存 `private, max-age=3600`；页面和数据 `no-cache`
+- Range 直出：视频返回 206 和 `Content-Range`（规则同本机版，见下），缓存 `private, max-age=3600`；页面和数据 `no-cache`
 - 安全头：CSP（`script-src 'self'`）、`nosniff`、`Referrer-Policy: same-origin`
-- 本机版：`server.mjs` 只监听 127.0.0.1:4517，同样只提供 `deploy/site-files.json` 里的文件，`data/*` 从 `data/` 读取，其余从 `public/` 读取；Range 与公网共用 `deploy/range.mjs`，非法 Range 返回 416
+- 本机版：`server.mjs` 只监听 127.0.0.1:4517，同样只提供 `deploy/site-files.json` 里的文件，`data/*` 从 `data/` 读取，其余从 `public/` 读取；Range 与公网共用 `deploy/range.mjs`（RFC 9110：越界 416；语法无效、多段、非 bytes 单位一律忽略并返回整文件 200；单位大小写不敏感）；畸形请求目标返回 400
 
 ## 入口（用户视角）
 

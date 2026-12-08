@@ -8,9 +8,10 @@
 | --- | --- | --- |
 | 语法与静态检查 | `scripts/ci/check-repo.mjs` | 所有跟踪的 `.js/.mjs/.cjs` 跑 `node --check`；`.py` 跑 `py_compile`；禁止提交视频（mp4/mkv/mov/webm/avi/m4v/ts 等）与超过 2 MB 的文件；扫描本机绝对路径（macOS/Linux/Windows 用户目录）和常见 token/私钥特征（GitHub、`sk-` 类 API key、AWS、Google、Slack、PEM 私钥） |
 | 数据完整性 | `scripts/ci/check-data.mjs` | `subs.json`：id 连续、时间有效且有序、片段格式、`plain` 与 `lines` 一致；`cards.json`：字段与类型、id 唯一且等于 `episode-cue`、时间区间、`lines` 与解释行数、`cue` 指向存在的字幕且 `source_line`/起点与之吻合；`zh-top.json`：键是有效 cue、`top < bottom ≤ 1` |
-| 单元测试 | `scripts/ci/unit.test.mjs`（`node --test`） | `deploy/range.mjs` 的 Range 解析（含非法 header）；`build-cards.mjs` 的纯逻辑能逐字段复现 `data/cards.json`，同 cue 第二张卡报错；`deploy/site-files.json` 每项存在、`public/` 无清单外跟踪文件、`index.html`/`app.js` 引用的资源都在清单里 |
-| 构建与核心冒烟 | `scripts/ci/smoke.mjs` | `deploy/build.py` 构建（含 `--h264-only`）并检查产物恰好等于站点清单与播放器改写；在产物上启动 `deploy/server.mjs`，用几 KB 假 mp4 验证清单内每个文件、Range 206/416（含非法 header）、404、405、CSP 头；启动根目录 `server.mjs` 验证清单内每个文件、视频 Range、非法 Range 416 且服务不崩、路径穿越 404 |
-| 浏览器回归 | `scripts/ci/e2e.mjs` | ffmpeg 现生成 25 分钟灰屏 H.264，用系统 Google Chrome 分别打开本机 `server.mjs` 和 `build.py` 产物上的 `deploy/server.mjs`：两个播放按钮状态同步、空格/点画面播放暂停、更多菜单开关与回焦、倍速及刷新保留、点卡跳播、`#jpl-now` 对外契约、无 console 错误（含 CSP 拦截） |
+| 黄金样本 / 性质 / 数据契约 | `scripts/ci/{property,contract}.test.mjs` | 性质：`parseRange` 与独立 RFC 9110 参考实现在 2 万个随机 header 上对拍，`segs` 在 1 万个随机行上保持「去掉注音后原文不丢不重」；契约：`app.js` 读取的每个字段缺失 / 类型错误、每条校验规则的反例，`checkData` 都必须拒绝（变异得分：`check-data` 33%→99%，`range.mjs` 82%→94%）；卡片黄金样本的 ffprobe 输入冻结在 `scripts/ci/fixtures/ep01-card-packets.json` |
+| 单元测试 | `scripts/ci/unit.test.mjs`（`node --test`） | `compileSubs(ep01.ja.ass)` 逐字段等于 `data/subs.json`（黄金样本）；`deploy/range.mjs` 的 Range 解析（不可满足 416，语法无效按 RFC 忽略）；`build-cards.mjs` 的纯逻辑能逐字段复现 `data/cards.json`，同 cue 第二张卡报错；`deploy/site-files.json` 每项存在、`public/` 无清单外跟踪文件、`index.html`/`app.js` 引用的资源都在清单里 |
+| 构建与核心冒烟 | `scripts/ci/smoke.mjs` | `deploy/build.py` 构建（含 `--h264-only`）并检查产物恰好等于站点清单与播放器改写；在产物上启动 `deploy/server.mjs`，用几 KB 假 mp4 验证清单内每个文件、Range 206（正文按偏移比对）/416、语法无效 Range 忽略回 200、HEAD 忽略 Range、404、405、CSP 头；启动根目录 `server.mjs` 验证清单内每个文件、视频 Range、越界 416、语法无效回 200、畸形请求目标 400 且服务不崩、路径穿越 404 |
+| 浏览器回归 | `scripts/ci/e2e.mjs` | ffmpeg 现生成 25 分钟灰屏 H.264，用系统 Google Chrome 分别打开本机 `server.mjs` 和 `build.py` 产物上的 `deploy/server.mjs`：两个播放按钮状态同步、空格/点画面播放暂停、更多菜单开关与回焦、倍速及刷新保留、点卡跳播、`#jpl-now` 对外契约（含在页面里执行伴读扩展 `snapshot()` 的消费方副本 `scripts/ci/contracts/jpl-now-consumer.js`）、无 console 错误（含 CSP 拦截） |
 
 本机跑同一套：`npm run ci`；浏览器回归另需 `npm i --no-save playwright-core@1.65.2` 后 `npm run e2e`（需要 ffmpeg 与 Google Chrome，`E2E_CHANNEL=chromium` 可改用 Playwright 自带浏览器）。
 

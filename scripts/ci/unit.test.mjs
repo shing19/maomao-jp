@@ -3,8 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { parseRange } from '../../deploy/range.mjs';
+import { parseRange, UNSATISFIABLE } from '../../deploy/range.mjs';
 import { mergeCards } from '../build-cards.mjs';
+import { compileSubs } from '../build-subs.mjs';
 import { cardId } from '../lib/cards.mjs';
 
 const root = new URL('../../', import.meta.url);
@@ -19,9 +20,15 @@ test('parseRange：合法单段', () => {
   assert.deepEqual(parseRange('bytes=-999999', 4096), { start: 0, end: 4095 }, '后缀超长取整个文件');
 });
 
-test('parseRange：非法 header 返回 null 而不是抛异常', () => {
-  for (const h of ['bytes=abc', 'bytes=-', 'bytes=', 'items=0-1', 'bytes=0-1,5-9', ' bytes=0-1', 'bytes=0-1x', 'bytes=9-1', 'bytes=4096-', 'bytes=-0', 'bytes=99999999999999999999-', ''])
+test('parseRange：语法无效 / 非 bytes / 多段 → null（忽略 Range），越界 → UNSATISFIABLE，均不抛异常', () => {
+  for (const h of ['bytes=abc', 'bytes=-', 'bytes=', 'items=0-1', 'bytes=0-1,5-9', ' bytes=0-1', 'bytes=0-1x', 'bytes=9-1', ''])
     assert.equal(parseRange(h, 4096), null, h);
+  for (const h of ['bytes=4096-', 'bytes=-0', 'bytes=99999999999999999999-'])
+    assert.equal(parseRange(h, 4096), UNSATISFIABLE, h);
+  assert.deepEqual(parseRange('Bytes=0-1', 4096), { start: 0, end: 1 }, '单位大小写不敏感');
+  assert.equal(parseRange('bytes=0-', 0), UNSATISFIABLE, '空文件 int-range 不可满足');
+  assert.equal(parseRange('bytes=-0', 0), UNSATISFIABLE, '空文件 -0 不可满足');
+  assert.equal(parseRange('bytes=-5', 0), null, '空文件非零后缀按 RFC 忽略回 200');
 });
 
 test('cardId：现有 cards.json 每张卡都符合 episode-cue，且同一 cue 只有一张', () => {
@@ -30,18 +37,28 @@ test('cardId：现有 cards.json 每张卡都符合 episode-cue，且同一 cue 
   for (const c of deck.cards) { assert.equal(c.id, cardId(deck.episode, c.cue)); assert.ok(!cues.has(c.cue), `cue ${c.cue} 重复`); cues.add(c.cue); }
 });
 
-// 用 cards.json/subs.json 反推字幕包时间，验证 build-cards 的纯逻辑能逐字段复现现有数据
-function fakePackets(subs, deck) {
-  const byCue = new Map(deck.cards.filter((c) => c.origin === 'v2').map((c) => [c.cue, c]));
+// build-cards 的 ffprobe 输入用冻结件（scripts/ci/fixtures/ep01-card-packets.json），不从期望输出反推
+function fakePackets(subs) {
+  const { packets } = json('scripts/ci/fixtures/ep01-card-packets.json');
   return subs.map((s, i) => {
-    const c = byCue.get(i + 1);
-    return c ? { pts_time: String(c.cue_start_ms / 1000), duration_time: String((c.cue_end_ms - c.cue_start_ms) / 1000) } : { pts_time: String(s.start), duration_time: String(s.end - s.start) };
+    const p = packets[i + 1];
+    return p ? { pts_time: String(p[0] / 1000), duration_time: String(p[1] / 1000) } : { pts_time: String(s.start), duration_time: String(s.end - s.start) };
   });
 }
 
+test('黄金样本：compileSubs(data/ep01.ja.ass) 逐字段等于 data/subs.json', () => {
+  assert.deepEqual(compileSubs(read('data/ep01.ja.ass')), json('data/subs.json'));
+});
+
+test('黄金样本：只改 cards.json 一张卡 1ms 时间，冻结输入重编就对不上', () => {
+  const subs = json('data/subs.json'), deck = json('data/cards.json');
+  const card = deck.cards.find((c) => c.origin === 'v2'); card.cue_end_ms += 1;
+  assert.notDeepEqual(mergeCards(json('data/backup/cards.v1-26.json'), read('data/new-cards.txt'), subs, fakePackets(subs)).deck, deck);
+});
+
 test('mergeCards：v1 备份 + new-cards.txt 复现 data/cards.json', () => {
   const subs = json('data/subs.json'), deck = json('data/cards.json');
-  const out = mergeCards(json('data/backup/cards.v1-26.json'), read('data/new-cards.txt'), subs, fakePackets(subs, deck));
+  const out = mergeCards(json('data/backup/cards.v1-26.json'), read('data/new-cards.txt'), subs, fakePackets(subs));
   assert.deepEqual(out.deck, deck);
 });
 
@@ -49,11 +66,11 @@ test('mergeCards：同一 cue 第二张卡直接报错，不再生成 -b 后缀'
   const subs = json('data/subs.json'), deck = json('data/cards.json');
   const v1 = json('data/backup/cards.v1-26.json');
   const row = `${v1.cards[0].cue}|${subs[v1.cards[0].cue - 1].plain}|行1|行2`;
-  assert.throws(() => mergeCards(v1, row, subs, fakePackets(subs, deck)), /已有知识卡/);
+  assert.throws(() => mergeCards(v1, row, subs, fakePackets(subs)), /已有知识卡/);
 });
 
 test('mergeCards：cue 非规范写法、越界、v1 内重复、新增行之间重复都报错', () => {
-  const subs = json('data/subs.json'), pk = fakePackets(subs, json('data/cards.json'));
+  const subs = json('data/subs.json'), pk = fakePackets(subs);
   const v1 = json('data/backup/cards.v1-26.json'), empty = { ...v1, cards: [] };
   for (const cue of ['01', ' 1', '1.0', '0', String(subs.length + 1), '']) assert.throws(() => mergeCards(empty, `${cue}|x|行1`, subs, pk), /不是/, JSON.stringify(cue));
   assert.throws(() => mergeCards({ ...v1, cards: [v1.cards[0], v1.cards[0]] }, '', subs, pk), /已有知识卡/);

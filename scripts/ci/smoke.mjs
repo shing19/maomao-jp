@@ -1,7 +1,7 @@
 // CI 第 3 步：构建与核心冒烟。不依赖任何真实视频：临时目录里放几 KB 的假 mp4 字节，只验证路由与 Range 逻辑。
 // 1) deploy/build.py 构建公网包，检查产物与播放器改写
 // 2) deploy/server.mjs 跑在构建产物上：页面/数据/视频 Range/416/405/404/安全头
-// 3) 根目录 server.mjs（本机学习站）：白名单/数据/视频 Range（含非法 header 416）/路径穿越
+// 3) 根目录 server.mjs（本机学习站）：白名单/数据/视频 Range（不可满足 416，语法无效按 RFC 忽略回 200）/路径穿越
 // 站点文件清单只从 deploy/site-files.json 读，不在这里再写一份
 import fs from 'node:fs';
 import os from 'node:os';
@@ -13,7 +13,8 @@ import assert from 'node:assert/strict';
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 const siteFiles = JSON.parse(fs.readFileSync(path.join(root, 'deploy/site-files.json'), 'utf8')); // 白名单唯一来源
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'maomao-ci-'));
-const fakeVideo = Buffer.alloc(4096, 7);
+const fakeVideo = Buffer.from(Array.from({ length: 4096 }, (_, i) => (i * 7 + (i >> 8)) & 255)); // 按偏移变化，读错位置会被正文比较发现
+const slice = async (r, a, b) => Buffer.from(await r.arrayBuffer()).equals(fakeVideo.subarray(a, b));
 const children = [];
 let checks = 0;
 // 原始请求（fetch 会规范化路径、可能丢掉空 header）
@@ -59,9 +60,13 @@ try {
   r = await fetch(base + '/data/cards.json');
   ok(r.status === 200 && Array.isArray((await r.json()).cards), '公网 /data/cards.json 应可读');
   r = await fetch(base + '/video/h264.mp4', { headers: { range: 'bytes=0-99' } });
-  ok(r.status === 206 && r.headers.get('content-range') === `bytes 0-99/${fakeVideo.length}` && (await r.arrayBuffer()).byteLength === 100, '公网视频 Range 应返回 206 与 100 字节');
+  ok(r.status === 206 && r.headers.get('content-range') === `bytes 0-99/${fakeVideo.length}` && (await slice(r, 0, 100)), '公网视频 Range 应返回 206 与正确的 100 字节');
+  r = await fetch(base + '/video/h264.mp4', { headers: { range: 'bytes=1000-1099' } });
+  ok(r.status === 206 && (await slice(r, 1000, 1100)), '公网中段 Range 正文来自正确偏移');
+  r = await fetch(base + '/video/h264.mp4', { method: 'HEAD', headers: { range: 'bytes=0-99' } });
+  ok(r.status === 200 && r.headers.get('content-length') === String(fakeVideo.length) && (await r.arrayBuffer()).byteLength === 0, '公网 HEAD 忽略 Range（RFC 只对 GET 定义）');
   r = await fetch(base + '/video/h264.mp4', { headers: { range: 'bytes=-10' } });
-  ok(r.status === 206 && (await r.arrayBuffer()).byteLength === 10, '公网后缀 Range 应返回末尾 10 字节');
+  ok(r.status === 206 && (await slice(r, 4086, 4096)), '公网后缀 Range 应返回末尾 10 字节');
   r = await fetch(base + '/video/h264.mp4', { headers: { range: 'bytes=999999-' } });
   ok(r.status === 416, '公网越界 Range 应返回 416');
   r = await fetch(base + '/video/h264.mp4', { method: 'HEAD' });
@@ -70,8 +75,10 @@ try {
   ok(r.status === 404, '缺失的 hevc 媒体应 404');
   for (const p of siteFiles) { r = await fetch(base + '/' + p); ok(r.status === 200, `公网 /${p} 应 200`); await r.arrayBuffer(); }
   r = await fetch(base + '/video/h264.mp4', { headers: { range: 'bytes=abc' } });
-  ok(r.status === 416, '公网非法 Range 应返回 416');
-  ok((await rawGet(base, { path: '/video/h264.mp4', headers: { range: '' } })).statusCode === 416, '公网空 Range 头应返回 416');
+  ok(r.status === 200 && (await r.arrayBuffer()).byteLength === fakeVideo.length, '公网语法无效的 Range 按 RFC 9110 忽略，返回整文件 200');
+  ok((await rawGet(base, { path: '/video/h264.mp4', headers: { range: '' } })).statusCode === 200, '公网空 Range 头忽略，返回 200');
+  r = await fetch(base + '/video/h264.mp4', { headers: { range: 'Bytes=0-9' } });
+  ok(r.status === 206 && (await r.arrayBuffer()).byteLength === 10, '公网 Range 单位大小写不敏感');
   for (const p of ['/server.mjs', '/range.mjs', '/site-files.json', '/assets/pet-sleep-90.png']) { r = await fetch(base + p); ok(r.status === 404, `公网不得提供 ${p}`); }
   r = await fetch(base + '/', { method: 'POST' });
   ok(r.status === 405, '公网 POST 应返回 405');
@@ -84,14 +91,19 @@ try {
   ok(r.status === 200 && (await r.text()).includes('src="/video/01.mp4"'), '本机 /ep01 应返回播放器页面');
   for (const p of siteFiles) { r = await fetch(base + '/' + p); ok(r.status === 200, `本机 /${p} 应 200`); await r.arrayBuffer(); }
   r = await fetch(base + '/video/01.mp4', { headers: { range: 'bytes=100-199' } });
-  ok(r.status === 206 && r.headers.get('content-range') === `bytes 100-199/${fakeVideo.length}` && (await r.arrayBuffer()).byteLength === 100, '本机视频 Range 应返回 206');
+  ok(r.status === 206 && r.headers.get('content-range') === `bytes 100-199/${fakeVideo.length}` && (await slice(r, 100, 200)), '本机视频 Range 应返回 206 与正确正文');
+  r = await fetch(base + '/video/01.mp4', { method: 'HEAD', headers: { range: 'bytes=0-99' } });
+  ok(r.status === 200 && r.headers.get('content-length') === String(fakeVideo.length) && (await r.arrayBuffer()).byteLength === 0, '本机 HEAD 忽略 Range');
   r = await fetch(base + '/video/01.mp4', { headers: { range: 'bytes=-10' } });
-  ok(r.status === 206 && (await r.arrayBuffer()).byteLength === 10, '本机后缀 Range 应返回末尾 10 字节');
-  for (const range of ['bytes=abc', 'bytes=0-1,5-9', 'bytes=999999-']) {
+  ok(r.status === 206 && (await slice(r, 4086, 4096)), '本机后缀 Range 应返回末尾 10 字节');
+  r = await fetch(base + '/video/01.mp4', { headers: { range: 'bytes=999999-' } });
+  ok(r.status === 416 && r.headers.get('content-range') === `bytes */${fakeVideo.length}`, '本机越界 Range 应返回 416');
+  for (const range of ['bytes=abc', 'bytes=0-1,5-9', 'bytes=9-1']) {
     r = await fetch(base + '/video/01.mp4', { headers: { range } });
-    ok(r.status === 416 && r.headers.get('content-range') === `bytes */${fakeVideo.length}`, `本机 Range ${range} 应返回 416`);
+    ok(r.status === 200 && (await r.arrayBuffer()).byteLength === fakeVideo.length, `本机 Range ${range} 按 RFC 忽略，返回整文件 200`);
   }
-  ok((await rawGet(base, { path: '/video/01.mp4', headers: { range: '' } })).statusCode === 416, '本机空 Range 头应返回 416');
+  ok((await rawGet(base, { path: '/video/01.mp4', headers: { range: '' } })).statusCode === 200, '本机空 Range 头忽略，返回 200');
+  ok((await rawGet(base, { path: 'http://[' })).statusCode === 400, '本机畸形请求目标返回 400 而不是崩溃');
   r = await fetch(base + '/ep01');
   ok(r.status === 200, '本机收到非法 Range 后服务仍存活'); await r.arrayBuffer();
   r = await fetch(base + '/video/01.mp4', { method: 'HEAD' });

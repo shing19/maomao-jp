@@ -74,6 +74,28 @@ async function run(browser, label, base, videoPath) {
   await p.close();
 }
 
+// 跨仓库契约：在真实页面里执行伴读扩展的 snapshot()（消费方副本），验证主站满足它的期待
+const consumer = fs.readFileSync(path.join(root, 'scripts/ci/contracts/jpl-now-consumer.js'), 'utf8');
+async function jplNowContract(browser, base, label) {
+  const p = await browser.newPage();
+  await p.goto(base + '/ep01'); await p.waitForFunction(() => document.querySelector('#count').textContent.includes('知识卡'));
+  const subs = JSON.parse(fs.readFileSync(path.join(root, 'data/subs.json'), 'utf8'));
+  const snap = (t) => p.evaluate(([code, t]) => { const v = document.querySelector('#v'); v.pause(); v.currentTime = t; return new Function(code + '; return snapshot();')(); }, [consumer, t]);
+  // 不等任何媒体事件就读：依赖 jpl:refresh 同步刷新
+  const s = subs[4], mid = (s.start + s.end) / 2;
+  const a = await snap(mid);
+  const check = (name, cond, detail) => results.push(`${cond ? 'PASS' : 'FAIL'} [${label}·契约] ${name.replace('[契约] ', '')}${cond ? '' : ' ' + detail}`);
+  check('[契约] 句中：ok、cue、起止、干净日文与 subs.json 一致', a.ok === true && a.cue === 5 && a.start === s.start && a.end === s.end && a.text === s.plain && a.episode === 'S01E01', JSON.stringify(a));
+  const gi = subs.findIndex((x, i) => i + 1 < subs.length && subs[i + 1].start - x.end > 1.5);
+  const b = await snap((subs[gi].end + subs[gi + 1].start) / 2);
+  check('[契约] 两句之间的空隙：ok=false reason=gap', b.ok === false && b.reason === 'gap' && b.episode === 'S01E01', JSON.stringify(b));
+  const n = subs.findIndex((x) => /^[♪~～\s]+$/.test(x.plain));
+  if (n >= 0) { const c = await snap((subs[n].start + subs[n].end) / 2); check('[契约] 纯音乐符号句不对外发布', c.ok === false, JSON.stringify(c)); }
+  const d = await snap(subs[100].start + 0.05);
+  check('[契约] 跳转后立即读取即为新句（jpl:refresh 同步生效）', d.ok === true && d.cue === 101, JSON.stringify(d));
+  await p.close();
+}
+
 // 确定性复现加载竞态：卡片数据压到视频 loadedmetadata 之后才放行，全程不得有页面异常，之后能正常跳播
 async function slowData(browser, base) {
   const p = await browser.newPage();
@@ -108,7 +130,10 @@ try {
   const local = await start(path.join(root, 'server.mjs'), { VIDEO: video });
   await run(browser, '本机', local, '/video/01.mp4');
   await slowData(browser, local);
-  await run(browser, '公网包', await start(path.join(pkg, 'server.mjs')), '/video/h264.mp4');
+  await jplNowContract(browser, local, '本机');
+  const pub = await start(path.join(pkg, 'server.mjs'));
+  await run(browser, '公网包', pub, '/video/h264.mp4');
+  await jplNowContract(browser, pub, '公网包');
 } finally {
   await browser?.close();
   for (const c of children) c.kill();
