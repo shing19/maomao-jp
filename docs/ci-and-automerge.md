@@ -11,11 +11,19 @@
 | 黄金样本 / 性质 / 数据契约 | `scripts/ci/{property,contract}.test.mjs` | 性质：`parseRange` 与独立 RFC 9110 参考实现在 2 万个随机 header 上对拍，`segs` 在 1 万个随机行上保持「去掉注音后原文不丢不重」；契约：`app.js` 读取的每个字段缺失 / 类型错误、每条校验规则的反例，`checkData` 都必须拒绝（变异得分：`check-data` 33%→99%，`range.mjs` 82%→94%）；卡片黄金样本的 ffprobe 输入冻结在 `scripts/ci/fixtures/ep01-card-packets.json` |
 | 单元测试 | `scripts/ci/unit.test.mjs`（`node --test`） | `compileSubs(ep01.ja.ass)` 逐字段等于 `data/subs.json`（黄金样本）；`deploy/range.mjs` 的 Range 解析（不可满足 416，语法无效按 RFC 忽略）；`build-cards.mjs` 的纯逻辑能逐字段复现 `data/cards.json`，同 cue 第二张卡报错；`deploy/site-files.json` 每项存在、`public/` 无清单外跟踪文件、`index.html`/`app.js` 引用的资源都在清单里 |
 | 构建与核心冒烟 | `scripts/ci/smoke.mjs` | `deploy/build.py` 构建（含 `--h264-only`）并检查产物恰好等于站点清单与播放器改写；在产物上启动 `deploy/server.mjs`，用几 KB 假 mp4 验证清单内每个文件、Range 206（正文按偏移比对）/416、语法无效 Range 忽略回 200、HEAD 忽略 Range、404、405、CSP 头；启动根目录 `server.mjs` 验证清单内每个文件、视频 Range、越界 416、语法无效回 200、畸形请求目标 400 且服务不崩、路径穿越 404 |
+| 运行时护栏 | `scripts/ci/runtime.test.mjs` | `deploy/runtime.mjs`：空串与拼进来的 `"undefined"`/`"null"`/`"NaN"` 不得进入视频路径、socket、知识卡标题/解释；`PORT` 设置了就必须是 1..65535；`compileSubs`/`mergeCards` 遇到坏时间戳或 ffprobe 的 `N/A` 直接报错（以前 `JSON.stringify(NaN)` 会静默写成 `null`）；两个服务配置非法时立即退出 |
+| HTTP 录制回放 | `scripts/ci/replay.mjs` + `scripts/ci/fixtures/http-replay.json` | 28 条真实浏览器（Chrome/Safari 探测、拖动、HEAD）、扫描器（路径穿越、`/.env`、残缺编码）、代理（空/超长 Range）请求按原样字节回放到公网包、本机服务、视频缺失的本机服务；比对状态码、`Content-Range`、正文切片，回放后服务必须存活、结构化日志可解析且不带查询串，并用 `doctor` 从日志定位视频缺失。`--case <名字>` 单条复现；`--record <url>` 只读录制线上响应写回 `live` 字段并列出漂移 |
 | 浏览器回归 | `scripts/ci/e2e.mjs` | ffmpeg 现生成 25 分钟灰屏 H.264，用系统 Google Chrome 分别打开本机 `server.mjs` 和 `build.py` 产物上的 `deploy/server.mjs`：两个播放按钮状态同步、空格/点画面播放暂停、更多菜单开关与回焦、倍速及刷新保留、点卡跳播、`#jpl-now` 对外契约（含在页面里执行伴读扩展 `snapshot()` 的消费方副本 `scripts/ci/contracts/jpl-now-consumer.js`）、无 console 错误（含 CSP 拦截） |
 
 本机跑同一套：`npm run ci`；浏览器回归另需 `npm i --no-save playwright-core@1.65.2` 后 `npm run e2e`（需要 ffmpeg 与 Google Chrome，`E2E_CHANNEL=chromium` 可改用 Playwright 自带浏览器）。
 
 已知边界：CI 只看 PR 最终的文件树，不审 PR 中间提交的历史；隐私扫描是特征匹配，不能代替提交前自查。
+
+## 出事先跑自检
+
+`npm run doctor`：代码版本与未提交改动、站点清单文件是否齐、数据条数与最近生成时间、视频在不在、本机服务首页与视频 HEAD、`/tmp/jp-learn-video.log` 里最近一次结构化启动与之后的异常事件。`npm run doctor -- --url https://maomao.shing19.cc` 再加线上核对：逐文件 sha256 对比当前代码的构建包，并用 `HEAD + Range` 探针判断线上服务端是不是旧版本。只输出计数、文件名、大小、时间和哈希，不输出字幕原文与本机绝对路径。
+
+两个服务都只在异常时写一行 JSON（`start` 启动自检、`http` 非 404 的 4xx/5xx、`stream_error`、`video_missing`）：只记方法、已知路由名（未知路径只记长度）、处理时实际得到的 Range 类别（`single`/`unsatisfiable`/`ignored`/`not_applied`）与长度，不记路径或 Range 原文、UA、IP、正文；护栏报错也不回显被拒绝的原值。线上用 `journalctl --user -u <服务名> | grep '"event"'` 看。
 
 ## 分层规则
 

@@ -35,6 +35,8 @@ jobs:
         run: npm test
       - name: 构建与核心冒烟（deploy/build.py、deploy/server.mjs、server.mjs）
         run: node scripts/ci/smoke.mjs
+      - name: HTTP 录制回放（浏览器/扫描器/代理的高危请求原样字节回放到双端 + doctor 定位视频缺失）
+        run: node scripts/ci/replay.mjs
       - name: 浏览器回归（Google Chrome；本机入口 + 公网包，播放/菜单/倍速/卡片跳播/#jpl-now 契约）
         run: |
           command -v ffmpeg || { sudo apt-get update -q && sudo apt-get install -yq ffmpeg; }

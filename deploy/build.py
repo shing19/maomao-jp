@@ -2,6 +2,7 @@
 """Build the public assets from the accepted local learning site."""
 import argparse
 import json
+import posixpath
 import shutil
 from pathlib import Path
 
@@ -15,12 +16,18 @@ dest.mkdir(parents=True, exist_ok=False)
 site = dest / "site"
 # 站点文件白名单唯一来源；data/ 开头的从仓库根读取，其余从 public/ 读取。
 manifest = root / "deploy/site-files.json"
-for name in json.loads(manifest.read_text()):
+names = json.loads(manifest.read_text())
+if not isinstance(names, list) or not names:
+    raise ValueError("site-files.json 必须是非空数组")
+for name in names:  # 先整体校验再复制：清单里的 ../ 会把文件写到 site/ 外
+    if not isinstance(name, str) or not name or posixpath.normpath(name) != name or name.startswith((".", "/")):
+        raise ValueError(f"site-files.json 条目不是规范相对路径：{name!r}")
+for name in names:
     source = root / name if name.startswith("data/") else root / "public" / name
     out = site / name
     out.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, out)
-for name in ("server.mjs", "range.mjs", "site-files.json"):
+for name in ("server.mjs", "range.mjs", "runtime.mjs", "site-files.json"):
     shutil.copyfile(root / "deploy" / name, dest / name)
 entry = site / "index.html"
 html = entry.read_text()

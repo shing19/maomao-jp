@@ -7,38 +7,22 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { spawn, execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
+import { root, siteFiles, fakeVideo, build, start as boot, stopAll } from './harness.mjs';
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
-const siteFiles = JSON.parse(fs.readFileSync(path.join(root, 'deploy/site-files.json'), 'utf8')); // 白名单唯一来源
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'maomao-ci-'));
-const fakeVideo = Buffer.from(Array.from({ length: 4096 }, (_, i) => (i * 7 + (i >> 8)) & 255)); // 按偏移变化，读错位置会被正文比较发现
 const slice = async (r, a, b) => Buffer.from(await r.arrayBuffer()).equals(fakeVideo.subarray(a, b));
-const children = [];
 let checks = 0;
 // 原始请求（fetch 会规范化路径、可能丢掉空 header）
 const rawGet = (base, opts) => new Promise((res, rej) => http.get(base + '/', opts, (m) => { m.resume(); res(m); }).on('error', rej));
 const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
-
-async function start(script, env) {
-  const port = 20000 + Math.floor(Math.random() * 20000);
-  const child = spawn(process.execPath, [script], { env: { ...process.env, PORT: String(port), ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
-  children.push(child);
-  let log = ''; child.stdout.on('data', (d) => { log += d; }); child.stderr.on('data', (d) => { log += d; });
-  const base = `http://127.0.0.1:${port}`;
-  for (let i = 0; i < 50; i++) {
-    if (child.exitCode !== null) throw new Error(`${script} 提前退出：\n${log}`);
-    try { await fetch(base + '/'); return base; } catch { await new Promise((r) => setTimeout(r, 100)); }
-  }
-  throw new Error(`${script} 5 秒内未就绪：\n${log}`);
-}
+const start = async (script, env) => (await boot(script, env)).base;
 
 try {
   // 1) build.py
   const dest = path.join(tmp, 'build');
-  execFileSync(process.env.PYTHON || 'python3', [path.join(root, 'deploy/build.py'), dest], { stdio: 'inherit' });
-  for (const f of ['server.mjs', 'range.mjs', 'site-files.json', ...siteFiles.map((n) => 'site/' + n)])
+  build(dest);
+  for (const f of ['server.mjs', 'range.mjs', 'runtime.mjs', 'site-files.json', ...siteFiles.map((n) => 'site/' + n)])
     ok(fs.existsSync(path.join(dest, f)), `构建产物缺少 ${f}`);
   const built = fs.readdirSync(path.join(dest, 'site'), { recursive: true, withFileTypes: true }).filter((d) => d.isFile()).length;
   ok(built === siteFiles.length, `构建产物 site/ 应恰好 ${siteFiles.length} 个文件，实际 ${built}`);
@@ -47,7 +31,7 @@ try {
   ok(!html.includes('src="/video/01.mp4"'), '构建后 index.html 不应再引用 /video/01.mp4');
   ok(fs.readFileSync(path.join(dest, 'site/app.js'), 'utf8').includes('#c-dl").href = v.currentSrc'), '构建后 app.js 应追加下载链接跟随 currentSrc');
   const h264Only = path.join(tmp, 'build-h264');
-  execFileSync(process.env.PYTHON || 'python3', [path.join(root, 'deploy/build.py'), h264Only, '--h264-only'], { stdio: 'inherit' });
+  build(h264Only, '--h264-only');
   ok(!fs.readFileSync(path.join(h264Only, 'site/index.html'), 'utf8').includes('hevc'), '--h264-only 不应含 hevc');
 
   // 2) deploy/server.mjs on the build output, with fake media
@@ -79,7 +63,7 @@ try {
   ok((await rawGet(base, { path: '/video/h264.mp4', headers: { range: '' } })).statusCode === 200, '公网空 Range 头忽略，返回 200');
   r = await fetch(base + '/video/h264.mp4', { headers: { range: 'Bytes=0-9' } });
   ok(r.status === 206 && (await r.arrayBuffer()).byteLength === 10, '公网 Range 单位大小写不敏感');
-  for (const p of ['/server.mjs', '/range.mjs', '/site-files.json', '/assets/pet-sleep-90.png']) { r = await fetch(base + p); ok(r.status === 404, `公网不得提供 ${p}`); }
+  for (const p of ['/server.mjs', '/range.mjs', '/runtime.mjs', '/site-files.json', '/assets/pet-sleep-90.png']) { r = await fetch(base + p); ok(r.status === 404, `公网不得提供 ${p}`); }
   r = await fetch(base + '/', { method: 'POST' });
   ok(r.status === 405, '公网 POST 应返回 405');
 
@@ -113,8 +97,18 @@ try {
   ok(raw === 404, '本机路径穿越应 404');
   for (const p of ['/nope.html', '/assets/pet-sleep-90.png', '/server.mjs', '/%E0%A4%A']) { r = await fetch(base + p); ok(r.status === 404, `本机 ${p} 应 404`); await r.arrayBuffer(); }
 
+  // 视频能 stat 但读不了（stat 之后被移走/权限变了）：只断这一条连接，进程不退出
+  if (process.getuid?.() !== 0) {
+    const locked = path.join(tmp, 'locked.mp4');
+    fs.writeFileSync(locked, fakeVideo); fs.chmodSync(locked, 0o000);
+    const srv = await boot(path.join(root, 'server.mjs'), { VIDEO: locked });
+    for (const headers of [{}, { range: 'bytes=0-9' }]) await fetch(srv.base + '/video/01.mp4', { headers }).then((x) => x.arrayBuffer()).catch(() => {});
+    r = await fetch(srv.base + '/ep01');
+    ok(r.status === 200, '本机视频读流出错后服务仍存活'); await r.arrayBuffer();
+    ok((srv.logs().match(/"event":"stream_error"/g) || []).length === 2, '整文件与 Range 两条读流出错都记了 stream_error');
+  }
   console.log(`smoke: ${checks} 项断言通过`);
 } finally {
-  for (const c of children) c.kill();
+  stopAll();
   fs.rmSync(tmp, { recursive: true, force: true });
 }

@@ -1,0 +1,38 @@
+// 运行时护栏 + 结构化日志：本机 server.mjs、公网 deploy/server.mjs、数据构建脚本共用（build.py 随包发布）。
+// 护栏只守「写入」和「对外边界」：违反即抛错快速失败，不带着空 id / "undefined" 路径 / NaN 时间继续跑。
+// 日志一行一个 JSON，只记事件名与必要字段：请求只记方法、已知路由名、Range 类别与长度，不记未知路径/Range 原文、UA、IP、正文。
+import { UNSATISFIABLE } from './range.mjs';
+
+export class InvariantError extends Error { name = 'InvariantError'; }
+export function invariant(cond, msg) { if (!cond) throw new InvariantError(msg); }
+
+// "undefined"/"null"/"NaN" 是模板字符串或 String() 拼进来的空值，比真正的空串更难发现
+const HOLLOW = /(^|[/=.\\_-])(undefined|null|NaN)($|[/.\\_-])/;
+export function nonEmpty(v, name) {
+  invariant(typeof v === 'string' && v.trim() !== '' && !HOLLOW.test(v), `${name} 为空或含 "undefined"/"null"/"NaN"（${typeof v}，长度 ${String(v).length}；不回显原值）`);
+  return v;
+}
+// 端口：未设置用默认；设置了就必须是 1..65535 的十进制整数（"0" 会被系统随机分配端口，等于没配）
+export function portFrom(raw, fallback) {
+  if (raw === undefined || raw === '') return fallback;
+  invariant(/^[1-9]\d{0,4}$/.test(raw) && +raw <= 65535, `PORT 必须是 1..65535 的整数（长度 ${raw.length}；不回显原值）`);
+  return +raw;
+}
+// 时间戳（秒或毫秒）：必须是有限非负数；JSON.stringify(NaN) 会静默写成 null
+export function finiteTime(v, name, { integer = false } = {}) {
+  invariant(typeof v === 'number' && Number.isFinite(v) && v >= 0 && (!integer || Number.isInteger(v)), `${name} 必须是有限非负${integer ? '整' : ''}数：${v}`);
+  return v;
+}
+
+// 请求只记「已知路由名」与处理时实际得到的 Range 类别（ignored/unsatisfiable/single；没走 Range 逻辑记 not_applied）：
+// 未知路径和 Range 原文都是外部输入，不进日志
+export const reqFields = (req, knownPath, rangeKind) => {
+  const p = String(req.url).split('?')[0];
+  return {
+    method: /^[A-Z]{1,16}$/.test(req.method) ? req.method : 'OTHER',
+    route: knownPath(p) ? p : 'unknown', ...(!knownPath(p) && { path_len: p.length }),
+    ...(req.headers.range !== undefined && { range: rangeKind ?? 'not_applied', range_len: String(req.headers.range).length }),
+  };
+};
+export const rangeKind = (r) => (r === null || r === undefined ? 'ignored' : r === UNSATISFIABLE ? 'unsatisfiable' : 'single');
+export function log(event, fields = {}) { process.stdout.write(JSON.stringify({ t: new Date().toISOString(), event, ...fields }) + '\n'); }

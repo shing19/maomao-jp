@@ -3,6 +3,8 @@
 // 需要本机 video/01.mkv 与 ffprobe 才能重跑；mergeCards 是纯函数，CI 用它对拍 data/cards.json。
 import fs from 'node:fs'; import { execFileSync } from 'node:child_process';
 import { cardId } from './lib/cards.mjs';
+import { finiteTime, nonEmpty, invariant } from '../deploy/runtime.mjs';
+import { checkData } from './ci/check-data.mjs';
 const EPISODE = 'S01E01';
 const ms = (x) => Math.round(parseFloat(x) * 1000);
 
@@ -28,9 +30,14 @@ export function mergeCards(orig, rows, subs, pk) {
     const i = cue - 1; const src = subs[i].plain;
     const parts = phrase.split('…').flatMap((p) => p.split(/[ ／]/)).filter(Boolean);
     if (!parts.every((p) => src.replace(/\s/g, '').includes(p.replace(/\s/g, '')) || src.includes(p))) miss.push([cue, phrase, src]);
-    const start = ms(pk[i].pts_time), cs = start, ce = start + ms(pk[i].duration_time);
+    // ffprobe 对缺失字段输出 "N/A"，parseFloat 得 NaN，JSON 静默写成 null
+    const start = finiteTime(ms(pk[i].pts_time), `cue ${cue} pts_time`, { integer: true }), cs = start, ce = start + finiteTime(ms(pk[i].duration_time), `cue ${cue} duration_time`, { integer: true });
+    invariant(ce > cs, `cue ${cue} 字幕包时长为 0`);
+    nonEmpty(phrase ?? '', `cue ${cue} 标题`); nonEmpty(lines.join(''), `cue ${cue} 解释`);
     const text = lines.join('\n'); const read = Math.round(text.length / 4.8 * 100) * 10;
-    cards.push({ id: cardId(EPISODE, cue), cue, source_line: src, phrase, explanation: text, start_ms: start, end_ms: start + Math.max(8500, read), cue_start_ms: cs, cue_end_ms: ce, origin: 'v2', lines: lines.length });
+    const end = start + Math.max(8500, read);
+    invariant(ce <= end, `cue ${cue} 字幕比卡片显示时间长：${ce} > ${end}`);
+    cards.push({ id: cardId(EPISODE, cue), cue, source_line: src, phrase, explanation: text, start_ms: start, end_ms: end, cue_start_ms: cs, cue_end_ms: ce, origin: 'v2', lines: lines.length });
   }
   cards.sort((a, b) => a.cue - b.cue);
   return { deck: { episode: EPISODE, timebase: 'milliseconds from MKV playback start', media: orig.media, version: 2, cards }, miss };
@@ -44,6 +51,8 @@ if (process.argv[1]?.endsWith('build-cards.mjs')) {
   const pk = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 's:0', '-show_packets', '-show_entries', 'packet=pts_time,duration_time', '-of', 'json', mkv], { maxBuffer: 1 << 26 })).packets;
   const { deck, miss } = mergeCards(orig, fs.readFileSync(dir + 'data/new-cards.txt', 'utf8'), subs, pk);
   const { cards } = deck;
+  const { errors } = checkData(subs, deck, JSON.parse(fs.readFileSync(dir + 'data/zh-top.json', 'utf8'))); // 写入前过同一份数据契约，不合格不覆盖
+  if (errors.length) { console.error(errors.map((e) => '✗ ' + e.split('：')[0]).join('\n') + '\n未写入；明细（含字幕原文）：node scripts/ci/check-data.mjs'); process.exit(1); } // 只打印位置与规则，不打印字幕原文
   fs.writeFileSync(dir + 'data/cards.json', JSON.stringify(deck, null, 2));
   console.log('cards', cards.length, 'v1', cards.filter((c) => c.origin === 'v1').length, 'v2', cards.filter((c) => c.origin === 'v2').length);
   console.log('phrase-not-in-source:', JSON.stringify(miss));

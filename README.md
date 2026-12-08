@@ -26,3 +26,5 @@ VIDEO=/path/to/episode01.mp4 node server.mjs
 ## 开发与 CI
 
 提交前本机运行 `npm run ci`（语法、隐私与大文件、数据完整性、构建与服务冒烟）。PR 分层规则：L0（Bug 修复/测试/重构/文档）CI 全绿可自动合并；L2（公网部署、付费 API、重大交互设计）须 Shing 确认，不得自动合并。详见 [docs/ci-and-automerge.md](./docs/ci-and-automerge.md)。
+
+出问题先跑 `npm run doctor`（加 `-- --url https://maomao.shing19.cc` 核对线上静态文件与 Range 行为是否和当前代码一致）；单条复现线上异常请求用 `npm run replay -- --case <名字>`。
