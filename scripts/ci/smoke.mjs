@@ -16,6 +16,8 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'maomao-ci-'));
 const fakeVideo = Buffer.alloc(4096, 7);
 const children = [];
 let checks = 0;
+// 原始请求（fetch 会规范化路径、可能丢掉空 header）
+const rawGet = (base, opts) => new Promise((res, rej) => http.get(base + '/', opts, (m) => { m.resume(); res(m); }).on('error', rej));
 const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
 
 async function start(script, env) {
@@ -69,6 +71,7 @@ try {
   for (const p of siteFiles) { r = await fetch(base + '/' + p); ok(r.status === 200, `公网 /${p} 应 200`); await r.arrayBuffer(); }
   r = await fetch(base + '/video/h264.mp4', { headers: { range: 'bytes=abc' } });
   ok(r.status === 416, '公网非法 Range 应返回 416');
+  ok((await rawGet(base, { path: '/video/h264.mp4', headers: { range: '' } })).statusCode === 416, '公网空 Range 头应返回 416');
   for (const p of ['/server.mjs', '/range.mjs', '/site-files.json', '/assets/pet-sleep-90.png']) { r = await fetch(base + p); ok(r.status === 404, `公网不得提供 ${p}`); }
   r = await fetch(base + '/', { method: 'POST' });
   ok(r.status === 405, '公网 POST 应返回 405');
@@ -88,12 +91,13 @@ try {
     r = await fetch(base + '/video/01.mp4', { headers: { range } });
     ok(r.status === 416 && r.headers.get('content-range') === `bytes */${fakeVideo.length}`, `本机 Range ${range} 应返回 416`);
   }
+  ok((await rawGet(base, { path: '/video/01.mp4', headers: { range: '' } })).statusCode === 416, '本机空 Range 头应返回 416');
   r = await fetch(base + '/ep01');
   ok(r.status === 200, '本机收到非法 Range 后服务仍存活'); await r.arrayBuffer();
   r = await fetch(base + '/video/01.mp4', { method: 'HEAD' });
   ok(r.status === 200 && r.headers.get('content-length') === String(fakeVideo.length) && (await r.arrayBuffer()).byteLength === 0, '本机视频 HEAD 应只返回长度不返回内容');
   // fetch 会规范化 ..，这里用原始请求行
-  const raw = await new Promise((res, rej) => http.get(base + '/', { path: '/..%2fserver.mjs' }, (m) => { m.resume(); res(m.statusCode); }).on('error', rej));
+  const raw = (await rawGet(base, { path: '/..%2fserver.mjs' })).statusCode;
   ok(raw === 404, '本机路径穿越应 404');
   for (const p of ['/nope.html', '/assets/pet-sleep-90.png', '/server.mjs', '/%E0%A4%A']) { r = await fetch(base + p); ok(r.status === 404, `本机 ${p} 应 404`); await r.arrayBuffer(); }
 

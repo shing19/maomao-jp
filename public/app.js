@@ -69,6 +69,7 @@ function publish(s, inSub) {
 }
 document.addEventListener('jpl:refresh', () => sync());
 function sync() {
+  if (!st.head) return; // 视频元数据可能先于字幕/卡片数据到达；build() 之前没有时间轴可画，数据到齐后会再 sync 一次
   const t = v.currentTime, d = v.duration || 0;
   $('#clock').textContent = `${mmss(t)} / ${mmss(d)}`;
   if (d) { $('#fill').style.width = (t / d * 100) + '%'; st.head.style.left = `calc(${t / d * 100}% - 1px)`; }

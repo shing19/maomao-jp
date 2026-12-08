@@ -52,6 +52,16 @@ test('mergeCards：同一 cue 第二张卡直接报错，不再生成 -b 后缀'
   assert.throws(() => mergeCards(v1, row, subs, fakePackets(subs, deck)), /已有知识卡/);
 });
 
+test('mergeCards：cue 非规范写法、越界、v1 内重复、新增行之间重复都报错', () => {
+  const subs = json('data/subs.json'), pk = fakePackets(subs, json('data/cards.json'));
+  const v1 = json('data/backup/cards.v1-26.json'), empty = { ...v1, cards: [] };
+  for (const cue of ['01', ' 1', '1.0', '0', String(subs.length + 1), '']) assert.throws(() => mergeCards(empty, `${cue}|x|行1`, subs, pk), /不是/, JSON.stringify(cue));
+  assert.throws(() => mergeCards({ ...v1, cards: [v1.cards[0], v1.cards[0]] }, '', subs, pk), /已有知识卡/);
+  assert.throws(() => mergeCards(empty, '1|x|a\n1|y|b', subs, pk), /已有知识卡/);
+  const one = mergeCards(empty, '1|x|行1', subs, pk).deck.cards[0];
+  assert.equal(one.id, cardId('S01E01', 1)); assert.equal(one.cue, 1);
+});
+
 test('站点白名单：deploy/site-files.json 每项存在，public/ 下没有清单外的跟踪文件', () => {
   const files = json('deploy/site-files.json');
   assert.equal(new Set(files).size, files.length, '清单有重复项');

@@ -10,17 +10,24 @@ const ms = (x) => Math.round(parseFloat(x) * 1000);
 export function mergeCards(orig, rows, subs, pk) {
   if (pk.length !== subs.length) throw new Error('packet count');
   const cards = orig.cards.map((c) => ({ ...c, origin: 'v1', lines: 2 }));
-  const have = new Set(cards.map((c) => c.cue));
+  const have = new Set();
+  const claim = (cue, from) => {
+    if (!Number.isInteger(cue) || cue < 1 || cue > subs.length) throw new Error(`${from}：cue ${cue} 不是 1..${subs.length} 的整数`);
+    if (have.has(cue)) throw new Error(`${from}：cue ${cue} 已有知识卡，一句字幕只放一张卡（id 规则 ${cardId(EPISODE, cue)}）`);
+    have.add(cue);
+  };
+  for (const c of cards) claim(c.cue, `v1 ${c.id}`);
   const miss = [];
   for (const row of rows.split('\n').filter(Boolean)) {
-    const [cue, phrase, ...lines] = row.split('|'); const i = +cue - 1; const src = subs[i].plain;
+    const [rawCue, phrase, ...lines] = row.split('|');
+    const cue = /^[1-9]\d*$/.test(rawCue) ? Number(rawCue) : NaN; // 前导零、空格、小数一律拒绝，避免 id 与 check-data 不一致
+    claim(cue, `new-cards.txt「${row.slice(0, 20)}」`);
+    const i = cue - 1; const src = subs[i].plain;
     const parts = phrase.split('…').flatMap((p) => p.split(/[ ／]/)).filter(Boolean);
     if (!parts.every((p) => src.replace(/\s/g, '').includes(p.replace(/\s/g, '')) || src.includes(p))) miss.push([cue, phrase, src]);
-    if (have.has(+cue)) throw new Error(`cue ${cue} 已有知识卡：一句字幕只放一张卡（id 规则 ${cardId(EPISODE, cue)}）`);
-    have.add(+cue);
     const start = ms(pk[i].pts_time), cs = start, ce = start + ms(pk[i].duration_time);
     const text = lines.join('\n'); const read = Math.round(text.length / 4.8 * 100) * 10;
-    cards.push({ id: cardId(EPISODE, cue), cue: +cue, source_line: src, phrase, explanation: text, start_ms: start, end_ms: start + Math.max(8500, read), cue_start_ms: cs, cue_end_ms: ce, origin: 'v2', lines: lines.length });
+    cards.push({ id: cardId(EPISODE, cue), cue, source_line: src, phrase, explanation: text, start_ms: start, end_ms: start + Math.max(8500, read), cue_start_ms: cs, cue_end_ms: ce, origin: 'v2', lines: lines.length });
   }
   cards.sort((a, b) => a.cue - b.cue);
   return { deck: { episode: EPISODE, timebase: 'milliseconds from MKV playback start', media: orig.media, version: 2, cards }, miss };

@@ -25,7 +25,7 @@ const server=http.createServer((req,res)=>{
     if (err || !stat.isFile()) return res.writeHead(404).end();
     const video=file.endsWith('.mp4');
     let range;
-    if (video && req.headers.range){
+    if (video && req.headers.range!==undefined){
       range=parseRange(req.headers.range,stat.size);
       if (!range) return res.writeHead(416,{'Content-Range':'bytes */'+stat.size}).end();
       res.setHeader('Content-Range',`bytes ${range.start}-${range.end}/${stat.size}`);

@@ -16,7 +16,7 @@ const send = (res, code, body, type = 'text/plain; charset=utf-8') => { res.writ
 function serveVideo(req, res) {
   const size = fs.statSync(VIDEO).size;
   const head = { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'cache-control': 'no-store' };
-  if (!req.headers.range) { res.writeHead(200, { ...head, 'content-length': size }); return req.method === 'HEAD' ? res.end() : fs.createReadStream(VIDEO).pipe(res); }
+  if (req.headers.range === undefined) { res.writeHead(200, { ...head, 'content-length': size }); return req.method === 'HEAD' ? res.end() : fs.createReadStream(VIDEO).pipe(res); }
   const r = parseRange(req.headers.range, size);
   if (!r) { res.writeHead(416, { 'content-range': `bytes */${size}` }); return res.end(); }
   res.writeHead(206, { ...head, 'content-range': `bytes ${r.start}-${r.end}/${size}`, 'content-length': r.end - r.start + 1 });
@@ -27,6 +27,8 @@ http.createServer((req, res) => {
   const p = new URL(req.url, 'http://x').pathname;
   if (p === '/video/01.mp4') return serveVideo(req, res);
   const f = routes.get(p);
-  if (!f) return send(res, 404, 'not found');
-  send(res, 200, fs.readFileSync(f), types[path.extname(f)] || 'application/octet-stream');
+  let body;
+  try { body = f && fs.readFileSync(f); } catch {}
+  if (!body) return send(res, 404, 'not found');
+  send(res, 200, body, types[path.extname(f)] || 'application/octet-stream');
 }).listen(PORT, '127.0.0.1', () => console.log(`http://127.0.0.1:${PORT}/`));
