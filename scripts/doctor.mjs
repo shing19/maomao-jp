@@ -1,6 +1,6 @@
 // 一键自检：出事先跑它，2 分钟内定位是「代码 / 数据 / 视频 / 本机服务 / 线上版本」哪一层。
-//   npm run doctor                                  离线：代码版本、数据完整性与构建时间、视频、本机服务与最近启动
-//   npm run doctor -- --url https://maomao.shing19.cc   追加线上核对：逐文件 sha256 对比当前代码构建包 + 服务端版本探针
+//   node scripts/doctor.mjs                         离线：代码版本、数据完整性与构建时间、视频、本机服务与最近启动
+//   node scripts/doctor.mjs --url https://maomao.shing19.cc   追加线上核对（带参数别走 npm run：npm 会回显参数）：逐文件 sha256 对比当前代码构建包 + 服务端版本探针
 //   加 --json 输出机器可读结果。只输出计数、文件名、大小、时间与哈希，不输出字幕/卡片原文与本机绝对路径。
 // 退出码：有 ✗ 为 1；本机服务没开只算提醒（!）。
 import fs from 'node:fs';
@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { checkData } from './ci/check-data.mjs';
+import { nonEmpty, portFrom } from '../deploy/runtime.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : undefined; };
@@ -31,33 +32,45 @@ const why = (e) => e.code ?? e.name;
 let siteFiles = [];
 try {
   const list = JSON.parse(fs.readFileSync(path.join(root, 'deploy/site-files.json'), 'utf8'));
-  if (!Array.isArray(list) || !list.length || !list.every((n) => typeof n === 'string' && n && path.posix.normalize(n) === n && !/^[./]/.test(n))) throw Object.assign(new Error(), { code: '不是规范相对路径组成的非空数组' });
+  if (!Array.isArray(list) || !list.length || !list.every((n) => typeof n === 'string' && n && path.posix.normalize(n) === n && !/^[./]|\/$/.test(n))) throw Object.assign(new Error(), { code: '不是规范相对路径组成的非空数组' });
   siteFiles = list;
-  const missing = siteFiles.filter((n) => !fs.existsSync(path.join(root, n.startsWith('data/') ? '' : 'public', n)));
+  const missing = siteFiles.filter((n) => { try { return !fs.statSync(path.join(root, n.startsWith('data/') ? '' : 'public', n)).isFile(); } catch { return true; } }); // 必须是普通文件，与 build.py 一致
   add(missing.length ? 'fail' : 'ok', 'config', missing.length ? `site-files.json 中缺文件：${missing.join(', ')}` : `site-files.json ${siteFiles.length} 个文件都在`, { missing });
 } catch (e) { add('fail', 'config', `deploy/site-files.json 无效（${why(e)}）`); }
 try {
   const read = (f) => { try { return JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')); } catch (e) { throw Object.assign(new Error(f), { code: `${f} ${why(e)}` }); } };
   const subs = read('data/subs.json'), deck = read('data/cards.json'), zh = read('data/zh-top.json');
   const { errors } = checkData(subs, deck, zh); // 与 CI 同一份契约；明细可能含字幕原文，这里只报条数
+  const n = (a) => (Array.isArray(a) ? a.length : '未知'); // 损坏数据的 length 可能是任意值，只信数组
   const b = { subs: built('data/subs.json'), cards: built('data/cards.json') };
-  add(errors.length ? 'fail' : 'ok', 'data', `字幕 ${subs.length} 条 / 知识卡 ${deck.cards?.length} 张 / 中文字幕 ${Object.keys(zh).length} 条，数据契约${errors.length ? ` ${errors.length} 处不合格（明细：node scripts/ci/check-data.mjs）` : '通过'}`,
-    { subs: subs.length, cards: deck.cards?.length, zh: Object.keys(zh).length, contractErrors: errors.length, built: b });
+  add(errors.length ? 'fail' : 'ok', 'data', `字幕 ${n(subs)} 条 / 知识卡 ${n(deck?.cards)} 张 / 中文字幕 ${zh && typeof zh === 'object' ? Object.keys(zh).length : '未知'} 条，数据契约${errors.length ? ` ${errors.length} 处不合格（明细：node scripts/ci/check-data.mjs）` : '通过'}`,
+    { subs: n(subs), cards: n(deck?.cards), zh: zh && typeof zh === 'object' ? Object.keys(zh).length : null, contractErrors: errors.length, built: b });
   add('ok', 'data', `最近生成：subs.json ${b.subs}，cards.json ${b.cards}`);
 } catch (e) { add('fail', 'data', `数据文件读不了（${why(e)}）`); }
-const video = process.env.VIDEO ?? path.join(root, 'video/01.mp4');
-let videoBytes = null; try { videoBytes = fs.statSync(video).size; } catch {}
-add(videoBytes ? 'ok' : 'warn', 'video', videoBytes ? `${path.basename(video)} ${(videoBytes / 1e6).toFixed(1)} MB` : `视频 ${path.basename(video)} 不存在：本机播放会 503（设置 VIDEO=…）`, { name: path.basename(video), bytes: videoBytes });
+// VIDEO / PORT 与服务端同一套护栏：配置无效记 ✗，且不回显被拒绝的值
+let video = null;
+try { video = process.env.VIDEO === undefined ? path.join(root, 'video/01.mp4') : nonEmpty(process.env.VIDEO, 'VIDEO'); } catch { add('fail', 'video', 'VIDEO 配置无效：为空或含 "undefined"/"null"/"NaN"（不回显原值；服务会拒绝启动）'); }
+if (video) {
+  let videoBytes = null; try { videoBytes = fs.statSync(video).size; } catch {}
+  add(videoBytes ? 'ok' : 'warn', 'video', videoBytes ? `${path.basename(video)} ${(videoBytes / 1e6).toFixed(1)} MB` : `视频 ${path.basename(video)} 不存在：本机播放会 503（设置 VIDEO=…）`, { name: path.basename(video), bytes: videoBytes });
+}
 
 // 3) 本机服务与最近一次启动（start.command 把日志写到 /tmp/jp-learn-video.log）
-const port = Number(process.env.PORT || 4517);
+let port = null;
+try { port = portFrom(process.env.PORT, 4517); } catch { add('fail', 'local', 'PORT 配置无效：须为 1..65535 的整数（不回显原值；服务会拒绝启动）'); }
 const base = `http://127.0.0.1:${port}`;
-try {
-  const t = Date.now(); const r = await fetch(base + '/', { signal: AbortSignal.timeout(2000) }); await r.arrayBuffer();
+// 首页连不上＝服务没开（提醒）；首页通了之后视频的任何失败都是 ✗，保留已拿到的状态码
+const t = Date.now();
+let page = null;
+if (port !== null) try { const r = await fetch(base + '/', { signal: AbortSignal.timeout(2000) }); page = r.status; await r.arrayBuffer(); } catch { if (page !== null) page = `${page} 后正文读失败`; }
+if (port === null) { /* 已记 ✗ */ } else if (page === null) add('warn', 'local', `本机服务 ${base} 没在运行（双击 start.command 启动）`);
+else {
   // 读首字节：HEAD 只 stat，文件在但读不了（权限）时只有真读才暴露
-  const v = await fetch(base + '/video/01.mp4', { headers: { range: 'bytes=0-0' }, signal: AbortSignal.timeout(2000) }).then(async (x) => ((await x.arrayBuffer()).byteLength === 1 ? x.status : `${x.status}`), () => '读失败');
-  add(r.status === 200 && v === 206 ? 'ok' : 'fail', 'local', `本机服务 ${base} 首页 ${r.status}（${Date.now() - t}ms），视频首字节 ${v}${v === '503' ? '（服务找不到视频）' : v === '读失败' ? '（视频在但读不了，看 stream_error）' : ''}`, { page: r.status, video: v });
-} catch { add('warn', 'local', `本机服务 ${base} 没在运行（双击 start.command 启动）`); }
+  let status = null; let v;
+  try { const x = await fetch(base + '/video/01.mp4', { headers: { range: 'bytes=0-0' }, signal: AbortSignal.timeout(2000) }); status = x.status; v = (await x.arrayBuffer()).byteLength === 1 ? status : `${status}`; }
+  catch { v = status === null ? '连接失败' : `${status} 后正文读失败`; }
+  add(page === 200 && v === 206 ? 'ok' : 'fail', 'local', `本机服务 ${base} 首页 ${page}（${Date.now() - t}ms），视频首字节 ${v}${v === '503' ? '（服务找不到视频）' : String(v).includes('读失败') ? '（视频在但读不了，看 stream_error）' : ''}`, { page, video: v });
+}
 // 旧格式或被篡改的日志可能带原文：字段与取值都走白名单
 const pick = (v, ok) => (ok(v) ? v : undefined);
 const routes = new Set(['/', '/ep01', '/video/01.mp4', '/video/h264.mp4', '/video/hevc.mp4', 'unknown', ...siteFiles.map((n) => '/' + n)]);
@@ -68,8 +81,10 @@ try {
   const events = fs.readFileSync(logFile, 'utf8').split('\n').filter((l) => l.startsWith('{')).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
   const i = events.findLastIndex((e) => e.event === 'start'); const last = events[i];
   const problems = i < 0 ? [] : events.slice(i + 1); // 只算最近一次启动之后的（日志是追加写的）
-  add(last ? 'ok' : 'warn', 'local', last ? `最近启动 ${last.t}，端口 ${last.listen}，缺文件 ${last.missing?.length ?? '?'} 个，视频 ${last.video_bytes ?? '缺失'}；之后异常事件 ${problems.length} 条` : `${path.basename(logFile)} 里没有结构化启动记录`,
-    { lastStart: last?.t ?? null, recentProblems: problems.slice(-5).map(safeEvent) });
+  const lastT = pick(last?.t, (x) => typeof x === 'string' && /^[\dT:.Z-]{1,30}$/.test(x)) ?? '?';
+  const listen = Number.isInteger(last?.listen) ? last.listen : 'socket'; // socket 路径不进报告
+  add(last ? 'ok' : 'warn', 'local', last ? `最近启动 ${lastT}，端口 ${listen}，缺文件 ${Array.isArray(last.missing) ? last.missing.length : '?'} 个，视频 ${Number.isInteger(last.video_bytes) ? last.video_bytes : '缺失'}；之后异常事件 ${problems.length} 条` : `${path.basename(logFile)} 里没有结构化启动记录`,
+    { lastStart: last ? lastT : null, recentProblems: problems.slice(-5).map(safeEvent) });
 } catch { add('warn', 'local', `没有日志 ${path.basename(logFile)}（服务未经 start.command 启动过）`); }
 
 // 4) 线上核对（只读）：文件哈希对比当前代码的构建包 + 服务端版本探针

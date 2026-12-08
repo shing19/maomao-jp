@@ -65,7 +65,8 @@ if (!cases.length) { console.error(`没有匹配 ${only} 的用例`); process.ex
 
 const recordUrl = arg('--record');
 if (recordUrl) {
-  const u = new URL(recordUrl);
+  let u;
+  try { u = new URL(recordUrl); } catch { console.error('--record 需要合法 URL（例：https://maomao.shing19.cc；不回显输入）'); process.exit(2); }
   const target = { host: u.hostname, port: Number(u.port) || (u.protocol === 'https:' ? 443 : 80), secure: u.protocol === 'https:' };
   let drift = 0;
   for (const c of cases) {
@@ -108,10 +109,14 @@ try {
   for (const [s, srv] of Object.entries(servers)) {
     const alive = await fetch(srv.base + '/').then((r) => r.status === 200, () => false);
     if (!alive) { failed++; console.log(`✗ ${s} 回放后服务不再响应`); }
-    const events = srv.logs().split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l));
+    // 先扫完整输出快照（含非 JSON 行），再解析；失败只报服务名与规则，不打印日志内容
+    const out = srv.logs();
+    if (/\.env|%2f|\/\.\.\/|from=share|9-9-9-|http:\/\/\[/.test(out)) { failed++; console.log(`✗ ${s} 进程输出里出现了请求原文`); }
+    const events = out.split('\n').filter((l) => l.startsWith('{')).map((l) => { try { return JSON.parse(l); } catch { return { unparsable: true }; } });
+    if (events.some((e) => e.unparsable)) { failed++; console.log(`✗ ${s} 有无法解析的 JSON 日志行`); }
     if (!events.some((e) => e.event === 'start')) { failed++; console.log(`✗ ${s} 缺少结构化 start 日志`); }
     const leaked = events.filter((e) => 'path' in e || (e.range !== undefined && !['ignored', 'unsatisfiable', 'single', 'not_applied'].includes(e.range)) || /\.env|%2f|\.\.|from=share|9-9-/.test(JSON.stringify(e)));
-    if (leaked.length) { failed++; console.log(`✗ ${s} 日志带了请求原文：${JSON.stringify(leaked[0])}`); }
+    if (leaked.length) { failed++; console.log(`✗ ${s} ${leaked.length} 条结构化日志带了请求原文或非法 Range 类别`); }
     // 按本次跑的用例推算：每个非 404 的 4xx/5xx 恰好一行 http 事件，416 的 Range 类别必须是 unsatisfiable
     const want = cases.filter((c) => c.servers.includes(s) && c.expect.status >= 400 && c.expect.status !== 404).map((c) => c.expect.status).sort().join();
     const got = events.filter((e) => e.event === 'http').map((e) => e.status).sort().join();
@@ -128,6 +133,9 @@ try {
     const doctor = (...a) => spawnSync(process.execPath, [path.join(root, 'scripts/doctor.mjs'), ...a], { env: { ...process.env, PORT: String(servers['local-novideo'].port), VIDEO: path.join(tmp, 'missing/01.mp4'), MAOMAO_LOG: logFile }, encoding: 'utf8' });
     const r = doctor('--url', `maomao.shing19.cc/?token=${MARK}`);
     const j = doctor('--json');
+    // 被服务端护栏拒绝的配置：doctor 要报 ✗ 且同样不回显
+    const bad = spawnSync(process.execPath, [path.join(root, 'scripts/doctor.mjs'), '--json'], { env: { ...process.env, PORT: MARK, VIDEO: `/x/undefined/${MARK}.mp4`, MAOMAO_LOG: logFile }, encoding: 'utf8' });
+    if (bad.status !== 1 || (bad.stdout + bad.stderr).includes(MARK) || JSON.parse(bad.stdout).results.filter((x) => x.level === 'fail').length < 2) { failed++; console.log('✗ doctor 对无效 VIDEO/PORT 没报 ✗ 或回显了原值'); }
     if (r.status !== 1 || !r.stdout.includes('视频首字节 503') || !/之后异常事件 [1-9]/.test(r.stdout) || !r.stdout.includes('--url 不是合法 URL')) { failed++; console.log(`✗ doctor 没有定位到视频缺失：\n${r.stdout}${r.stderr}`); }
     if ([r.stdout, r.stderr, j.stdout, j.stderr].some((o) => o.includes(MARK)) || !JSON.parse(j.stdout).results.length) { failed++; console.log('✗ doctor 输出带了日志/参数原文，或 --json 不可解析'); }
   }
