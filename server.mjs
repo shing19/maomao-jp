@@ -5,24 +5,31 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseRange, UNSATISFIABLE } from './deploy/range.mjs';
+import { nonEmpty, portFrom, log, reqFields, rangeKind } from './deploy/runtime.mjs';
 const root = path.dirname(fileURLToPath(import.meta.url));
-const PORT = Number(process.env.PORT || 4517);
-const VIDEO = process.env.VIDEO || path.join(root, 'video', '01.mp4');
+const PORT = portFrom(process.env.PORT, 4517);
+const VIDEO = process.env.VIDEO === undefined ? path.join(root, 'video', '01.mp4') : nonEmpty(process.env.VIDEO, 'VIDEO');
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const siteFiles = JSON.parse(fs.readFileSync(path.join(root, 'deploy', 'site-files.json'), 'utf8'));
 const routes = new Map(siteFiles.map((name) => ['/' + name, path.join(root, name.startsWith('data/') ? '' : 'public', name)]));
 routes.set('/', routes.get('/index.html')); routes.set('/ep01', routes.get('/index.html'));
+const known = (p) => p === '/video/01.mp4' || routes.has(p);
 const send = (res, code, body, type = 'text/plain; charset=utf-8') => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }); res.end(body); };
 function serveVideo(req, res) {
-  const size = fs.statSync(VIDEO).size;
+  let size;
+  try { size = fs.statSync(VIDEO).size; } catch (e) { log('video_missing', { video: path.basename(VIDEO), code: e.code }); return send(res, 503, 'video missing: set VIDEO'); } // 原先直接抛出，整个进程崩溃
   const head = { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'cache-control': 'no-store' };
   const r = req.method !== 'GET' || req.headers.range === undefined ? null : parseRange(req.headers.range, size); // RFC 9110：Range 只对 GET 有定义
+  if (req.method === 'GET' && req.headers.range !== undefined) res.rangeKind = rangeKind(r);
   if (r === UNSATISFIABLE) { res.writeHead(416, { 'content-range': `bytes */${size}` }); return res.end(); }
-  if (!r) { res.writeHead(200, { ...head, 'content-length': size }); return req.method === 'HEAD' ? res.end() : fs.createReadStream(VIDEO).pipe(res); }
+  if (!r) { res.writeHead(200, { ...head, 'content-length': size }); return req.method === 'HEAD' ? res.end() : stream(req, res); }
   res.writeHead(206, { ...head, 'content-range': `bytes ${r.start}-${r.end}/${size}`, 'content-length': r.end - r.start + 1 });
-  fs.createReadStream(VIDEO, r).on('error', () => res.destroy()).pipe(res);
+  stream(req, res, r);
 }
+// stat 之后文件可能被移走或无权限：读流出错只断这一条连接并记一行，不让进程退出
+const stream = (req, res, r) => fs.createReadStream(VIDEO, r || {}).on('error', (e) => { log('stream_error', { ...reqFields(req, known, res.rangeKind), code: e.code }); res.destroy(); }).pipe(res);
 http.createServer((req, res) => {
+  res.on('finish', () => { if (res.statusCode >= 400 && res.statusCode !== 404) log('http', { ...reqFields(req, known, res.rangeKind), status: res.statusCode }); });
   let p;
   try { p = new URL(req.url, 'http://x').pathname; } catch { return send(res, 400, 'bad request'); } // 如 `GET http://[`，否则整个进程崩溃
   if (p === '/video/01.mp4') return serveVideo(req, res);
@@ -31,4 +38,8 @@ http.createServer((req, res) => {
   try { body = f && fs.readFileSync(f); } catch {}
   if (!body) return send(res, 404, 'not found');
   send(res, 200, body, types[path.extname(f)] || 'application/octet-stream');
-}).listen(PORT, '127.0.0.1', () => console.log(`http://127.0.0.1:${PORT}/`));
+}).listen(PORT, '127.0.0.1', () => {
+  console.log(`http://127.0.0.1:${PORT}/`);
+  let video = null; try { video = fs.statSync(VIDEO).size; } catch {}
+  log('start', { server: 'local', listen: PORT, files: siteFiles.length, missing: siteFiles.filter((n) => !fs.existsSync(routes.get('/' + n))), video: path.basename(VIDEO), video_bytes: video });
+});

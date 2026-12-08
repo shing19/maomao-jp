@@ -1,0 +1,386 @@
+{
+ "about": "HTTP 录制与回放夹具：真实浏览器/扫描器/代理会发来的高危 Range 与静态请求，原样字节回放到公网 deploy/server.mjs 与本机 server.mjs（假视频 4096 字节）。{video} 按服务替换为视频路径，{junk8k} 展开为 8 KB 的 \"9-9-…\"。expect 是当前代码的正确行为；live 是 --record 时线上实际返回（只读请求，只记状态码与是否带 Content-Range，不下载正文）。",
+ "video_bytes": 4096,
+ "cases": [
+  {
+   "name": "chrome-media-open",
+   "source": "Chrome <video> 首个媒体请求",
+   "servers": ["public", "local"],
+   "request": "GET {video} HTTP/1.1\r\nRange: bytes=0-",
+   "expect": {
+    "status": 206,
+    "content-range": "bytes 0-4095/4096",
+    "body": [0, 4096]
+   },
+   "live": {
+    "status": 206,
+    "content_range": true
+   }
+  },
+  {
+   "name": "safari-probe",
+   "source": "Safari/iOS AVPlayer 先发 2 字节探测，不回 206 就不播",
+   "servers": ["public", "local"],
+   "request": "GET {video} HTTP/1.1\r\nRange: bytes=0-1",
+   "expect": {
+    "status": 206,
+    "content-range": "bytes 0-1/4096",
+    "body": [0, 2]
+   },
+   "live": {
+    "status": 206,
+    "content_range": true
+   }
+  },
+  {
+   "name": "seek-middle",
+   "source": "拖动进度条后的中段请求",
+   "servers": ["public", "local"],
+   "request": "GET {video} HTTP/1.1\r\nRange: bytes=1000-1999",
+   "expect": {
+    "status": 206,
+    "content-range": "bytes 1000-1999/4096",
+    "body": [1000, 2000]
+   },
+   "live": {
+    "status": 206,
+    "content_range": true
+   }
+  },
+  {
+   "name": "suffix",
+   "source": "后缀区间（读 moov 尾部）",
+   "servers": ["public", "local"],
+   "request": "GET {video} HTTP/1.1\r\nRange: bytes=-10",
+   "expect": {
+    "status": 206,
+    "content-range": "bytes 4086-4095/4096",
+    "body": [4086, 4096]
+   },
+   "live": {
+    "status": 206,
+    "content_range": true
+   }
+  },
+  {
+   "name": "end-overlong",
+   "source": "end 超过文件末尾（含超长数字）应截断到末尾",
+   "servers": ["public", "local"],
+   "request": "GET {video} HTTP/1.1\r\nRange: bytes=0-99999999999999999999999",
+   "expect": {
+    "status": 206,
+    "content-range": "bytes 0-4095/4096",
+    "body": [0, 4096]
+   },
+   "live": {
+    "status": 206,
+    "content_range": true
+   }
+  },
+  {
+   "name": "head",
+   "source": "下载器/链接预览先 HEAD 取长度",
+   "servers": ["public", "local"],
+   "request": "HEAD {video} HTTP/1.1",
+   "expect": {
+    "status": 200,
+    "content-length": "4096",
+    "body": "empty"
+   },
+   "live": {
+    "status": 200,
+    "content_range": false
+   }
+  },
+  {
+   "name": "head-with-range",
+   "source": "HEAD 带 Range：RFC 9110 只对 GET 定义，应忽略",
+   "servers": ["public", "local"],
+   "request": "HEAD {video} HTTP/1.1\r\nRange: bytes=0-99",
+   "expect": {
+    "status": 200,
+    "content-length": "4096",
+    "body": "empty"
+   },
+   "live": {
+    "status": 206,
+    "content_range": true
+   }
+  },
+  {
+   "name": "range-invalid-syntax",
+   "source": "语法无效：按 RFC 忽略回整文件（旧版回 416）",
+   "servers": ["public", "local"],
+   "request": "GET {video} HTTP/1.1\r\nRange: bytes=abc",
+   "expect": {
+    "status": 200,
+    "content-length": "4096",
+    "body": [0, 4096]
+   },
+   "live": {
+    "status": 416,
+    "content_range": true
+   }
+  },
+  {
+   "name": "range-multi",
+   "source": "多段：本站只服务单段，按 RFC 忽略（旧版回 416）",
+   "servers": ["public", "local"],
+   "request": "GET {video} HTTP/1.1\r\nRange: bytes=0-1,5-9",
+   "expect": {
+    "status": 200,
+    "content-length": "4096",
+    "body": [0, 4096]
+   },
+   "live": {
+    "status": 416,
+    "content_range": true
+   }
+  },
+  {
+   "name": "range-reversed",
+   "source": "last < first 属语法无效（旧版回 416）",
+   "servers": ["public", "local"],
+   "request": "GET {video} HTTP/1.1\r\nRange: bytes=9-1",
+   "expect": {
+    "status": 200,
+    "content-length": "4096",
+    "body": [0, 4096]
+   },
+   "live": {
+    "status": 416,
+    "content_range": true
+   }
+  },
+  {
+   "name": "range-unit-case",
+   "source": "单位大小写不敏感",
+   "servers": ["public", "local"],
+   "request": "GET {video} HTTP/1.1\r\nRange: Bytes=0-9",
+   "expect": {
+    "status": 206,
+    "content-range": "bytes 0-9/4096",
+    "body": [0, 10]
+   },
+   "live": {
+    "status": 416,
+    "content_range": true
+   }
+  },
+  {
+   "name": "range-other-unit",
+   "source": "非 bytes 单位：忽略",
+   "servers": ["public", "local"],
+   "request": "GET {video} HTTP/1.1\r\nRange: items=0-9",
+   "expect": {
+    "status": 200,
+    "content-length": "4096",
+    "body": [0, 4096]
+   },
+   "live": {
+    "status": 416,
+    "content_range": true
+   }
+  },
+  {
+   "name": "range-empty",
+   "source": "空 Range 头（代理改写后出现过）：忽略",
+   "servers": ["public", "local"],
+   "request": "GET {video} HTTP/1.1\r\nRange: ",
+   "expect": {
+    "status": 200,
+    "content-length": "4096",
+    "body": [0, 4096]
+   },
+   "live": {
+    "status": 200,
+    "content_range": false
+   }
+  },
+  {
+   "name": "range-huge-header",
+   "source": "8 KB 垃圾 Range：解析不卡死、忽略",
+   "servers": ["public", "local"],
+   "request": "GET {video} HTTP/1.1\r\nRange: bytes={junk8k}",
+   "expect": {
+    "status": 200,
+    "content-length": "4096",
+    "body": [0, 4096]
+   },
+   "live": {
+    "status": 416,
+    "content_range": true
+   }
+  },
+  {
+   "name": "range-beyond-end",
+   "source": "起点越界：416 并告知真实长度",
+   "servers": ["public", "local"],
+   "request": "GET {video} HTTP/1.1\r\nRange: bytes=999999999999-",
+   "expect": {
+    "status": 416,
+    "content-range": "bytes */4096"
+   },
+   "live": {
+    "status": 416,
+    "content_range": true
+   }
+  },
+  {
+   "name": "range-huge-start",
+   "source": "起点是超长整数：BigInt 比较后 416，不因精度误判",
+   "servers": ["public", "local"],
+   "request": "GET {video} HTTP/1.1\r\nRange: bytes=99999999999999999999999-",
+   "expect": {
+    "status": 416,
+    "content-range": "bytes */4096"
+   },
+   "live": {
+    "status": 416,
+    "content_range": true
+   }
+  },
+  {
+   "name": "range-suffix-zero",
+   "source": "bytes=-0 不可满足",
+   "servers": ["public", "local"],
+   "request": "GET {video} HTTP/1.1\r\nRange: bytes=-0",
+   "expect": {
+    "status": 416,
+    "content-range": "bytes */4096"
+   },
+   "live": {
+    "status": 416,
+    "content_range": true
+   }
+  },
+  {
+   "name": "page-with-query",
+   "source": "分享链接带查询串",
+   "servers": ["public", "local"],
+   "request": "GET /index.html?from=share HTTP/1.1",
+   "expect": {
+    "status": 200
+   },
+   "live": {
+    "status": 200,
+    "content_range": false
+   }
+  },
+  {
+   "name": "traversal-encoded",
+   "source": "扫描器：编码的路径穿越",
+   "servers": ["public", "local"],
+   "request": "GET /..%2fserver.mjs HTTP/1.1",
+   "expect": {
+    "status": 404
+   },
+   "live": {
+    "status": 404,
+    "content_range": false
+   }
+  },
+  {
+   "name": "traversal-raw",
+   "source": "扫描器：原始 ../ 请求行（fetch 会规范化，必须原样发）",
+   "servers": ["public", "local"],
+   "request": "GET /../server.mjs HTTP/1.1",
+   "expect": {
+    "status": 404
+   },
+   "live": {
+    "status": 404,
+    "content_range": false
+   }
+  },
+  {
+   "name": "scanner-env",
+   "source": "扫描器：/.env",
+   "servers": ["public", "local"],
+   "request": "GET /.env HTTP/1.1",
+   "expect": {
+    "status": 404
+   },
+   "live": {
+    "status": 404,
+    "content_range": false
+   }
+  },
+  {
+   "name": "bad-percent",
+   "source": "残缺百分号编码",
+   "servers": ["public", "local"],
+   "request": "GET /%E0%A4%A HTTP/1.1",
+   "expect": {
+    "status": 404
+   },
+   "live": {
+    "status": 404,
+    "content_range": false
+   }
+  },
+  {
+   "name": "absolute-form-broken",
+   "source": "畸形绝对形式请求目标：本机曾因此整个进程崩溃",
+   "servers": ["local"],
+   "request": "GET http://[ HTTP/1.1",
+   "expect": {
+    "status": 400
+   }
+  },
+  {
+   "name": "absolute-form-broken-public",
+   "source": "同上打到公网服务：不在白名单，404 不崩",
+   "edge": "线上经 Cloudflare，边缘直接回 405，请求到不了源站；录制时不算漂移",
+   "servers": ["public"],
+   "request": "GET http://[ HTTP/1.1",
+   "expect": {
+    "status": 404
+   },
+   "live": {
+    "status": 405,
+    "content_range": false
+   }
+  },
+  {
+   "name": "post",
+   "source": "非 GET/HEAD",
+   "servers": ["public"],
+   "request": "POST / HTTP/1.1\r\nContent-Length: 0",
+   "expect": {
+    "status": 405
+   }
+  },
+  {
+   "name": "options-star",
+   "source": "OPTIONS * 探测",
+   "servers": ["public"],
+   "request": "OPTIONS * HTTP/1.1",
+   "expect": {
+    "status": 405
+   }
+  },
+  {
+   "name": "video-missing",
+   "source": "本机未设置 VIDEO / 视频被移走：曾直接 statSync 抛错让整个进程退出",
+   "servers": ["local-novideo"],
+   "request": "GET /video/01.mp4 HTTP/1.1\r\nRange: bytes=0-",
+   "expect": {
+    "status": 503
+   }
+  },
+  {
+   "name": "video-missing-head",
+   "source": "同上，HEAD",
+   "servers": ["local-novideo"],
+   "request": "HEAD /video/01.mp4 HTTP/1.1",
+   "expect": {
+    "status": 503
+   }
+  }
+ ],
+ "recorded": {
+  "url": "https://maomao.shing19.cc",
+  "at": "2026-12-08"
+ }
+}
