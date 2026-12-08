@@ -39,7 +39,7 @@ export function checkSeasonDeck(deck, rows, ctx) {
     if (/[一-龥々][（(][ぁ-んァ-ンー]+[）)]/.test(c.explanation)) fail(`${at} 解释里汉字后括注了读音（字幕已有注音，不要写）`);
     // 静态检查 2：标题与教点一致——第 1 行必须含标题的片段；第 1 行首个「」要么和标题有重叠，要么是语法元语言（名词＋…、疑问词＋…）
     const pg = phraseGrams(c.phrase), l1 = lines[0], l1g = new Set(bigrams(l1));
-    if (![...pg].some((g) => l1g.has(g))) fail(`${at} 第 1 行没有出现标题「${c.phrase}」的任何片段：标题与教点脱节`);
+    if (![...pg].some((g) => l1g.has(g) || (g.length === 1 && l1.includes(g)))) fail(`${at} 第 1 行没有出现标题「${c.phrase}」的任何片段：标题与教点脱节`);
     const q = l1.match(/「([^」]+)」/)?.[1];
     if (q && !META.test(q) && ![...phraseGrams(q)].some((g) => pg.has(g)) && ![...pg].some((g) => q.includes(g)) && ![...kanjiOf(q)].some((k) => c.phrase.includes(k))) fail(`${at} 第 1 行首个「${q}」与标题「${c.phrase}」无重叠：主构式不在标题里`);
   }
