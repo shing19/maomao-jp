@@ -57,6 +57,7 @@ test('mergeCards：cue 非规范写法、越界、v1 内重复、新增行之间
   const v1 = json('data/backup/cards.v1-26.json'), empty = { ...v1, cards: [] };
   for (const cue of ['01', ' 1', '1.0', '0', String(subs.length + 1), '']) assert.throws(() => mergeCards(empty, `${cue}|x|行1`, subs, pk), /不是/, JSON.stringify(cue));
   assert.throws(() => mergeCards({ ...v1, cards: [v1.cards[0], v1.cards[0]] }, '', subs, pk), /已有知识卡/);
+  assert.throws(() => mergeCards({ ...v1, cards: [{ ...v1.cards[0], id: v1.cards[0].id + '-b' }] }, '', subs, pk), /id 应为/);
   assert.throws(() => mergeCards(empty, '1|x|a\n1|y|b', subs, pk), /已有知识卡/);
   const one = mergeCards(empty, '1|x|行1', subs, pk).deck.cards[0];
   assert.equal(one.id, cardId('S01E01', 1)); assert.equal(one.cue, 1);

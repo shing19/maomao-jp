@@ -13,16 +13,20 @@ const children = [];
 const results = [];
 const check = (name, cond, detail = '') => results.push(`${cond ? 'PASS' : 'FAIL'} ${name}${cond ? '' : ' ' + detail}`);
 
+let nextPort = 20000 + Math.floor(Math.random() * 20000);
 async function start(script, env) {
-  const port = 20000 + Math.floor(Math.random() * 20000);
+  const port = nextPort++; // 两个入口端口不同，避免第二个服务没起来时请求落到第一个
   const child = spawn(process.execPath, [script], { env: { ...process.env, PORT: String(port), ...env }, stdio: 'ignore' });
   children.push(child);
   const base = `http://127.0.0.1:${port}`;
-  for (let i = 0; i < 50; i++) { try { await fetch(base + '/'); return base; } catch { await new Promise((r) => setTimeout(r, 100)); } }
+  for (let i = 0; i < 50; i++) {
+    if (child.exitCode !== null) throw new Error(`${script} 提前退出`);
+    try { await fetch(base + '/'); return base; } catch { await new Promise((r) => setTimeout(r, 100)); }
+  }
   throw new Error(`${script} 未就绪`);
 }
 
-async function run(browser, label, base) {
+async function run(browser, label, base, videoPath) {
   const p = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const errs = [];
   p.on('console', (m) => m.type() === 'error' && errs.push(m.text())); p.on('pageerror', (e) => errs.push(String(e)));
@@ -30,6 +34,9 @@ async function run(browser, label, base) {
   const loaded = () => p.waitForFunction(() => document.querySelector('#count').textContent.includes('知识卡'));
   await p.goto(base + '/ep01'); await loaded();
   t('数据加载', (await p.textContent('#count')) === '369 句字幕 · 164 张知识卡');
+  const src = await p.evaluate(() => new URL(document.querySelector('#v').currentSrc).pathname);
+  t(`入口正确（视频 ${videoPath}）`, src === videoPath, src);
+  if (videoPath === '/video/h264.mp4') t('公网包下载链接跟随 currentSrc', await p.evaluate(() => document.querySelector('#c-dl').href === document.querySelector('#v').currentSrc));
   const state = () => p.evaluate(() => ['#c-play', '#b-play'].map((s) => { const e = document.querySelector(s); return [e.dataset.state, e.getAttribute('aria-label'), e.title].join('/'); }).join(' '));
   // 等按钮重绘到期望状态（play/pause 事件异步触发），超时则返回当前值供断言报错
   const settle = async (want) => { try { await p.waitForFunction((w) => ['#c-play', '#b-play'].every((s) => document.querySelector(s).dataset.state === w), want, { timeout: 3000 }); } catch {} return state(); };
@@ -63,6 +70,22 @@ async function run(browser, label, base) {
   await p.close();
 }
 
+// 确定性复现加载竞态：卡片数据压到视频 loadedmetadata 之后才放行，全程不得有页面异常，之后能正常跳播
+async function slowData(browser, base) {
+  const p = await browser.newPage();
+  const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
+  let release; const gate = new Promise((r) => { release = r; });
+  await p.route('**/data/cards.json', async (route) => { await gate; await route.continue(); });
+  await p.goto(base + '/ep01');
+  await p.waitForFunction(() => document.querySelector('#v').readyState >= 1);
+  await p.evaluate(() => document.querySelector('#v').dispatchEvent(new Event('timeupdate')));
+  release();
+  await p.waitForFunction(() => document.querySelector('#count').textContent.includes('知识卡'));
+  await p.click('.item.card >> nth=0'); await p.waitForFunction(() => document.querySelector('#jpl-now').dataset.cue === '5');
+  check('[本机] 视频元数据先于卡片数据到达：无页面异常且可跳播', errs.length === 0, JSON.stringify(errs));
+  await p.close();
+}
+
 let browser;
 try {
   const video = path.join(tmp, 'test.mp4');
@@ -72,8 +95,10 @@ try {
   fs.mkdirSync(path.join(pkg, 'media')); fs.copyFileSync(video, path.join(pkg, 'media/h264.mp4'));
   const channel = process.env.E2E_CHANNEL || 'chrome';
   browser = await chromium.launch(channel === 'chromium' ? {} : { channel });
-  await run(browser, '本机', await start(path.join(root, 'server.mjs'), { VIDEO: video }));
-  await run(browser, '公网包', await start(path.join(pkg, 'server.mjs')));
+  const local = await start(path.join(root, 'server.mjs'), { VIDEO: video });
+  await run(browser, '本机', local, '/video/01.mp4');
+  await slowData(browser, local);
+  await run(browser, '公网包', await start(path.join(pkg, 'server.mjs')), '/video/h264.mp4');
 } finally {
   await browser?.close();
   for (const c of children) c.kill();

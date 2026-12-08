@@ -16,7 +16,10 @@ export function mergeCards(orig, rows, subs, pk) {
     if (have.has(cue)) throw new Error(`${from}：cue ${cue} 已有知识卡，一句字幕只放一张卡（id 规则 ${cardId(EPISODE, cue)}）`);
     have.add(cue);
   };
-  for (const c of cards) claim(c.cue, `v1 ${c.id}`);
+  for (const c of cards) {
+    claim(c.cue, `v1 ${c.id}`);
+    if (c.id !== cardId(EPISODE, c.cue)) throw new Error(`v1 ${c.id}：id 应为 ${cardId(EPISODE, c.cue)}`);
+  }
   const miss = [];
   for (const row of rows.split('\n').filter(Boolean)) {
     const [rawCue, phrase, ...lines] = row.split('|');
