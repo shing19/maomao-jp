@@ -87,7 +87,7 @@
 "S01E18-280": {"kind":"model","level":"其他","ref":"トンビに油揚げ"},
 "S01E18-282": {"kind":"model","level":"N1","ref":"轍"},
 "S01E18-283": {"kind":"model","level":"N3","ref":"たら"},
-"S01E18-286": {"kind":"vocab","key":"程"},
+"S01E18-286": {"kind":"model","level":"N2","ref":"Nほども〜ない"},
 "S01E18-288": {"kind":"vocab","key":"思う"},
 "S01E18-292": {"kind":"model","level":"N3","ref":"認める"},
 "S01E18-293": {"kind":"vocab","key":"実"},

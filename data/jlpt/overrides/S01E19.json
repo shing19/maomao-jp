@@ -45,7 +45,7 @@
 "S01E19-143": {"kind":"vocab","key":"単なる"},
 "S01E19-144": {"kind":"vocab","key":"だけ"},
 "S01E19-151": {"kind":"model","level":"N1","ref":"牛黄"},
-"S01E19-152": {"kind":"vocab","key":"うち"},
+"S01E19-152": {"kind":"model","level":"N3","ref":"Nのうち（范围）"},
 "S01E19-153": {"kind":"model","level":"N1","ref":"最高級"},
 "S01E19-155": {"kind":"model","level":"N3","ref":"だろう"},
 "S01E19-162": {"kind":"model","level":"N3","ref":"やる気"},
@@ -94,9 +94,9 @@
 "S01E19-318": {"kind":"model","level":"N1","ref":"謀る"},
 "S01E19-320": {"kind":"model","level":"N3","ref":"どうでもいい"},
 "S01E19-326": {"kind":"model","level":"N1","ref":"湯あみ"},
-"S01E19-328": {"kind":"vocab","key":"はねる"},
+"S01E19-328": {"kind":"model","level":"N1","ref":"首をはねる（刎ねる）"},
 "S01E19-336": {"kind":"vocab","key":"間に合う"},
 "S01E19-338": {"kind":"model","level":"N3","ref":"なきゃ"},
 "S01E19-344": {"kind":"model","level":"N2","ref":"どころ"},
-"S01E19-351": {"kind":"model","level":"N3","ref":"させる"}
+"S01E19-351": {"kind":"grammar","id":"shieki"}
 }

@@ -64,7 +64,7 @@
 "S01E24-228": {"kind":"vocab","key":"手間"},
 "S01E24-232": {"kind":"model","level":"N1","ref":"話を通す"},
 "S01E24-233": {"kind":"model","level":"N2","ref":"地味"},
-"S01E24-234": {"kind":"model","level":"N3","ref":"ておけ"},
+"S01E24-234": {"kind":"grammar","id":"te-oku"},
 "S01E24-242": {"kind":"model","level":"N2","ref":"教養"},
 "S01E24-246": {"kind":"model","level":"N3","ref":"ついでに"},
 "S01E24-247": {"kind":"vocab","key":"つもり"},

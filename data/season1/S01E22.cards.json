@@ -369,9 +369,9 @@
       "cue_end_ms": 345510,
       "origin": "v2",
       "lines": 3,
-      "level": "N5",
-      "level_basis": "vocab",
-      "level_ref": "だけ"
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "Vるだけ（尽力）"
     },
     {
       "id": "S01E22-95",
@@ -522,9 +522,9 @@
       "cue": 124,
       "src_hash": "07e0fc4d",
       "phrase": "間違えて",
-      "explanation": "「間違える」(弄错)：他动词。\n猫猫说，花会搞错开花的季节。\n「間違える」是弄错，他动词；植物“弄错了季节”是拟人，故事里的说法。",
+      "explanation": "「間違える」(弄错)：他动词。\n猫猫说，花会搞错开花的季节。\n「季節を間違える」常指花、鸟等反季节开放或出现(「季節を間違えて咲く」)，是拟人说法；「間違える」是他动词，宾语是被弄错的对象。",
       "start_ms": 433890,
-      "end_ms": 447430,
+      "end_ms": 453680,
       "cue_start_ms": 433890,
       "cue_end_ms": 437810,
       "origin": "v2",

@@ -11,7 +11,7 @@
 "S01E23-27": {"kind":"vocab","key":"雇う"},
 "S01E23-35": {"kind":"model","level":"N1","ref":"片づける"},
 "S01E23-36": {"kind":"model","level":"日常","ref":"そう来たか"},
-"S01E23-37": {"kind":"vocab","key":"飲む"},
+"S01E23-37": {"kind":"model","level":"N2","ref":"条件をのむ"},
 "S01E23-41": {"kind":"grammar","id":"me-suffix"},
 "S01E23-45": {"kind":"model","level":"N3","ref":"なら"},
 "S01E23-46": {"kind":"vocab","key":"口"},

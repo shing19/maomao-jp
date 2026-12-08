@@ -27,7 +27,7 @@
 "S01E16-83": {"kind":"model","level":"N3","ref":"せい"},
 "S01E16-84": {"kind":"vocab","key":"はめる"},
 "S01E16-87": {"kind":"vocab","key":"固定"},
-"S01E16-89": {"kind":"model","level":"N3","ref":"Vんじゃない"},
+"S01E16-89": {"kind":"grammar","id":"colloq-chau"},
 "S01E16-94": {"kind":"model","level":"N3","ref":"なら"},
 "S01E16-98": {"kind":"model","level":"N1","ref":"台なし"},
 "S01E16-99": {"kind":"model","level":"N1","ref":"木漏れ日"},

@@ -21,7 +21,7 @@
 "S01E22-86": {"kind":"model","level":"N1","ref":"押しつける"},
 "S01E22-88": {"kind":"model","level":"N1","ref":"持ちかける"},
 "S01E22-90": {"kind":"model","level":"N2","ref":"引き受ける"},
-"S01E22-92": {"kind":"vocab","key":"だけ"},
+"S01E22-92": {"kind":"model","level":"N4","ref":"Vるだけ（尽力）"},
 "S01E22-95": {"kind":"model","level":"日常","ref":"かち割る"},
 "S01E22-100": {"kind":"model","level":"N2","ref":"かまわない"},
 "S01E22-101": {"kind":"vocab","key":"もともと"},
