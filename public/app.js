@@ -116,7 +116,6 @@ function step(dir) { const t = v.currentTime; let i = curSubIdx(t); const subs =
 $('#b-prev').onclick = () => step(-1); $('#b-next').onclick = () => step(1);
 $('#b-replay').onclick = () => { const i = curSubIdx(v.currentTime); if (i >= 0) seekPlay(st.items[i].start); };
 $('#b-play').onclick = togglePlay;
-$('#rate').onchange = (e) => { v.playbackRate = +e.target.value; store.set('rate', e.target.value); };
 const toggle = (id, key, fn) => { const b = $(id); const paint = () => { b.setAttribute('aria-checked', String(st[key])); fn && fn(); }; b.onclick = () => { st[key] = !st[key]; store.set(key, st[key]); paint(); sync(); }; paint(); };
 toggle('#t-ruby', 'ruby', () => document.body.classList.toggle('noruby', !st.ruby));
 toggle('#t-follow', 'follow');

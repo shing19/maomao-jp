@@ -34,6 +34,7 @@ async function run(browser, label, base, videoPath) {
   const loaded = () => p.waitForFunction(() => document.querySelector('#count').textContent.includes('知识卡'));
   await p.goto(base + '/ep01'); await loaded();
   t('数据加载', (await p.textContent('#count')) === '369 句字幕 · 164 张知识卡');
+  await p.waitForFunction(() => document.querySelector('#v').readyState >= 1);
   const src = await p.evaluate(() => new URL(document.querySelector('#v').currentSrc).pathname);
   t(`入口正确（视频 ${videoPath}）`, src === videoPath, src);
   if (videoPath === '/video/h264.mp4') {
