@@ -69,9 +69,13 @@ function publish(s, inSub) {
 }
 document.addEventListener('jpl:refresh', () => sync());
 function sync() {
-  if (!st.head) return; // 视频元数据可能先于字幕/卡片数据到达；build() 之前没有时间轴可画，数据到齐后会再 sync 一次
   const t = v.currentTime, d = v.duration || 0;
   $('#clock').textContent = `${mmss(t)} / ${mmss(d)}`;
+  // 睡姿素材在画布顶端本身被裁掉了头顶，不再使用；暂停只做轻微变淡，一直用完整的待机姿态
+  $('#pet').classList.toggle('rest', v.paused);
+  paintPlayState(cPlay); paintPlayState($('#b-play'));
+  playerBox.classList.toggle('paused', v.paused);
+  if (!st.head) return; // 视频元数据可能先于字幕/卡片数据到达；build() 之前没有时间轴可画，数据到齐后会再 sync 一次
   if (d) { $('#fill').style.width = (t / d * 100) + '%'; st.head.style.left = `calc(${t / d * 100}% - 1px)`; }
   const si = curSubIdx(t); const s = si >= 0 ? st.items[si] : null;
   const inSub = s && t < s.end + 0.15;
@@ -89,10 +93,6 @@ function sync() {
   st.items.forEach((x) => { if (x.kind !== 'card') return; const on = t >= x.start - 0.02 && t < x.end; x.btn.classList.toggle('cur', on); x.pin.classList.toggle('on', on); if (on) { x.btn.setAttribute('aria-current', 'true'); } else { x.btn.removeAttribute('aria-current'); } });
   st.items.forEach((x) => { if (x.kind === 'sub' && x !== s) x.bar.style.width = '0'; });
   if (s) s.bar.style.width = inSub ? Math.min(100, (t - s.start) / Math.max(.2, s.end - s.start) * 100) + '%' : '100%';
-  // 睡姿素材在画布顶端本身被裁掉了头顶，不再使用；暂停只做轻微变淡，一直用完整的待机姿态
-  $('#pet').classList.toggle('rest', v.paused);
-  paintPlayState(cPlay); paintPlayState($('#b-play'));
-  playerBox.classList.toggle('paused', v.paused);
 }
 function paintPlayState(b) { const label = v.paused ? '播放' : '暂停'; b.dataset.state = v.paused ? 'paused' : 'playing'; b.setAttribute('aria-label', label); b.title = label; }
 function follow(it) {

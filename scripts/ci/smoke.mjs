@@ -44,7 +44,7 @@ try {
   const html = fs.readFileSync(path.join(dest, 'site/index.html'), 'utf8');
   ok(html.includes('src="/video/hevc.mp4"') && html.includes('src="/video/h264.mp4"'), '构建后 index.html 应含 hevc + h264 两个 <source>');
   ok(!html.includes('src="/video/01.mp4"'), '构建后 index.html 不应再引用 /video/01.mp4');
-  ok(fs.readFileSync(path.join(dest, 'site/app.js'), 'utf8').includes('#c-dl'), '构建后 app.js 应追加下载链接逻辑');
+  ok(fs.readFileSync(path.join(dest, 'site/app.js'), 'utf8').includes('#c-dl").href = v.currentSrc'), '构建后 app.js 应追加下载链接跟随 currentSrc');
   const h264Only = path.join(tmp, 'build-h264');
   execFileSync(process.env.PYTHON || 'python3', [path.join(root, 'deploy/build.py'), h264Only, '--h264-only'], { stdio: 'inherit' });
   ok(!fs.readFileSync(path.join(h264Only, 'site/index.html'), 'utf8').includes('hevc'), '--h264-only 不应含 hevc');

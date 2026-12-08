@@ -36,7 +36,10 @@ async function run(browser, label, base, videoPath) {
   t('数据加载', (await p.textContent('#count')) === '369 句字幕 · 164 张知识卡');
   const src = await p.evaluate(() => new URL(document.querySelector('#v').currentSrc).pathname);
   t(`入口正确（视频 ${videoPath}）`, src === videoPath, src);
-  if (videoPath === '/video/h264.mp4') t('公网包下载链接跟随 currentSrc', await p.evaluate(() => document.querySelector('#c-dl').href === document.querySelector('#v').currentSrc));
+  if (videoPath === '/video/h264.mp4') {
+    let same = true; try { await p.waitForFunction(() => document.querySelector('#v').readyState >= 1 && document.querySelector('#c-dl').href === document.querySelector('#v').currentSrc, null, { timeout: 5000 }); } catch { same = false; }
+    t('公网包下载链接跟随 currentSrc', same);
+  }
   const state = () => p.evaluate(() => ['#c-play', '#b-play'].map((s) => { const e = document.querySelector(s); return [e.dataset.state, e.getAttribute('aria-label'), e.title].join('/'); }).join(' '));
   // 等按钮重绘到期望状态（play/pause 事件异步触发），超时则返回当前值供断言报错
   const settle = async (want) => { try { await p.waitForFunction((w) => ['#c-play', '#b-play'].every((s) => document.querySelector(s).dataset.state === w), want, { timeout: 3000 }); } catch {} return state(); };
@@ -78,7 +81,13 @@ async function slowData(browser, base) {
   await p.route('**/data/cards.json', async (route) => { await gate; await route.continue(); });
   await p.goto(base + '/ep01');
   await p.waitForFunction(() => document.querySelector('#v').readyState >= 1);
-  await p.evaluate(() => document.querySelector('#v').dispatchEvent(new Event('timeupdate')));
+  // 数据未到时也要能播放/暂停，且两个按钮和时钟照常更新
+  const ctl = () => p.evaluate(() => [document.querySelector('#v').paused, ...['#c-play', '#b-play'].map((s) => document.querySelector(s).getAttribute('aria-label')), document.querySelector('#clock').textContent.endsWith('/ 25:00')].join(','));
+  const settleCtl = async (want) => { try { await p.waitForFunction((w) => { const pa = document.querySelector('#v').paused; return pa === w && ['#c-play', '#b-play'].every((s) => document.querySelector(s).dataset.state === (w ? 'paused' : 'playing')); }, want, { timeout: 3000 }); } catch {} return ctl(); };
+  await p.click('#b-play'); let c = await settleCtl(false);
+  check('[本机] 数据未到时播放：按钮显示暂停、时钟有时长', c === 'false,暂停,暂停,true', c);
+  await p.click('#c-play'); c = await settleCtl(true);
+  check('[本机] 数据未到时暂停：按钮显示播放', c === 'true,播放,播放,true', c);
   release();
   await p.waitForFunction(() => document.querySelector('#count').textContent.includes('知识卡'));
   await p.click('.item.card >> nth=0'); await p.waitForFunction(() => document.querySelector('#jpl-now').dataset.cue === '5');
