@@ -187,5 +187,4 @@ Antigravity 抽检（`docs/review/m1-batch-spotcheck.md`，分支 `m1-batch-spot
 | 上轮遗留 | E20-185 不十分 → N3；E23-35 片づけたがって → `vocab:片付ける`(N4) | — |
 | 同一个点跨集级别不一 | — | 脚本扫出 36 处同形 `level_ref` 在不同集标了不同级别（如 `関わる` N1/N2、`はずがない` N3/N2、`ねば` N2/N1、`首が飛ぶ` N2/N1、`たんまり` N1/日常、`わりに`/`にしても`/`となると`/`にしては` N3/N2 等），逐个统一（大多取先出现的那一集；`たんまり`、`やしない` 取口语的 `日常`） |
 
-**新增 CI**：`check-season.mjs` 的 `checkCrossEpisode`——第 3 集起同一个 `model` 点（同形 `level_ref`）跨集必须同级（`おる` 列入白名单），`season.test.mjs` 有正反例。第 1、2 集（PR #12）沿用原标注，未改，与第 3 集起的个别条目（如 `関わる`、`でも(例示)`）仍有出入。
-
+**新增 CI**：`check-season.mjs` 的 `checkCrossEpisode`——第 3 集起同一个 `model` 点（同形 `level_ref`）跨集必须同级（`おる` 列入白名单），`season.test.mjs` 有正反例。后续已把 `checkCrossEpisode` 扩到全季（含第 1 集 `data/cards.json`）：全季扫描只剩 `関わる` 一处出入（第 1 集 N3，其余 N2），已把 S01E01-66 的级别字段改为 N2；第 1 集的讲解文字一字未改，第 2 集无出入；`でも(例示)`、`てもらう` 在第 3 集起的改动后已与第 1、2 集一致。

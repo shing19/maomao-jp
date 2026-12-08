@@ -67,12 +67,11 @@ export function checkSeasonDeck(deck, rows, ctx) {
   return { errors, warnings };
 }
 
-// 跨集一致性（PR #15 复检后加）：同一个 model 点（同形的 level_ref）在第 3 集起的各集里必须同级；「おる」这类一词两用的列入白名单。
+// 跨集一致性（PR #15 复检后加）：同一个 model 点（同形的 level_ref）在全季（第 1 集起）各集里必须同级；「おる」这类一词两用的列入白名单。
 export const CROSS_EPISODE_ALLOW = new Set(['おる']);
 export function checkCrossEpisode(decks) {
   const seen = new Map(), errors = [];
   for (const deck of decks) {
-    if (Number(deck.episode.slice(4)) < 3) continue;
     for (const c of deck.cards) {
       if (c.level_basis !== 'model') continue;
       const k = c.level_ref.replace(/[\s〜～VN（）()]/g, '');
@@ -92,7 +91,7 @@ export function seasonCtx(dir = new URL('../../', import.meta.url)) {
 
 if (process.argv[1]?.endsWith('check-season.mjs')) {
   const dir = new URL('../../data/season1/', import.meta.url), ctx = seasonCtx();
-  let bad = 0, n = 0; const decks = [];
+  let bad = 0, n = 0; const decks = [JSON.parse(fs.readFileSync(new URL('../../data/cards.json', import.meta.url), 'utf8'))];
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.cards.json'))) {
     const deck = JSON.parse(fs.readFileSync(new URL(f, dir), 'utf8')), rows = fs.readFileSync(new URL(f.replace('.cards.json', '.rows.txt'), dir), 'utf8');
     const { errors, warnings } = checkSeasonDeck(deck, rows, ctx); n += deck.cards.length; decks.push(deck);

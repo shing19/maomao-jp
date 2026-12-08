@@ -28,7 +28,7 @@
 "S01E01-61": {"kind": "grammar", "id": "colloq-toku"},
 "S01E01-62": {"kind": "grammar", "id": "pass-ind"},
 "S01E01-65": {"kind": "vocab", "key": "大して"},
-"S01E01-66": {"kind": "model", "level": "N3", "ref": "関わる"},
+"S01E01-66": {"kind": "model", "level": "N2", "ref": "関わる"},
 "S01E01-68": {"kind": "model", "level": "N3", "ref": "〜てしまった＋ものは"},
 "S01E01-69": {"kind": "vocab", "key": "せっかく"},
 "S01E01-70": {"kind": "model", "level": "N1", "ref": "成す（書面語）"},

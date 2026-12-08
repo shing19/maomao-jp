@@ -136,11 +136,11 @@ test('静态检查 4：第 3 行过短或词典式套话占比超线被拒', () 
   assert.ok(shrink(() => '太短了').some((e) => /过短|<22/.test(e)));
 });
 
-test('跨集一致性：第 3 集起同一个 model 点必须同级', () => {
+test('跨集一致性：全季（含第 1 集）同一个 model 点必须同级', () => {
   const files = fs.readdirSync(new URL('../../data/season1/', import.meta.url)).filter((f) => f.endsWith('.cards.json')).sort();
-  const decks = files.map((f) => json(`data/season1/${f}`));
+  const decks = [json('data/cards.json'), ...files.map((f) => json(`data/season1/${f}`))];
   assert.deepEqual(checkCrossEpisode(decks), []);
-  const bad = structuredClone(decks), cards = bad.filter((d) => d.episode >= 'S01E03').flatMap((d) => d.cards.filter((c) => c.level_basis === 'model'));
+  const bad = structuredClone(decks), cards = bad.filter((d) => d.episode >= 'S01E01').flatMap((d) => d.cards.filter((c) => c.level_basis === 'model'));
   const a = cards[0], b = cards.find((c) => c.id !== a.id && c.level_ref.replace(/[\s〜～VN（）()]/g, '') !== a.level_ref.replace(/[\s〜～VN（）()]/g, ''));
   b.level_ref = a.level_ref; b.level = a.level === 'N1' ? 'N5' : 'N1';
   assert.ok(checkCrossEpisode(bad).length >= 1);
