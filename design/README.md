@@ -1,11 +1,12 @@
 # 猫猫教室 · 视觉方向（M2，#609）
 
-两个可点开的方向原型，供 Shing 选一个再定稿 `docs/visual-spec.md`（定稿前不存在这份文件）。另有 Antigravity 出的第 3 个方向，不在本目录。
+三个可点开的方向原型，供 Shing 选一个再定稿 `docs/visual-spec.md`（定稿前不存在这份文件）。三方向横向挑刺见 `design/critique.md`。
 
 | 方向 | 一句话 | 原型 | 说明页 |
 | --- | --- | --- | --- |
 | A 朱墙 | 夜里的宫墙：朱漆、金瓦、窗棂，深色界面 | `prototypes/suzaku/index.html` | `directions/suzaku.md` |
 | B 药草手帖 | 绿青馆的药柜和处方笺：和纸、抽屉、朱印，浅色界面 | `prototypes/yakusou/index.html` | `directions/yakusou.md` |
+| C 本草誌 | 午后障子光下的日系本草推理杂志：素纸、细线刊目、无衬线精读 | `prototypes/honzo/index.html` | `directions/honzo.md` |
 
 ## 怎么看
 
