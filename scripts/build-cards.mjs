@@ -23,10 +23,11 @@ export function mergeCards(orig, rows, subs, pk) {
     if (c.id !== cardId(EPISODE, c.cue)) throw new Error(`v1 ${c.id}：id 应为 ${cardId(EPISODE, c.cue)}`);
   }
   const miss = [];
-  for (const row of rows.split('\n').filter(Boolean)) {
+  for (const [n, row] of rows.split('\n').entries()) {
+    if (!row) continue;
     const [rawCue, phrase, ...lines] = row.split('|');
     const cue = /^[1-9]\d*$/.test(rawCue) ? Number(rawCue) : NaN; // 前导零、空格、小数一律拒绝，避免 id 与 check-data 不一致
-    claim(cue, `new-cards.txt「${row.slice(0, 20)}」`);
+    claim(cue, `new-cards.txt 第 ${n + 1} 行`); // 报行号，不带卡片原文
     const i = cue - 1; const src = subs[i].plain;
     const parts = phrase.split('…').flatMap((p) => p.split(/[ ／]/)).filter(Boolean);
     if (!parts.every((p) => src.replace(/\s/g, '').includes(p.replace(/\s/g, '')) || src.includes(p))) miss.push([cue, phrase, src]);
@@ -52,8 +53,8 @@ if (process.argv[1]?.endsWith('build-cards.mjs')) {
   const { deck, miss } = mergeCards(orig, fs.readFileSync(dir + 'data/new-cards.txt', 'utf8'), subs, pk);
   const { cards } = deck;
   const { errors } = checkData(subs, deck, JSON.parse(fs.readFileSync(dir + 'data/zh-top.json', 'utf8'))); // 写入前过同一份数据契约，不合格不覆盖
-  if (errors.length) { console.error(errors.map((e) => '✗ ' + e.split('：')[0]).join('\n') + '\n未写入；明细（含字幕原文）：node scripts/ci/check-data.mjs'); process.exit(1); } // 只打印位置与规则，不打印字幕原文
+  if (errors.length) { console.error(errors.map((e) => '✗ ' + e.split('：')[0].replace(/\(.*?\)/g, '')).join('\n') + `\n未写入 cards.json（${errors.length} 处）`); process.exit(1); } // 只打印位置与规则，不打印字幕/卡片原文
   fs.writeFileSync(dir + 'data/cards.json', JSON.stringify(deck, null, 2));
   console.log('cards', cards.length, 'v1', cards.filter((c) => c.origin === 'v1').length, 'v2', cards.filter((c) => c.origin === 'v2').length);
-  console.log('phrase-not-in-source:', JSON.stringify(miss));
+  console.log('phrase-not-in-source cues:', JSON.stringify(miss.map(([cue]) => cue))); // 只报 cue，不转储原文
 }

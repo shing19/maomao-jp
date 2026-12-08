@@ -21,7 +21,7 @@
 
 ## 出事先跑自检
 
-`npm run doctor`：代码版本与未提交改动、站点清单文件是否齐、数据条数与最近生成时间、视频在不在、本机服务首页与视频 HEAD、`/tmp/jp-learn-video.log` 里最近一次结构化启动与之后的异常事件。`npm run doctor -- --url https://maomao.shing19.cc` 再加线上核对：逐文件 sha256 对比当前代码的构建包，并用 `HEAD + Range` 探针判断线上服务端是不是旧版本。只输出计数、文件名、大小、时间和哈希，不输出字幕原文与本机绝对路径。
+`node scripts/doctor.mjs`（带参数时不走 `npm run`，npm 会回显参数）：代码版本与未提交改动、站点清单文件是否齐、数据条数与最近生成时间、视频在不在、本机服务首页与视频首字节、`/tmp/jp-learn-video.log` 里最近一次结构化启动与之后的异常事件。`node scripts/doctor.mjs --url https://maomao.shing19.cc` 再加线上核对：逐文件 sha256 对比当前代码的构建包，并用 `HEAD + Range` 探针判断线上服务端是不是旧版本。只输出计数、文件名、大小、时间和哈希，不输出字幕原文与本机绝对路径。
 
 两个服务都只在异常时写一行 JSON（`start` 启动自检、`http` 非 404 的 4xx/5xx、`stream_error`、`video_missing`）：只记方法、已知路由名（未知路径只记长度）、处理时实际得到的 Range 类别（`single`/`unsatisfiable`/`ignored`/`not_applied`）与长度，不记路径或 Range 原文、UA、IP、正文；护栏报错也不回显被拒绝的原值。线上用 `journalctl --user -u <服务名> | grep '"event"'` 看。
 

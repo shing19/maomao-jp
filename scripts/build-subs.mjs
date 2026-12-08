@@ -39,13 +39,24 @@ for (const l of src.split(/\r?\n/)) {
 }
 return subs;
 }
+// 写盘闸门：字幕自身不合格、或会让现有卡片/中文字幕的 cue 失效（截短、越界）→ 拒绝写入；
+// 只是改了某句文字或时间、卡片还引用旧文本 → 放行写入，提示接着重建卡片（否则字幕和卡片互相卡死）。
+// 越界单独全量检查，不依赖 checkData 的 50 条明细上限。
+const STALE = /source_line 与字幕 cue|cue_start_ms 与字幕起点/;
+export function gateSubs(subs, deck, zh) {
+  const own = checkData(subs, { episode: '', version: 0, cards: [] }, {}).errors;
+  const outCards = deck.cards.filter((c) => !(Number.isInteger(c.cue) && c.cue >= 1 && c.cue <= subs.length)).length;
+  const outZh = Object.keys(zh).filter((k) => !(k === String(Number(k)) && Number.isInteger(Number(k)) && Number(k) >= 1 && Number(k) <= subs.length)).length;
+  const blocking = [...own, ...(outCards ? [`cards.json ${outCards} 张卡片的 cue 不是有效整数或超出新字幕范围 1..${subs.length}`] : []), ...(outZh ? [`zh-top.json ${outZh} 个键不是规范十进制或超出新字幕范围 1..${subs.length}`] : [])];
+  return { blocking, stale: blocking.length ? [] : checkData(subs, deck, zh).errors.filter((e) => STALE.test(e)) };
+}
+const brief = (e) => e.split('：')[0].replace(/\(.*?\)/g, ''); // 只留位置与规则，不带字幕/卡片原文
 if (process.argv[1]?.endsWith('build-subs.mjs')) {
   const subs = compileSubs(fs.readFileSync(new URL('../data/ep01.ja.ass', import.meta.url), 'utf8'));
-  // 写入前用现有卡片与中文字幕位置一起过数据契约：字幕被截短或错位会让它们的 cue 失效，不合格不覆盖
   const read = (f) => JSON.parse(fs.readFileSync(new URL(`../data/${f}`, import.meta.url), 'utf8'));
-  const { errors } = checkData(subs, read('cards.json'), read('zh-top.json'));
-  if (errors.length) { console.error(errors.map((e) => '✗ ' + e.split('：')[0]).join('\n') + '\n未写入；明细（含字幕原文）：node scripts/ci/check-data.mjs'); process.exit(1); } // 只打印位置与规则，不打印字幕原文
+  const { blocking, stale } = gateSubs(subs, read('cards.json'), read('zh-top.json'));
+  if (blocking.length) { console.error(blocking.map((e) => '✗ ' + brief(e)).join('\n') + `\n未写入 subs.json（${blocking.length} 处）`); process.exit(1); }
   fs.writeFileSync(new URL('../data/subs.json', import.meta.url), JSON.stringify(subs));
   console.log(subs.length, 'subs');
-  console.log(subs.slice(2, 8).map((s) => JSON.stringify(s.lines)).join('\n'));
+  if (stale.length) console.log(`! 有卡片引用的是旧字幕文本/时间，接着运行 node scripts/build-cards.mjs 重建卡片（v1 卡片的原文在 data/backup/cards.v1-26.json，需手工同步；改时间需与 MKV 字幕包一致）`);
 }

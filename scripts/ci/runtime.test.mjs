@@ -5,7 +5,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { nonEmpty, portFrom, finiteTime, reqFields, rangeKind, InvariantError } from '../../deploy/runtime.mjs';
 import { UNSATISFIABLE } from '../../deploy/range.mjs';
-import { compileSubs } from '../build-subs.mjs';
+import fs from 'node:fs';
+import { compileSubs, gateSubs } from '../build-subs.mjs';
 import { mergeCards } from '../build-cards.mjs';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
@@ -85,4 +86,24 @@ test('服务启动：配置成 "undefined"/非法端口时立即退出并说明�
     assert.equal(r.signal, null, `${script} ${JSON.stringify(env)} 应立即退出而不是挂着等超时`);
     assert.match(r.stderr, new RegExp(`InvariantError.*${want}`), r.stderr);
   }
+});
+
+test('字幕写盘闸门：改一句文字放行（提示重建卡片），截短会让卡片 cue 失效则拒绝', () => {
+  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  const deck = JSON.parse(read('data/cards.json')), zh = JSON.parse(read('data/zh-top.json'));
+  const ass = read('data/ep01.ja.ass').split('\n');
+  const cue = deck.cards[0].cue; // 改一句有卡片引用的字幕，末尾加句号
+  let k = 0; const edited = ass.map((l) => (l.startsWith('Dialogue:') && ++k === cue ? l.replace(/\r?$/, '。') : l)).join('\n');
+  const g = gateSubs(compileSubs(edited), deck, zh);
+  assert.deepEqual(g.blocking, []);
+  assert.equal(g.stale.length, 1);
+  assert.ok(gateSubs(compileSubs(read('data/ep01.ja.ass')).slice(0, 10), deck, zh).blocking.length > 0);
+  // 每句都改了文字（旧文本错误远超 50 条）再截掉末尾几句：越界仍必须拦住
+  const all = ass.map((l) => (l.startsWith('Dialogue:') ? l.replace(/\r?$/, '。') : l)).join('\n');
+  const g2 = gateSubs(compileSubs(all).slice(0, 361), deck, zh);
+  assert.ok(g2.blocking.some((e) => e.includes('zh-top.json')), JSON.stringify(g2.blocking));
+  // 小数 cue、前导零键：无法指向任何一句字幕，也要拦
+  const subs = compileSubs(read('data/ep01.ja.ass'));
+  assert.ok(gateSubs(subs, { ...deck, cards: [{ ...deck.cards[0], cue: 1.5 }] }, {}).blocking.length > 0);
+  assert.ok(gateSubs(subs, { ...deck, cards: [] }, { '01': null }).blocking.length > 0);
 });
