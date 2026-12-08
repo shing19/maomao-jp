@@ -2,15 +2,17 @@
 
 ## CI 检查什么
 
-`.github/workflows/ci.yml` 在每个 PR 和每次 push 到 `main` 时运行，只有一个 job：`ci-gate`（它就是 `main` 分支保护里的 required status check，改名要同步改保护规则）。固定 Node 22.12.0、Python 3.12.8，不读本地视频、不用任何密钥、不访问线上站点，约 1 分钟。
+`.github/workflows/ci.yml` 在每个 PR 和每次 push 到 `main` 时运行，只有一个 job：`ci-gate`（它就是 `main` 分支保护里的 required status check，改名要同步改保护规则）。固定 Node 22.12.0、Python 3.12.8，不读本地视频、不用任何密钥、不访问线上站点，约 2 分钟。
 
 | 步骤 | 脚本 | 覆盖 |
 | --- | --- | --- |
 | 语法与静态检查 | `scripts/ci/check-repo.mjs` | 所有跟踪的 `.js/.mjs/.cjs` 跑 `node --check`；`.py` 跑 `py_compile`；禁止提交视频（mp4/mkv/mov/webm/avi/m4v/ts 等）与超过 2 MB 的文件；扫描本机绝对路径（macOS/Linux/Windows 用户目录）和常见 token/私钥特征（GitHub、`sk-` 类 API key、AWS、Google、Slack、PEM 私钥） |
 | 数据完整性 | `scripts/ci/check-data.mjs` | `subs.json`：id 连续、时间有效且有序、片段格式、`plain` 与 `lines` 一致；`cards.json`：字段与类型、id 唯一且等于 `episode-cue`、时间区间、`lines` 与解释行数、`cue` 指向存在的字幕且 `source_line`/起点与之吻合；`zh-top.json`：键是有效 cue、`top < bottom ≤ 1` |
-| 构建与核心冒烟 | `scripts/ci/smoke.mjs` | `deploy/build.py` 构建（含 `--h264-only`）并检查产物与播放器改写；在产物上启动 `deploy/server.mjs`，用几 KB 假 mp4 验证页面、数据、Range 206/416、404、405、CSP 头；启动根目录 `server.mjs` 验证页面、数据、视频 Range 与路径穿越 404 |
+| 单元测试 | `scripts/ci/unit.test.mjs`（`node --test`） | `deploy/range.mjs` 的 Range 解析（含非法 header）；`build-cards.mjs` 的纯逻辑能逐字段复现 `data/cards.json`，同 cue 第二张卡报错；`deploy/site-files.json` 每项存在、`public/` 无清单外跟踪文件、`index.html`/`app.js` 引用的资源都在清单里 |
+| 构建与核心冒烟 | `scripts/ci/smoke.mjs` | `deploy/build.py` 构建（含 `--h264-only`）并检查产物恰好等于站点清单与播放器改写；在产物上启动 `deploy/server.mjs`，用几 KB 假 mp4 验证清单内每个文件、Range 206/416（含非法 header）、404、405、CSP 头；启动根目录 `server.mjs` 验证清单内每个文件、视频 Range、非法 Range 416 且服务不崩、路径穿越 404 |
+| 浏览器回归 | `scripts/ci/e2e.mjs` | ffmpeg 现生成 25 分钟灰屏 H.264，用系统 Google Chrome 分别打开本机 `server.mjs` 和 `build.py` 产物上的 `deploy/server.mjs`：两个播放按钮状态同步、空格/点画面播放暂停、更多菜单开关与回焦、倍速及刷新保留、点卡跳播、`#jpl-now` 对外契约、无 console 错误（含 CSP 拦截） |
 
-本机跑同一套：`npm run ci`。
+本机跑同一套：`npm run ci`；浏览器回归另需 `npm i --no-save playwright-core@1.65.2` 后 `npm run e2e`（需要 ffmpeg 与 Google Chrome，`E2E_CHANNEL=chromium` 可改用 Playwright 自带浏览器）。
 
 已知边界：CI 只看 PR 最终的文件树，不审 PR 中间提交的历史；隐私扫描是特征匹配，不能代替提交前自查。
 

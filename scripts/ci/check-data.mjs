@@ -1,6 +1,7 @@
 // CI 第 2 步：学习数据结构与交叉引用。
 // 约定：subs[i].id = "s{i}"，对应 cue = i + 1；cards.cue 与 zh-top 的键都按 cue 计。
 import fs from 'node:fs';
+import { cardId } from '../lib/cards.mjs';
 
 const read = (p) => JSON.parse(fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8'));
 const subs = read('data/subs.json'), deck = read('data/cards.json'), zh = read('data/zh-top.json');
@@ -36,7 +37,7 @@ cards.forEach((c, n) => {
   for (const k of ['id', 'source_line', 'phrase', 'explanation', 'origin']) if (typeof c[k] !== 'string' || !c[k]) fail(`${at}.${k} 必须是非空字符串`);
   for (const k of ['cue', 'start_ms', 'end_ms', 'cue_start_ms', 'cue_end_ms', 'lines']) if (!Number.isInteger(c[k])) fail(`${at}.${k} 必须是整数`);
   if (ids.has(c.id)) fail(`${at} id 重复`); ids.add(c.id);
-  if (c.id !== `${deck.episode}-${c.cue}`) fail(`${at} id 应为 ${deck.episode}-${c.cue}`);
+  if (c.id !== cardId(deck.episode, c.cue)) fail(`${at} id 应为 ${cardId(deck.episode, c.cue)}（一句字幕只放一张卡）`);
   if (!(c.start_ms <= c.cue_start_ms && c.cue_start_ms < c.cue_end_ms && c.cue_end_ms <= c.end_ms)) fail(`${at} 时间区间无效`);
   if (typeof c.explanation === 'string' && c.explanation.split('\n').length !== c.lines) fail(`${at}.lines 与 explanation 行数不一致`);
   const s = subsArr[c.cue - 1];

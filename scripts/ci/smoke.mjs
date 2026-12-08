@@ -1,7 +1,8 @@
 // CI 第 3 步：构建与核心冒烟。不依赖任何真实视频：临时目录里放几 KB 的假 mp4 字节，只验证路由与 Range 逻辑。
 // 1) deploy/build.py 构建公网包，检查产物与播放器改写
 // 2) deploy/server.mjs 跑在构建产物上：页面/数据/视频 Range/416/405/404/安全头
-// 3) 根目录 server.mjs（本机学习站）：页面/数据/视频 Range/路径穿越
+// 3) 根目录 server.mjs（本机学习站）：白名单/数据/视频 Range（含非法 header 416）/路径穿越
+// 站点文件清单只从 deploy/site-files.json 读，不在这里再写一份
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,10 +11,13 @@ import { spawn, execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
+const siteFiles = JSON.parse(fs.readFileSync(path.join(root, 'deploy/site-files.json'), 'utf8')); // 白名单唯一来源
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'maomao-ci-'));
 const fakeVideo = Buffer.alloc(4096, 7);
 const children = [];
 let checks = 0;
+// 原始请求（fetch 会规范化路径、可能丢掉空 header）
+const rawGet = (base, opts) => new Promise((res, rej) => http.get(base + '/', opts, (m) => { m.resume(); res(m); }).on('error', rej));
 const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
 
 async function start(script, env) {
@@ -33,12 +37,14 @@ try {
   // 1) build.py
   const dest = path.join(tmp, 'build');
   execFileSync(process.env.PYTHON || 'python3', [path.join(root, 'deploy/build.py'), dest], { stdio: 'inherit' });
-  for (const f of ['server.mjs', 'site/index.html', 'site/app.js', 'site/app.css', 'site/zimu-fullscreen.js', 'site/data/subs.json', 'site/data/cards.json', 'site/data/zh-top.json', 'site/assets/pet-idle-120.png'])
+  for (const f of ['server.mjs', 'range.mjs', 'site-files.json', ...siteFiles.map((n) => 'site/' + n)])
     ok(fs.existsSync(path.join(dest, f)), `构建产物缺少 ${f}`);
+  const built = fs.readdirSync(path.join(dest, 'site'), { recursive: true, withFileTypes: true }).filter((d) => d.isFile()).length;
+  ok(built === siteFiles.length, `构建产物 site/ 应恰好 ${siteFiles.length} 个文件，实际 ${built}`);
   const html = fs.readFileSync(path.join(dest, 'site/index.html'), 'utf8');
   ok(html.includes('src="/video/hevc.mp4"') && html.includes('src="/video/h264.mp4"'), '构建后 index.html 应含 hevc + h264 两个 <source>');
   ok(!html.includes('src="/video/01.mp4"'), '构建后 index.html 不应再引用 /video/01.mp4');
-  ok(fs.readFileSync(path.join(dest, 'site/app.js'), 'utf8').includes('#c-dl'), '构建后 app.js 应追加下载链接逻辑');
+  ok(fs.readFileSync(path.join(dest, 'site/app.js'), 'utf8').includes('#c-dl").href = v.currentSrc'), '构建后 app.js 应追加下载链接跟随 currentSrc');
   const h264Only = path.join(tmp, 'build-h264');
   execFileSync(process.env.PYTHON || 'python3', [path.join(root, 'deploy/build.py'), h264Only, '--h264-only'], { stdio: 'inherit' });
   ok(!fs.readFileSync(path.join(h264Only, 'site/index.html'), 'utf8').includes('hevc'), '--h264-only 不应含 hevc');
@@ -62,8 +68,11 @@ try {
   ok(r.status === 200 && r.headers.get('content-length') === String(fakeVideo.length) && (await r.arrayBuffer()).byteLength === 0, '公网 HEAD 应只返回长度不返回内容');
   r = await fetch(base + '/video/hevc.mp4');
   ok(r.status === 404, '缺失的 hevc 媒体应 404');
-  r = await fetch(base + '/server.mjs');
-  ok(r.status === 404, '公网不得暴露 server.mjs');
+  for (const p of siteFiles) { r = await fetch(base + '/' + p); ok(r.status === 200, `公网 /${p} 应 200`); await r.arrayBuffer(); }
+  r = await fetch(base + '/video/h264.mp4', { headers: { range: 'bytes=abc' } });
+  ok(r.status === 416, '公网非法 Range 应返回 416');
+  ok((await rawGet(base, { path: '/video/h264.mp4', headers: { range: '' } })).statusCode === 416, '公网空 Range 头应返回 416');
+  for (const p of ['/server.mjs', '/range.mjs', '/site-files.json', '/assets/pet-sleep-90.png']) { r = await fetch(base + p); ok(r.status === 404, `公网不得提供 ${p}`); }
   r = await fetch(base + '/', { method: 'POST' });
   ok(r.status === 405, '公网 POST 应返回 405');
 
@@ -73,18 +82,24 @@ try {
   base = await start(path.join(root, 'server.mjs'), { VIDEO: video });
   r = await fetch(base + '/ep01');
   ok(r.status === 200 && (await r.text()).includes('src="/video/01.mp4"'), '本机 /ep01 应返回播放器页面');
-  for (const p of ['/data/subs.json', '/data/cards.json', '/data/zh-top.json', '/app.js']) {
-    r = await fetch(base + p); ok(r.status === 200, `本机 ${p} 应 200`); await r.arrayBuffer();
-  }
+  for (const p of siteFiles) { r = await fetch(base + '/' + p); ok(r.status === 200, `本机 /${p} 应 200`); await r.arrayBuffer(); }
   r = await fetch(base + '/video/01.mp4', { headers: { range: 'bytes=100-199' } });
   ok(r.status === 206 && r.headers.get('content-range') === `bytes 100-199/${fakeVideo.length}` && (await r.arrayBuffer()).byteLength === 100, '本机视频 Range 应返回 206');
+  r = await fetch(base + '/video/01.mp4', { headers: { range: 'bytes=-10' } });
+  ok(r.status === 206 && (await r.arrayBuffer()).byteLength === 10, '本机后缀 Range 应返回末尾 10 字节');
+  for (const range of ['bytes=abc', 'bytes=0-1,5-9', 'bytes=999999-']) {
+    r = await fetch(base + '/video/01.mp4', { headers: { range } });
+    ok(r.status === 416 && r.headers.get('content-range') === `bytes */${fakeVideo.length}`, `本机 Range ${range} 应返回 416`);
+  }
+  ok((await rawGet(base, { path: '/video/01.mp4', headers: { range: '' } })).statusCode === 416, '本机空 Range 头应返回 416');
+  r = await fetch(base + '/ep01');
+  ok(r.status === 200, '本机收到非法 Range 后服务仍存活'); await r.arrayBuffer();
   r = await fetch(base + '/video/01.mp4', { method: 'HEAD' });
   ok(r.status === 200 && r.headers.get('content-length') === String(fakeVideo.length) && (await r.arrayBuffer()).byteLength === 0, '本机视频 HEAD 应只返回长度不返回内容');
   // fetch 会规范化 ..，这里用原始请求行
-  const raw = await new Promise((res, rej) => http.get(base + '/', { path: '/..%2fserver.mjs' }, (m) => { m.resume(); res(m.statusCode); }).on('error', rej));
+  const raw = (await rawGet(base, { path: '/..%2fserver.mjs' })).statusCode;
   ok(raw === 404, '本机路径穿越应 404');
-  r = await fetch(base + '/nope.html');
-  ok(r.status === 404, '本机不存在的文件应 404');
+  for (const p of ['/nope.html', '/assets/pet-sleep-90.png', '/server.mjs', '/%E0%A4%A']) { r = await fetch(base + p); ok(r.status === 404, `本机 ${p} 应 404`); await r.arrayBuffer(); }
 
   console.log(`smoke: ${checks} 项断言通过`);
 } finally {

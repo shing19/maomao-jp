@@ -1,4 +1,4 @@
-# 轻量、确定、无密钥：不读本地大视频，不访问线上站点。
+# 轻量、确定、无密钥：不读本地大视频（e2e 现生成灰屏小视频），不访问线上站点。
 # job 名 ci-gate 是 main 分支保护的 required status check，改名需同步改保护规则。
 name: CI
 
@@ -31,5 +31,12 @@ jobs:
         run: node scripts/ci/check-repo.mjs
       - name: 数据完整性（subs / cards / zh-top 结构与交叉引用）
         run: node scripts/ci/check-data.mjs
+      - name: 单元测试（Range 解析 / 知识卡生成与 id 规则 / 站点文件白名单）
+        run: node --test scripts/ci/unit.test.mjs
       - name: 构建与核心冒烟（deploy/build.py、deploy/server.mjs、server.mjs）
         run: node scripts/ci/smoke.mjs
+      - name: 浏览器回归（Google Chrome；本机入口 + 公网包，播放/菜单/倍速/卡片跳播/#jpl-now 契约）
+        run: |
+          command -v ffmpeg || { sudo apt-get update -q && sudo apt-get install -yq ffmpeg; }
+          npm i --no-save --no-audit --no-fund playwright-core@1.65.2
+          node scripts/ci/e2e.mjs
