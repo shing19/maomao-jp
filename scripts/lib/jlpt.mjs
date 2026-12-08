@@ -88,7 +88,7 @@ export function resolveEntry(entry, ctx, where = '') {
       if (!LEVELS.includes(p.level)) throw new Error(`${where} level 非法：${p.level}`);
       if (!p.ref) throw new Error(`${where} model 点必须写 ref`);
       const t = lookupVocab(ctx.vocabIdx, p.ref);
-      if (t && !t.levels.includes(p.level) && !entry.deviate_reason) throw new Error(`${where} 「${p.ref}」在词表里是 ${t.levels.join('/')}，model 给了 ${p.level}：改用 kind:"vocab"，或写 deviate_reason`);
+      if (t && p.level !== '日常' && p.level !== '其他' && !t.levels.includes(p.level) && !entry.deviate_reason) throw new Error(`${where} 「${p.ref}」在词表里是 ${t.levels.join('/')}，model 给了 ${p.level}：改用 kind:"vocab"，或写 deviate_reason`);
       return { level: p.level, basis: 'model', ref: p.ref };
     }
     throw new Error(`${where} 未知 kind：${p.kind}`);
