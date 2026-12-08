@@ -15,7 +15,7 @@ const run = (d) => checkData(d.subs, d.deck, d.zh).errors;
 // public/app.js 实际读取的字段（build / sync / placeOverlay / publish）
 const CONSUMED = {
   sub: { id: 's0', start: 1, end: 2, lines: [], plain: '' },
-  card: { id: '', cue: 1, start_ms: 1, end_ms: 1, cue_start_ms: 1, cue_end_ms: 1, origin: '', phrase: '', explanation: '', source_line: '' },
+  card: { id: '', cue: 1, start_ms: 1, end_ms: 1, cue_start_ms: 1, cue_end_ms: 1, origin: '', phrase: '', explanation: '', source_line: '', level: '' },
   zh: { top: 0.5 },
 };
 const wrongType = (v) => (typeof v === 'number' ? String(v) : typeof v === 'string' ? 42 : 'x');
@@ -50,6 +50,9 @@ const CASES = [
   ['cards.json 缺 version', (d) => { delete d.deck.version; }, '缺少字段 version'],
   ['cards 不是数组', (d) => { d.deck.cards = {}; }, 'cards 必须是数组'],
   ['卡片 lines 非整数', (d) => { d.deck.cards[3].lines = 1.5; }, 'lines 必须是整数'],
+  ['卡片缺 level_basis', (d) => { delete d.deck.cards[3].level_basis; }, 'level_basis'],
+  ['卡片 level 不在合法集合', (d) => { d.deck.cards[3].level = 'N6'; }, 'level 必须是'],
+  ['model 标签没写依据', (d) => { const c = d.deck.cards[3]; c.level_basis = 'model'; c.level_ref = ''; }, 'level_ref'],
   ['卡片 id 重复', (d) => { d.deck.cards[4] = { ...d.deck.cards[3] }; }, 'id 重复'],
   ['卡片 id 不符合 episode-cue', (d) => { d.deck.cards[3].id += '-b'; }, 'id 应为'],
   ['卡片 start_ms 晚于 cue_start_ms', (d) => { const c = d.deck.cards[3]; c.start_ms = c.cue_start_ms + 1; }, '时间区间无效'],

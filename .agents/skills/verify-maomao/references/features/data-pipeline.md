@@ -6,6 +6,8 @@
 
 - 字幕：`npm run subs`（`scripts/build-subs.mjs`）把 `data/ep01.ja.ass` 转成 369 条 `{id, start, end, lines, plain}`，读音括号转成 `{b, r}` ruby 片段
 - 知识卡：`scripts/build-cards.mjs` 合并 v1 的 26 张（`data/backup/cards.v1-26.json`，原样保留；一句字幕最多一张卡，id 固定为 `S01E01-{cue}`，同 cue 重复会直接报错）与 `data/new-cards.txt`（`句号|短语|行1|行2|行3`），共 164 张
+- 级别标签：`scripts/label-cards.mjs` 用 `data/jlpt/`（词表、自编语法映射、逐卡 overrides）给 `data/cards.json` 每张卡加 `level / level_basis / level_ref`，不改其他字段；规则与出处见 `docs/jlpt-sources.md`
+- 第 2–24 集：`scripts/season1/build-episode.mjs --ep N`（`SUBS_ASS_DIR` 指向仓库外的 ASS 目录）从 `data/season1/S01Exx.rows.txt` + 本机字幕生成 `S01Exx.cards.json`；原始字幕不进公开仓库，见 `docs/season1-pipeline.md`
 - 中文位置：`scripts/measure-zh.mjs` 在每句 20%、50%、80% 处抽帧，找画面下部白字黑边的横带，输出中文上沿比例；可传句号只量部分句子
 - 时间基准：卡的 `start_ms` 等取自 MKV 字幕包 pts，`timebase` 写在 `cards.json` 里
 
@@ -21,6 +23,10 @@
 - 三份数据变了都要重新打包发布，线上不会自动更新。
 
 ## Gotchas
+
+- `build-cards.mjs` 重建 `cards.json` 会丢 `level*` 字段，必须接着跑 `node scripts/label-cards.mjs`；`npm run ci` 的 `check-data` 会拒绝没有合法级别的卡。
+- `data/season1/*.cards.json` 不能带 `source_line`（原始字幕不进公开仓库），`check-season` 会拒绝；对齐靠 `src_hash`，改了本机字幕要重跑 build-episode。
+- 第 2 集的卡时间取自 ASS（BluRay 版）时间线，与成品 mp4 的音频偏移还没量；接进播放器前必须按 #556 的方法抽测。
 
 - `build-cards.mjs` 需要原始 MKV（`MKV=` 或 `video/01.mkv`）和 `ffprobe`，并核对字幕包数等于字幕条数，不等直接报错。没有 MKV 时不要手改 `cards.json` 的时间，改 `new-cards.txt` 后等有源文件再重建。
 - 卡的时间以 MKV 播放起点为准，公开站播的是重新编码的 MP4。发布时四处音频抽测偏移为 0 ms（事项 #556）；换片源或重新编码后要重新抽测对齐，否则点卡会跳偏。

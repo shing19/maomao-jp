@@ -52,6 +52,12 @@ button,select{font:inherit;letter-spacing:inherit;color:inherit}
 .item.card.cur{background:#d3e7bb}@media (prefers-color-scheme:dark){.item.card.cur{background:#364a2b}}
 .item.card .tag{display:inline-block;font-size:13px;font-weight:700;padding:0 10px;border-radius:999px;background:var(--card);color:#3b6a22;margin-bottom:2px}
 @media (prefers-color-scheme:dark){.item.card .tag{color:var(--leaf)}}
+.lv-filter{margin-left:0}.pin[hidden]{display:none}
+.item.card .lv{display:inline-block;font-size:12px;font-weight:700;line-height:20px;padding:0 8px;margin:0 0 2px 6px;border-radius:999px;background:var(--teal-soft);color:var(--teal)}
+.item.card .lv[data-level=N5],.item.card .lv[data-level=N4]{background:var(--leaf-soft);color:#3b6a22;box-shadow:inset 0 0 0 1px #3b6a22}
+.item.card .lv[data-level=N2],.item.card .lv[data-level=N1]{background:var(--berry-soft);color:var(--berry)}
+.item.card .lv[data-level=日常],.item.card .lv[data-level=其他]{background:var(--paper2);color:var(--sub);box-shadow:inset 0 0 0 1px var(--line)}
+@media (prefers-color-scheme:dark){.item.card .lv[data-level=N5],.item.card .lv[data-level=N4]{color:var(--leaf);box-shadow:inset 0 0 0 1px var(--leaf)}}
 .item.card h3{margin:2px 0 4px;font-size:21px;line-height:1.6;color:var(--ink)}
 .item.card p{margin:0 0 4px;font-size:17px;line-height:1.9}.item.card .src{color:var(--sub);font-size:14px}
 

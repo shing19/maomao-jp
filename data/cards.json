@@ -15,7 +15,10 @@
       "cue_start_ms": 102371,
       "cue_end_ms": 105921,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "てくれる（依頼の否定疑問）"
     },
     {
       "id": "S01E01-6",
@@ -28,7 +31,10 @@
       "cue_start_ms": 106001,
       "cue_end_ms": 107881,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N5",
+      "level_basis": "model",
+      "level_ref": "分かる"
     },
     {
       "id": "S01E01-7",
@@ -41,7 +47,10 @@
       "cue_start_ms": 109211,
       "cue_end_ms": 113631,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "〜んだ（のだ・説明/念押し）"
     },
     {
       "id": "S01E01-8",
@@ -54,7 +63,10 @@
       "cue_start_ms": 113721,
       "cue_end_ms": 115261,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "日常",
+      "level_basis": "grammar",
+      "level_ref": "って（引用・伝聞・反発）"
     },
     {
       "id": "S01E01-9",
@@ -67,7 +79,10 @@
       "cue_start_ms": 115341,
       "cue_end_ms": 116631,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜てくる（方向/变化）"
     },
     {
       "id": "S01E01-11",
@@ -80,7 +95,10 @@
       "cue_start_ms": 119471,
       "cue_end_ms": 120931,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N5",
+      "level_basis": "model",
+      "level_ref": "行ってきます（挨拶）"
     },
     {
       "id": "S01E01-12",
@@ -93,7 +111,10 @@
       "cue_start_ms": 143911,
       "cue_end_ms": 146161,
       "origin": "v1",
-      "lines": 2
+      "lines": 2,
+      "level": "日常",
+      "level_basis": "grammar",
+      "level_ref": "口语变体"
     },
     {
       "id": "S01E01-14",
@@ -106,7 +127,10 @@
       "cue_start_ms": 152131,
       "cue_end_ms": 152961,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N2",
+      "level_basis": "model",
+      "level_ref": "話にならない"
     },
     {
       "id": "S01E01-19",
@@ -119,7 +143,10 @@
       "cue_start_ms": 159681,
       "cue_end_ms": 161511,
       "origin": "v1",
-      "lines": 2
+      "lines": 2,
+      "level": "日常",
+      "level_basis": "grammar",
+      "level_ref": "縮約形（ちゃ/じゃ/ちゃう）"
     },
     {
       "id": "S01E01-20",
@@ -132,7 +159,10 @@
       "cue_start_ms": 170101,
       "cue_end_ms": 172651,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "vocab",
+      "level_ref": "治る"
     },
     {
       "id": "S01E01-21",
@@ -145,7 +175,10 @@
       "cue_start_ms": 172731,
       "cue_end_ms": 173941,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "意向形"
     },
     {
       "id": "S01E01-24",
@@ -158,7 +191,10 @@
       "cue_start_ms": 177901,
       "cue_end_ms": 180031,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "日常",
+      "level_basis": "grammar",
+      "level_ref": "縮約形（ちゃ/じゃ/ちゃう）"
     },
     {
       "id": "S01E01-28",
@@ -171,7 +207,10 @@
       "cue_start_ms": 186541,
       "cue_end_ms": 189041,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "日常",
+      "level_basis": "model",
+      "level_ref": "〜ことで（皮肉の省略表現）"
     },
     {
       "id": "S01E01-30",
@@ -184,7 +223,10 @@
       "cue_start_ms": 190381,
       "cue_end_ms": 192131,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "〜とか（例示）"
     },
     {
       "id": "S01E01-31",
@@ -197,7 +239,10 @@
       "cue_start_ms": 192211,
       "cue_end_ms": 195001,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "日常",
+      "level_basis": "grammar",
+      "level_ref": "縮約形（ちゃ/じゃ/ちゃう）"
     },
     {
       "id": "S01E01-32",
@@ -210,7 +255,10 @@
       "cue_start_ms": 197421,
       "cue_end_ms": 200091,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "それとも"
     },
     {
       "id": "S01E01-34",
@@ -223,7 +271,10 @@
       "cue_start_ms": 201971,
       "cue_end_ms": 203811,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "日常",
+      "level_basis": "grammar",
+      "level_ref": "縮約形（とく/てん）"
     },
     {
       "id": "S01E01-35",
@@ -236,7 +287,10 @@
       "cue_start_ms": 203891,
       "cue_end_ms": 205561,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N5",
+      "level_basis": "model",
+      "level_ref": "よろしく"
     },
     {
       "id": "S01E01-37",
@@ -249,7 +303,10 @@
       "cue_start_ms": 207101,
       "cue_end_ms": 208731,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "〜がする（感覚）"
     },
     {
       "id": "S01E01-39",
@@ -262,7 +319,10 @@
       "cue_start_ms": 210561,
       "cue_end_ms": 212061,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "日常",
+      "level_basis": "grammar",
+      "level_ref": "縮約形（ちゃ/じゃ/ちゃう）"
     },
     {
       "id": "S01E01-40",
@@ -275,7 +335,10 @@
       "cue_start_ms": 212151,
       "cue_end_ms": 213731,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "其他",
+      "level_basis": "model",
+      "level_ref": "やり手婆（遊郭用語）＋罵りの「め」"
     },
     {
       "id": "S01E01-41",
@@ -288,7 +351,10 @@
       "cue_start_ms": 213821,
       "cue_end_ms": 215821,
       "origin": "v1",
-      "lines": 2
+      "lines": 2,
+      "level": "N1",
+      "level_basis": "model",
+      "level_ref": "隙あらば"
     },
     {
       "id": "S01E01-46",
@@ -301,7 +367,10 @@
       "cue_start_ms": 231961,
       "cue_end_ms": 233541,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N3",
+      "level_basis": "model",
+      "level_ref": "まさか"
     },
     {
       "id": "S01E01-49",
@@ -314,7 +383,10 @@
       "cue_start_ms": 239761,
       "cue_end_ms": 242761,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜だろう/でしょう"
     },
     {
       "id": "S01E01-56",
@@ -327,7 +399,10 @@
       "cue_start_ms": 271751,
       "cue_end_ms": 274501,
       "origin": "v1",
-      "lines": 2
+      "lines": 2,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "お〜になる＋そうです"
     },
     {
       "id": "S01E01-60",
@@ -340,7 +415,10 @@
       "cue_start_ms": 289851,
       "cue_end_ms": 292891,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N5",
+      "level_basis": "model",
+      "level_ref": "〜たい"
     },
     {
       "id": "S01E01-61",
@@ -353,7 +431,10 @@
       "cue_start_ms": 293811,
       "cue_end_ms": 296651,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "日常",
+      "level_basis": "grammar",
+      "level_ref": "縮約形（とく/てん）"
     },
     {
       "id": "S01E01-62",
@@ -366,7 +447,10 @@
       "cue_start_ms": 298231,
       "cue_end_ms": 302321,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "被动/使役"
     },
     {
       "id": "S01E01-65",
@@ -379,7 +463,10 @@
       "cue_start_ms": 305411,
       "cue_end_ms": 308451,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N2",
+      "level_basis": "vocab",
+      "level_ref": "大して"
     },
     {
       "id": "S01E01-66",
@@ -392,7 +479,10 @@
       "cue_start_ms": 308531,
       "cue_end_ms": 312411,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N3",
+      "level_basis": "model",
+      "level_ref": "関わる"
     },
     {
       "id": "S01E01-68",
@@ -405,7 +495,10 @@
       "cue_start_ms": 313791,
       "cue_end_ms": 316421,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N3",
+      "level_basis": "model",
+      "level_ref": "〜てしまった＋ものは"
     },
     {
       "id": "S01E01-69",
@@ -418,7 +511,10 @@
       "cue_start_ms": 317091,
       "cue_end_ms": 320841,
       "origin": "v1",
-      "lines": 2
+      "lines": 2,
+      "level": "N3",
+      "level_basis": "model",
+      "level_ref": "せっかく"
     },
     {
       "id": "S01E01-70",
@@ -431,7 +527,10 @@
       "cue_start_ms": 322221,
       "cue_end_ms": 326471,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N1",
+      "level_basis": "model",
+      "level_ref": "成す（書面語）"
     },
     {
       "id": "S01E01-72",
@@ -444,7 +543,10 @@
       "cue_start_ms": 329891,
       "cue_end_ms": 334231,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "可能形"
     },
     {
       "id": "S01E01-76",
@@ -457,7 +559,10 @@
       "cue_start_ms": 346741,
       "cue_end_ms": 350371,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N3",
+      "level_basis": "vocab",
+      "level_ref": "違い"
     },
     {
       "id": "S01E01-78",
@@ -470,7 +575,10 @@
       "cue_start_ms": 353201,
       "cue_end_ms": 356121,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N3",
+      "level_basis": "model",
+      "level_ref": "〜てもおかしくない"
     },
     {
       "id": "S01E01-80",
@@ -483,7 +591,10 @@
       "cue_start_ms": 360091,
       "cue_end_ms": 363421,
       "origin": "v1",
-      "lines": 2
+      "lines": 2,
+      "level": "日常",
+      "level_basis": "model",
+      "level_ref": "まだマシ（口語）"
     },
     {
       "id": "S01E01-82",
@@ -496,7 +607,10 @@
       "cue_start_ms": 365761,
       "cue_end_ms": 368341,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "疑問詞＋か（間接疑問）"
     },
     {
       "id": "S01E01-86",
@@ -509,7 +623,10 @@
       "cue_start_ms": 375181,
       "cue_end_ms": 377851,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N3",
+      "level_basis": "model",
+      "level_ref": "〜中には〜も多い／者"
     },
     {
       "id": "S01E01-87",
@@ -522,7 +639,10 @@
       "cue_start_ms": 378651,
       "cue_end_ms": 382981,
       "origin": "v1",
-      "lines": 2
+      "lines": 2,
+      "level": "N2",
+      "level_basis": "grammar",
+      "level_ref": "〜以上（は）"
     },
     {
       "id": "S01E01-88",
@@ -535,7 +655,10 @@
       "cue_start_ms": 383071,
       "cue_end_ms": 386321,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N3",
+      "level_basis": "vocab",
+      "level_ref": "読み"
     },
     {
       "id": "S01E01-89",
@@ -548,7 +671,10 @@
       "cue_start_ms": 386401,
       "cue_end_ms": 389241,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N3",
+      "level_basis": "grammar",
+      "level_ref": "〜としても"
     },
     {
       "id": "S01E01-91",
@@ -561,7 +687,10 @@
       "cue_start_ms": 393621,
       "cue_end_ms": 397711,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜ことがある"
     },
     {
       "id": "S01E01-92",
@@ -574,7 +703,10 @@
       "cue_start_ms": 397791,
       "cue_end_ms": 398621,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N2",
+      "level_basis": "model",
+      "level_ref": "要は"
     },
     {
       "id": "S01E01-99",
@@ -587,7 +719,10 @@
       "cue_start_ms": 414311,
       "cue_end_ms": 417771,
       "origin": "v1",
-      "lines": 2
+      "lines": 2,
+      "level": "N2",
+      "level_basis": "grammar",
+      "level_ref": "〜くらいなら"
     },
     {
       "id": "S01E01-101",
@@ -600,7 +735,10 @@
       "cue_start_ms": 420521,
       "cue_end_ms": 423731,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "日常",
+      "level_basis": "grammar",
+      "level_ref": "ら抜き言葉"
     },
     {
       "id": "S01E01-102",
@@ -613,7 +751,10 @@
       "cue_start_ms": 425491,
       "cue_end_ms": 427821,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "日常",
+      "level_basis": "grammar",
+      "level_ref": "口语变体/拉长"
     },
     {
       "id": "S01E01-104",
@@ -626,7 +767,10 @@
       "cue_start_ms": 432281,
       "cue_end_ms": 436161,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "日常",
+      "level_basis": "grammar",
+      "level_ref": "って（引用・伝聞・反発）"
     },
     {
       "id": "S01E01-105",
@@ -639,7 +783,10 @@
       "cue_start_ms": 436251,
       "cue_end_ms": 439541,
       "origin": "v1",
-      "lines": 2
+      "lines": 2,
+      "level": "N1",
+      "level_basis": "grammar",
+      "level_ref": "〜きり（つきっきり/かかりきり）"
     },
     {
       "id": "S01E01-107",
@@ -652,7 +799,10 @@
       "cue_start_ms": 441041,
       "cue_end_ms": 444211,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜てみる"
     },
     {
       "id": "S01E01-108",
@@ -665,7 +815,10 @@
       "cue_start_ms": 444301,
       "cue_end_ms": 445171,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "思う（否定疑問）"
     },
     {
       "id": "S01E01-109",
@@ -678,7 +831,10 @@
       "cue_start_ms": 446171,
       "cue_end_ms": 448131,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "日常",
+      "level_basis": "grammar",
+      "level_ref": "口语变体/拉长"
     },
     {
       "id": "S01E01-112",
@@ -691,7 +847,10 @@
       "cue_start_ms": 476291,
       "cue_end_ms": 478541,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "お〜になる（尊敬）"
     },
     {
       "id": "S01E01-117",
@@ -704,7 +863,10 @@
       "cue_start_ms": 487421,
       "cue_end_ms": 489631,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N2",
+      "level_basis": "vocab",
+      "level_ref": "申し訳ない"
     },
     {
       "id": "S01E01-118",
@@ -717,7 +879,10 @@
       "cue_start_ms": 489721,
       "cue_end_ms": 492891,
       "origin": "v1",
-      "lines": 2
+      "lines": 2,
+      "level": "N1",
+      "level_basis": "grammar",
+      "level_ref": "〜きり（つきっきり/かかりきり）"
     },
     {
       "id": "S01E01-120",
@@ -730,7 +895,10 @@
       "cue_start_ms": 498101,
       "cue_end_ms": 500691,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "日常",
+      "level_basis": "model",
+      "level_ref": "〜だっけ"
     },
     {
       "id": "S01E01-122",
@@ -743,7 +911,10 @@
       "cue_start_ms": 501811,
       "cue_end_ms": 504771,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "〜とも"
     },
     {
       "id": "S01E01-123",
@@ -756,7 +927,10 @@
       "cue_start_ms": 504861,
       "cue_end_ms": 507111,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "日常",
+      "level_basis": "model",
+      "level_ref": "〜なのかな"
     },
     {
       "id": "S01E01-125",
@@ -769,7 +943,10 @@
       "cue_start_ms": 509441,
       "cue_end_ms": 511781,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N5",
+      "level_basis": "vocab",
+      "level_ref": "知る"
     },
     {
       "id": "S01E01-126",
@@ -782,7 +959,10 @@
       "cue_start_ms": 511861,
       "cue_end_ms": 515701,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N1",
+      "level_basis": "grammar",
+      "level_ref": "〜きり（つきっきり/かかりきり）"
     },
     {
       "id": "S01E01-129",
@@ -795,7 +975,10 @@
       "cue_start_ms": 522081,
       "cue_end_ms": 524881,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N3",
+      "level_basis": "model",
+      "level_ref": "亡くなる"
     },
     {
       "id": "S01E01-132",
@@ -808,7 +991,10 @@
       "cue_start_ms": 528051,
       "cue_end_ms": 530381,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "〜ような／みたい"
     },
     {
       "id": "S01E01-133",
@@ -821,7 +1007,10 @@
       "cue_start_ms": 530461,
       "cue_end_ms": 531761,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "日常",
+      "level_basis": "grammar",
+      "level_ref": "って（引用・伝聞・反発）"
     },
     {
       "id": "S01E01-137",
@@ -834,7 +1023,10 @@
       "cue_start_ms": 536721,
       "cue_end_ms": 538891,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "〜ていく"
     },
     {
       "id": "S01E01-140",
@@ -847,7 +1039,10 @@
       "cue_start_ms": 543191,
       "cue_end_ms": 546311,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜のだ/んです（说明）"
     },
     {
       "id": "S01E01-143",
@@ -860,7 +1055,10 @@
       "cue_start_ms": 551281,
       "cue_end_ms": 555531,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜だろう/でしょう"
     },
     {
       "id": "S01E01-145",
@@ -873,7 +1071,10 @@
       "cue_start_ms": 557581,
       "cue_end_ms": 560541,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "日常",
+      "level_basis": "model",
+      "level_ref": "〜なの（柔らかい説明の語尾）"
     },
     {
       "id": "S01E01-149",
@@ -886,7 +1087,10 @@
       "cue_start_ms": 570921,
       "cue_end_ms": 573721,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N1",
+      "level_basis": "grammar",
+      "level_ref": "〜きり（つきっきり/かかりきり）"
     },
     {
       "id": "S01E01-152",
@@ -899,7 +1103,10 @@
       "cue_start_ms": 577091,
       "cue_end_ms": 581311,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "〜とか〜とか"
     },
     {
       "id": "S01E01-155",
@@ -912,7 +1119,10 @@
       "cue_start_ms": 590981,
       "cue_end_ms": 593241,
       "origin": "v1",
-      "lines": 2
+      "lines": 2,
+      "level": "N3",
+      "level_basis": "grammar",
+      "level_ref": "〜なんて"
     },
     {
       "id": "S01E01-158",
@@ -925,7 +1135,10 @@
       "cue_start_ms": 599161,
       "cue_end_ms": 602161,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "〜に〜に（列挙）"
     },
     {
       "id": "S01E01-159",
@@ -938,7 +1151,10 @@
       "cue_start_ms": 602241,
       "cue_end_ms": 604711,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N3",
+      "level_basis": "vocab",
+      "level_ref": "考え"
     },
     {
       "id": "S01E01-160",
@@ -951,7 +1167,10 @@
       "cue_start_ms": 604791,
       "cue_end_ms": 609041,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜なら"
     },
     {
       "id": "S01E01-161",
@@ -964,7 +1183,10 @@
       "cue_start_ms": 609131,
       "cue_end_ms": 611921,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N2",
+      "level_basis": "vocab",
+      "level_ref": "盛る"
     },
     {
       "id": "S01E01-162",
@@ -977,7 +1199,10 @@
       "cue_start_ms": 612001,
       "cue_end_ms": 614631,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N2",
+      "level_basis": "grammar",
+      "level_ref": "〜とすれば"
     },
     {
       "id": "S01E01-164",
@@ -990,7 +1215,10 @@
       "cue_start_ms": 619721,
       "cue_end_ms": 623521,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "日常",
+      "level_basis": "grammar",
+      "level_ref": "縮約形（とく/てん）"
     },
     {
       "id": "S01E01-165",
@@ -1003,7 +1231,10 @@
       "cue_start_ms": 624021,
       "cue_end_ms": 627101,
       "origin": "v1",
-      "lines": 2
+      "lines": 2,
+      "level": "N1",
+      "level_basis": "grammar",
+      "level_ref": "〜にすぎない"
     },
     {
       "id": "S01E01-166",
@@ -1016,7 +1247,10 @@
       "cue_start_ms": 627601,
       "cue_end_ms": 629771,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N1",
+      "level_basis": "grammar",
+      "level_ref": "〜にすぎない"
     },
     {
       "id": "S01E01-167",
@@ -1029,7 +1263,10 @@
       "cue_start_ms": 630821,
       "cue_end_ms": 633191,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "日常",
+      "level_basis": "grammar",
+      "level_ref": "口语变体"
     },
     {
       "id": "S01E01-169",
@@ -1042,7 +1279,10 @@
       "cue_start_ms": 637701,
       "cue_end_ms": 640871,
       "origin": "v1",
-      "lines": 2
+      "lines": 2,
+      "level": "N2",
+      "level_basis": "grammar",
+      "level_ref": "〜だけあって"
     },
     {
       "id": "S01E01-170",
@@ -1055,7 +1295,10 @@
       "cue_start_ms": 640951,
       "cue_end_ms": 642491,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N2",
+      "level_basis": "model",
+      "level_ref": "〜ひとつとっても"
     },
     {
       "id": "S01E01-171",
@@ -1068,7 +1311,10 @@
       "cue_start_ms": 642581,
       "cue_end_ms": 646251,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N2",
+      "level_basis": "model",
+      "level_ref": "よほど"
     },
     {
       "id": "S01E01-174",
@@ -1081,7 +1327,10 @@
       "cue_start_ms": 648501,
       "cue_end_ms": 649881,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "〜んだ"
     },
     {
       "id": "S01E01-176",
@@ -1094,7 +1343,10 @@
       "cue_start_ms": 651421,
       "cue_end_ms": 653671,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N3",
+      "level_basis": "grammar",
+      "level_ref": "〜からといって"
     },
     {
       "id": "S01E01-177",
@@ -1107,7 +1359,10 @@
       "cue_start_ms": 653751,
       "cue_end_ms": 655971,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N3",
+      "level_basis": "vocab",
+      "level_ref": "殺す"
     },
     {
       "id": "S01E01-178",
@@ -1120,7 +1375,10 @@
       "cue_start_ms": 656051,
       "cue_end_ms": 659301,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜だろう/でしょう"
     },
     {
       "id": "S01E01-179",
@@ -1133,7 +1391,10 @@
       "cue_start_ms": 659391,
       "cue_end_ms": 662101,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜のだ/んです（说明）"
     },
     {
       "id": "S01E01-181",
@@ -1146,7 +1407,10 @@
       "cue_start_ms": 665221,
       "cue_end_ms": 667181,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N2",
+      "level_basis": "vocab",
+      "level_ref": "お気の毒に"
     },
     {
       "id": "S01E01-184",
@@ -1159,7 +1423,10 @@
       "cue_start_ms": 671561,
       "cue_end_ms": 675281,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "〜ていただく"
     },
     {
       "id": "S01E01-186",
@@ -1172,7 +1439,10 @@
       "cue_start_ms": 677741,
       "cue_end_ms": 681491,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "日常",
+      "level_basis": "grammar",
+      "level_ref": "縮約形（とく/てん）"
     },
     {
       "id": "S01E01-188",
@@ -1185,7 +1455,10 @@
       "cue_start_ms": 683331,
       "cue_end_ms": 687751,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N3",
+      "level_basis": "model",
+      "level_ref": "気づく"
     },
     {
       "id": "S01E01-189",
@@ -1198,7 +1471,10 @@
       "cue_start_ms": 688371,
       "cue_end_ms": 691501,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N5",
+      "level_basis": "vocab",
+      "level_ref": "知る"
     },
     {
       "id": "S01E01-193",
@@ -1211,7 +1487,10 @@
       "cue_start_ms": 700431,
       "cue_end_ms": 703761,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N3",
+      "level_basis": "model",
+      "level_ref": "何でもない／AでもBでもない"
     },
     {
       "id": "S01E01-194",
@@ -1224,7 +1503,10 @@
       "cue_start_ms": 704351,
       "cue_end_ms": 706521,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "vocab",
+      "level_ref": "伝える"
     },
     {
       "id": "S01E01-195",
@@ -1237,7 +1519,10 @@
       "cue_start_ms": 707311,
       "cue_end_ms": 709691,
       "origin": "v1",
-      "lines": 2
+      "lines": 2,
+      "level": "N3",
+      "level_basis": "grammar",
+      "level_ref": "〜さえ〜ば"
     },
     {
       "id": "S01E01-199",
@@ -1250,7 +1535,10 @@
       "cue_start_ms": 752351,
       "cue_end_ms": 755941,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "被动/使役"
     },
     {
       "id": "S01E01-200",
@@ -1263,7 +1551,10 @@
       "cue_start_ms": 756021,
       "cue_end_ms": 758981,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "〜も（強調）＋否定"
     },
     {
       "id": "S01E01-202",
@@ -1276,7 +1567,10 @@
       "cue_start_ms": 762951,
       "cue_end_ms": 765621,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "〜でも（例示）"
     },
     {
       "id": "S01E01-205",
@@ -1289,7 +1583,10 @@
       "cue_start_ms": 770541,
       "cue_end_ms": 773581,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "〜てもらう"
     },
     {
       "id": "S01E01-206",
@@ -1302,7 +1599,10 @@
       "cue_start_ms": 773671,
       "cue_end_ms": 776461,
       "origin": "v1",
-      "lines": 2
+      "lines": 2,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜てある"
     },
     {
       "id": "S01E01-209",
@@ -1315,7 +1615,10 @@
       "cue_start_ms": 782051,
       "cue_end_ms": 785551,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "其他",
+      "level_basis": "model",
+      "level_ref": "使役の古風な禁止（ふれさす＋な）"
     },
     {
       "id": "S01E01-210",
@@ -1328,7 +1631,10 @@
       "cue_start_ms": 786721,
       "cue_end_ms": 788681,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N1",
+      "level_basis": "vocab",
+      "level_ref": "無知"
     },
     {
       "id": "S01E01-216",
@@ -1341,7 +1647,10 @@
       "cue_start_ms": 808371,
       "cue_end_ms": 810451,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N3",
+      "level_basis": "model",
+      "level_ref": "そういえば"
     },
     {
       "id": "S01E01-220",
@@ -1354,7 +1663,10 @@
       "cue_start_ms": 818791,
       "cue_end_ms": 819961,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "vocab",
+      "level_ref": "承知"
     },
     {
       "id": "S01E01-221",
@@ -1367,7 +1679,10 @@
       "cue_start_ms": 820051,
       "cue_end_ms": 823591,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "〜てよろしい"
     },
     {
       "id": "S01E01-226",
@@ -1380,7 +1695,10 @@
       "cue_start_ms": 839941,
       "cue_end_ms": 842571,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "日常",
+      "level_basis": "model",
+      "level_ref": "〜ことで（皮肉の省略表現）"
     },
     {
       "id": "S01E01-227",
@@ -1393,7 +1711,10 @@
       "cue_start_ms": 842651,
       "cue_end_ms": 844191,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N5",
+      "level_basis": "model",
+      "level_ref": "いる（た形・発見）"
     },
     {
       "id": "S01E01-229",
@@ -1406,7 +1727,10 @@
       "cue_start_ms": 845201,
       "cue_end_ms": 848661,
       "origin": "v1",
-      "lines": 2
+      "lines": 2,
+      "level": "N2",
+      "level_basis": "model",
+      "level_ref": "〜とのことだ"
     },
     {
       "id": "S01E01-234",
@@ -1419,7 +1743,10 @@
       "cue_start_ms": 856581,
       "cue_end_ms": 857921,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜ように（指示）"
     },
     {
       "id": "S01E01-235",
@@ -1432,7 +1759,10 @@
       "cue_start_ms": 858001,
       "cue_end_ms": 861211,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N3",
+      "level_basis": "model",
+      "level_ref": "〜なんて"
     },
     {
       "id": "S01E01-236",
@@ -1445,7 +1775,10 @@
       "cue_start_ms": 861301,
       "cue_end_ms": 863631,
       "origin": "v1",
-      "lines": 2
+      "lines": 2,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "〜しか〜ない"
     },
     {
       "id": "S01E01-238",
@@ -1458,7 +1791,10 @@
       "cue_start_ms": 877811,
       "cue_end_ms": 880481,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜てもらう/いただく（授受）"
     },
     {
       "id": "S01E01-241",
@@ -1471,7 +1807,10 @@
       "cue_start_ms": 885071,
       "cue_end_ms": 887741,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "〜そうな（様態）"
     },
     {
       "id": "S01E01-244",
@@ -1484,7 +1823,10 @@
       "cue_start_ms": 898251,
       "cue_end_ms": 900001,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "〜なのか"
     },
     {
       "id": "S01E01-245",
@@ -1497,7 +1839,10 @@
       "cue_start_ms": 900081,
       "cue_end_ms": 904251,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "其他",
+      "level_basis": "model",
+      "level_ref": "さては（古風）"
     },
     {
       "id": "S01E01-248",
@@ -1510,7 +1855,10 @@
       "cue_start_ms": 907971,
       "cue_end_ms": 910891,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N3",
+      "level_basis": "grammar",
+      "level_ref": "〜なんて"
     },
     {
       "id": "S01E01-255",
@@ -1523,7 +1871,10 @@
       "cue_start_ms": 926741,
       "cue_end_ms": 930161,
       "origin": "v1",
-      "lines": 2
+      "lines": 2,
+      "level": "N2",
+      "level_basis": "model",
+      "level_ref": "目をつける"
     },
     {
       "id": "S01E01-256",
@@ -1536,7 +1887,10 @@
       "cue_start_ms": 930241,
       "cue_end_ms": 932371,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N3",
+      "level_basis": "model",
+      "level_ref": "まさか"
     },
     {
       "id": "S01E01-257",
@@ -1549,7 +1903,10 @@
       "cue_start_ms": 932871,
       "cue_end_ms": 934121,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N5",
+      "level_basis": "model",
+      "level_ref": "そうか"
     },
     {
       "id": "S01E01-259",
@@ -1562,7 +1919,10 @@
       "cue_start_ms": 937411,
       "cue_end_ms": 940751,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N1",
+      "level_basis": "model",
+      "level_ref": "炙り出す"
     },
     {
       "id": "S01E01-260",
@@ -1575,7 +1935,10 @@
       "cue_start_ms": 940831,
       "cue_end_ms": 942501,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "意向形"
     },
     {
       "id": "S01E01-261",
@@ -1588,7 +1951,10 @@
       "cue_start_ms": 942581,
       "cue_end_ms": 944501,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N3",
+      "level_basis": "model",
+      "level_ref": "〜じゃないか（非難）"
     },
     {
       "id": "S01E01-262",
@@ -1601,7 +1967,10 @@
       "cue_start_ms": 944591,
       "cue_end_ms": 946961,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "日常",
+      "level_basis": "model",
+      "level_ref": "居残り＋だよね"
     },
     {
       "id": "S01E01-263",
@@ -1614,7 +1983,10 @@
       "cue_start_ms": 947631,
       "cue_end_ms": 949341,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜てくる（方向/变化）"
     },
     {
       "id": "S01E01-264",
@@ -1627,7 +1999,10 @@
       "cue_start_ms": 955181,
       "cue_end_ms": 957021,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "日常",
+      "level_basis": "grammar",
+      "level_ref": "俗语"
     },
     {
       "id": "S01E01-266",
@@ -1640,7 +2015,10 @@
       "cue_start_ms": 958601,
       "cue_end_ms": 959561,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N3",
+      "level_basis": "model",
+      "level_ref": "〜たところ"
     },
     {
       "id": "S01E01-267",
@@ -1653,7 +2031,10 @@
       "cue_start_ms": 959641,
       "cue_end_ms": 962771,
       "origin": "v1",
-      "lines": 2
+      "lines": 2,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "〜ことになっている"
     },
     {
       "id": "S01E01-269",
@@ -1666,7 +2047,10 @@
       "cue_start_ms": 964481,
       "cue_end_ms": 966151,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "〜でして（丁寧な中止）"
     },
     {
       "id": "S01E01-271",
@@ -1679,7 +2063,10 @@
       "cue_start_ms": 969111,
       "cue_end_ms": 970781,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N3",
+      "level_basis": "model",
+      "level_ref": "疑問詞＋か（反語）"
     },
     {
       "id": "S01E01-272",
@@ -1692,7 +2079,10 @@
       "cue_start_ms": 970861,
       "cue_end_ms": 973071,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N3",
+      "level_basis": "grammar",
+      "level_ref": "〜ふりをする"
     },
     {
       "id": "S01E01-274",
@@ -1705,7 +2095,10 @@
       "cue_start_ms": 974491,
       "cue_end_ms": 978831,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "日常",
+      "level_basis": "grammar",
+      "level_ref": "縮約形（とく/てん）"
     },
     {
       "id": "S01E01-277",
@@ -1718,7 +2111,10 @@
       "cue_start_ms": 985501,
       "cue_end_ms": 987131,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N3",
+      "level_basis": "grammar",
+      "level_ref": "〜なんて"
     },
     {
       "id": "S01E01-278",
@@ -1731,7 +2127,10 @@
       "cue_start_ms": 988341,
       "cue_end_ms": 990971,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜すぎる"
     },
     {
       "id": "S01E01-281",
@@ -1744,7 +2143,10 @@
       "cue_start_ms": 994681,
       "cue_end_ms": 997061,
       "origin": "v1",
-      "lines": 2
+      "lines": 2,
+      "level": "N2",
+      "level_basis": "model",
+      "level_ref": "〜やら"
     },
     {
       "id": "S01E01-282",
@@ -1757,7 +2159,10 @@
       "cue_start_ms": 997141,
       "cue_end_ms": 999271,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "日常",
+      "level_basis": "grammar",
+      "level_ref": "ら抜き言葉"
     },
     {
       "id": "S01E01-284",
@@ -1770,7 +2175,10 @@
       "cue_start_ms": 1003481,
       "cue_end_ms": 1005731,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N3",
+      "level_basis": "grammar",
+      "level_ref": "参る（谦让）"
     },
     {
       "id": "S01E01-286",
@@ -1783,7 +2191,10 @@
       "cue_start_ms": 1012111,
       "cue_end_ms": 1013911,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N2",
+      "level_basis": "model",
+      "level_ref": "手数をかける"
     },
     {
       "id": "S01E01-291",
@@ -1796,7 +2207,10 @@
       "cue_start_ms": 1023541,
       "cue_end_ms": 1026211,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "〜ていただく"
     },
     {
       "id": "S01E01-293",
@@ -1809,7 +2223,10 @@
       "cue_start_ms": 1028051,
       "cue_end_ms": 1031471,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "ございます"
     },
     {
       "id": "S01E01-295",
@@ -1822,7 +2239,10 @@
       "cue_start_ms": 1033431,
       "cue_end_ms": 1036431,
       "origin": "v1",
-      "lines": 2
+      "lines": 2,
+      "level": "N2",
+      "level_basis": "grammar",
+      "level_ref": "〜きれない/きる"
     },
     {
       "id": "S01E01-296",
@@ -1835,7 +2255,10 @@
       "cue_start_ms": 1036511,
       "cue_end_ms": 1038971,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N3",
+      "level_basis": "model",
+      "level_ref": "〜もの（理由）"
     },
     {
       "id": "S01E01-297",
@@ -1848,7 +2271,10 @@
       "cue_start_ms": 1039061,
       "cue_end_ms": 1041891,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "〜ではありませんか"
     },
     {
       "id": "S01E01-302",
@@ -1861,7 +2287,10 @@
       "cue_start_ms": 1052611,
       "cue_end_ms": 1056121,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "お〜する（谦让）"
     },
     {
       "id": "S01E01-304",
@@ -1874,7 +2303,10 @@
       "cue_start_ms": 1058661,
       "cue_end_ms": 1063581,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "〜と知っている"
     },
     {
       "id": "S01E01-312",
@@ -1887,7 +2319,10 @@
       "cue_start_ms": 1083521,
       "cue_end_ms": 1085271,
       "origin": "v1",
-      "lines": 2
+      "lines": 2,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "意向形"
     },
     {
       "id": "S01E01-313",
@@ -1900,7 +2335,10 @@
       "cue_start_ms": 1085351,
       "cue_end_ms": 1088811,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜のだ/んです（说明）"
     },
     {
       "id": "S01E01-315",
@@ -1913,7 +2351,10 @@
       "cue_start_ms": 1099121,
       "cue_end_ms": 1102581,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N5",
+      "level_basis": "model",
+      "level_ref": "〜から（理由）"
     },
     {
       "id": "S01E01-316",
@@ -1926,7 +2367,10 @@
       "cue_start_ms": 1102661,
       "cue_end_ms": 1104331,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "vocab",
+      "level_ref": "原因"
     },
     {
       "id": "S01E01-320",
@@ -1939,7 +2383,10 @@
       "cue_start_ms": 1113711,
       "cue_end_ms": 1117131,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N1",
+      "level_basis": "model",
+      "level_ref": "むしばむ"
     },
     {
       "id": "S01E01-322",
@@ -1952,7 +2399,10 @@
       "cue_start_ms": 1120891,
       "cue_end_ms": 1123641,
       "origin": "v1",
-      "lines": 2
+      "lines": 2,
+      "level": "N1",
+      "level_basis": "model",
+      "level_ref": "てんびんにかける"
     },
     {
       "id": "S01E01-328",
@@ -1965,7 +2415,10 @@
       "cue_start_ms": 1153171,
       "cue_end_ms": 1155881,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N3",
+      "level_basis": "grammar",
+      "level_ref": "〜に比べて"
     },
     {
       "id": "S01E01-329",
@@ -1978,7 +2431,10 @@
       "cue_start_ms": 1155961,
       "cue_end_ms": 1157671,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N3",
+      "level_basis": "vocab",
+      "level_ref": "好む"
     },
     {
       "id": "S01E01-330",
@@ -1991,7 +2447,10 @@
       "cue_start_ms": 1157761,
       "cue_end_ms": 1161851,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N1",
+      "level_basis": "model",
+      "level_ref": "暇を出す"
     },
     {
       "id": "S01E01-333",
@@ -2004,7 +2463,10 @@
       "cue_start_ms": 1166521,
       "cue_end_ms": 1168981,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N1",
+      "level_basis": "vocab",
+      "level_ref": "無知"
     },
     {
       "id": "S01E01-334",
@@ -2017,7 +2479,10 @@
       "cue_start_ms": 1169061,
       "cue_end_ms": 1173111,
       "origin": "v1",
-      "lines": 2
+      "lines": 2,
+      "level": "N3",
+      "level_basis": "grammar",
+      "level_ref": "〜べき"
     },
     {
       "id": "S01E01-336",
@@ -2030,7 +2495,10 @@
       "cue_start_ms": 1175531,
       "cue_end_ms": 1177741,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜ば（条件）"
     },
     {
       "id": "S01E01-341",
@@ -2043,7 +2511,10 @@
       "cue_start_ms": 1192211,
       "cue_end_ms": 1196001,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "model",
+      "level_ref": "疑問詞＋ても"
     },
     {
       "id": "S01E01-344",
@@ -2056,7 +2527,10 @@
       "cue_start_ms": 1200091,
       "cue_end_ms": 1203761,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜だろう/でしょう"
     },
     {
       "id": "S01E01-347",
@@ -2069,7 +2543,10 @@
       "cue_start_ms": 1210731,
       "cue_end_ms": 1213941,
       "origin": "v1",
-      "lines": 2
+      "lines": 2,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜てもらう/いただく（授受）"
     },
     {
       "id": "S01E01-349",
@@ -2082,7 +2559,10 @@
       "cue_start_ms": 1217731,
       "cue_end_ms": 1220071,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "被动/使役"
     },
     {
       "id": "S01E01-354",
@@ -2095,7 +2575,10 @@
       "cue_start_ms": 1232711,
       "cue_end_ms": 1235341,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "日常",
+      "level_basis": "grammar",
+      "level_ref": "俗语"
     },
     {
       "id": "S01E01-355",
@@ -2108,7 +2591,10 @@
       "cue_start_ms": 1235421,
       "cue_end_ms": 1237211,
       "origin": "v1",
-      "lines": 2
+      "lines": 2,
+      "level": "日常",
+      "level_basis": "grammar",
+      "level_ref": "って（引用・伝聞・反発）"
     },
     {
       "id": "S01E01-361",
@@ -2121,7 +2607,10 @@
       "cue_start_ms": 1242841,
       "cue_end_ms": 1247891,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜のだ/んです（说明）"
     },
     {
       "id": "S01E01-362",
@@ -2134,7 +2623,10 @@
       "cue_start_ms": 1247971,
       "cue_end_ms": 1251181,
       "origin": "v2",
-      "lines": 3
+      "lines": 3,
+      "level": "N2",
+      "level_basis": "model",
+      "level_ref": "いわゆる"
     }
   ]
 }

@@ -34,6 +34,20 @@ async function run(browser, label, base, videoPath) {
   const loaded = () => p.waitForFunction(() => document.querySelector('#count').textContent.includes('知识卡'));
   await p.goto(base + '/ep01'); await loaded();
   t('数据加载', (await p.textContent('#count')) === '369 句字幕 · 164 张知识卡');
+  // 级别徽章与筛选（M1-a）：每张卡有徽章；选 N4 只剩 N4 卡（字幕与别级 pin 隐藏）；刷新后仍是 N4（jpl.level）
+  const lvl = await p.evaluate(async () => {
+    const cards = (await (await fetch('/data/cards.json')).json()).cards; const n4 = cards.filter((c) => c.level === 'N4').length;
+    return { n4, badges: document.querySelectorAll('.item.card .lv').length, first: document.querySelector('.item.card .lv').textContent };
+  });
+  t('每张知识卡都有级别徽章', lvl.badges === 164 && /^(N[1-5]|日常|其他)$/.test(lvl.first), JSON.stringify(lvl));
+  await p.selectOption('#f-level', 'N4');
+  const shown = () => p.evaluate(() => ({ li: [...document.querySelectorAll('#timeline li')].filter((l) => !l.hidden).length, subs: [...document.querySelectorAll('#timeline li:not([hidden]) .item.sub')].length, pins: [...document.querySelectorAll('#track .pin')].filter((x) => !x.hidden).length, key: localStorage.getItem('jpl.level') }));
+  let sh = await shown();
+  t('选 N4：只显示 N4 卡，无字幕，pin 同步', sh.li === lvl.n4 && sh.subs === 0 && sh.pins === lvl.n4 && sh.key === '"N4"', JSON.stringify([sh, lvl.n4]));
+  await p.reload(); await loaded();
+  t('刷新后级别筛选仍是 N4', (await p.inputValue('#f-level')) === 'N4' && (await shown()).li === lvl.n4);
+  await p.selectOption('#f-level', 'all'); sh = await shown();
+  t('回到全部级别：字幕与卡都回来', sh.li === 369 + 164 && sh.pins === 164, JSON.stringify(sh));
   await p.waitForFunction(() => document.querySelector('#v').readyState >= 1);
   const src = await p.evaluate(() => new URL(document.querySelector('#v').currentSrc).pathname);
   t(`入口正确（视频 ${videoPath}）`, src === videoPath, src);

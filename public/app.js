@@ -2,7 +2,7 @@
 const $ = (s) => document.querySelector(s);
 const v = $('#v'), playerBox = $('#player'), tl = $('#timeline'), overlay = $('#overlay');
 const store = { get(k, d) { try { const x = localStorage.getItem('jpl.' + k); return x == null ? d : JSON.parse(x); } catch { return d; } }, set(k, x) { try { localStorage.setItem('jpl.' + k, JSON.stringify(x)); } catch {} } };
-const st = { ruby: store.get('ruby', true), follow: store.get('follow', true), filter: store.get('filter', 'all'), subs: [], cards: [], items: [], cur: -1, userScrollUntil: 0 };
+const st = { ruby: store.get('ruby', true), follow: store.get('follow', true), filter: store.get('filter', 'all'), level: store.get('level', 'all'), subs: [], cards: [], items: [], cur: -1, userScrollUntil: 0 };
 const mmss = (t) => { t = Math.max(0, Math.floor(t)); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
 const togglePlay = () => (v.paused ? v.play() : v.pause());
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -17,9 +17,11 @@ function lineNode(lines) {
   });
   return f;
 }
+const LEVELS = ['N5', 'N4', 'N3', 'N2', 'N1', '日常', '其他'];
+const LEVEL_HINT = { N5: 'JLPT N5', N4: 'JLPT N4', N3: 'JLPT N3', N2: 'JLPT N2', N1: 'JLPT N1', 日常: '口语、俚语、缩略，不在考纲内', 其他: '古风、作品专有或宫廷用语，不在考纲内' };
 function build(subs, cards) {
   const items = subs.map((s) => ({ ...s, kind: 'sub' }));
-  for (const c of cards) items.push({ id: c.id, kind: 'card', start: c.start_ms / 1000, end: c.cue_end_ms / 1000 + 0.4, cueStart: c.cue_start_ms / 1000, readEnd: c.end_ms / 1000, v: c.origin, title: c.phrase, lines: c.explanation.split('\n'), src: c.source_line, cue: c.cue });
+  for (const c of cards) items.push({ id: c.id, kind: 'card', start: c.start_ms / 1000, end: c.cue_end_ms / 1000 + 0.4, cueStart: c.cue_start_ms / 1000, readEnd: c.end_ms / 1000, v: c.origin, title: c.phrase, lines: c.explanation.split('\n'), src: c.source_line, cue: c.cue, level: c.level });
   items.sort((a, b) => a.start - b.start || (a.kind === 'sub' ? -1 : 1));
   st.items = items;
   tl.textContent = '';
@@ -31,10 +33,11 @@ function build(subs, cards) {
       if (/^[♪~～\s]+$/.test(it.plain)) b.classList.add('note');
       b.setAttribute('aria-label', `${mmss(it.start)} 字幕 ${it.plain}`);
     } else {
-      body.append(el('span', 'tag', '知识卡'), el('h3', '', it.title));
+      const lv = el('span', 'lv', it.level); lv.dataset.level = it.level; lv.title = LEVEL_HINT[it.level] || '';
+      body.append(el('span', 'tag', '知识卡'), lv, el('h3', '', it.title));
       it.lines.forEach((l) => body.appendChild(el('p', '', l)));
       b.dataset.cue = it.cue; b.dataset.start = it.start; b.dataset.src = it.src; b.dataset.cardId = it.id;
-      b.setAttribute('aria-label', `${mmss(it.start)} 知识卡 ${it.title}：${it.lines.join(' ')}`);
+      b.dataset.level = it.level; b.setAttribute('aria-label', `${mmss(it.start)} 知识卡 ${it.level} ${it.title}：${it.lines.join(' ')}`);
     }
     b.append(tm, body); if (it.kind === 'sub') b.append(el('i', 'bar')); li.appendChild(b); tl.appendChild(li); it.li = li; it.btn = b; it.bar = b.querySelector('.bar');
   });
@@ -119,7 +122,14 @@ $('#b-play').onclick = togglePlay;
 const toggle = (id, key, fn) => { const b = $(id); const paint = () => { b.setAttribute('aria-checked', String(st[key])); fn && fn(); }; b.onclick = () => { st[key] = !st[key]; store.set(key, st[key]); paint(); sync(); }; paint(); };
 toggle('#t-ruby', 'ruby', () => document.body.classList.toggle('noruby', !st.ruby));
 toggle('#t-follow', 'follow');
-function setFilter(f) { st.filter = f; store.set('filter', f); document.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.f === f)); st.items.forEach((it) => { it.li.hidden = f !== 'all' && it.kind !== f; }); }
+// 级别筛选只作用于知识卡：选了具体级别后字幕不显示（字幕没有级别）；进度轨上不匹配的 pin 一并隐藏。
+function applyFilters() {
+  const { filter: f, level: lv } = st;
+  st.items.forEach((it) => { it.li.hidden = (f !== 'all' && it.kind !== f) || (lv !== 'all' && (it.kind !== 'card' || it.level !== lv)); if (it.pin) it.pin.hidden = lv !== 'all' && it.level !== lv; });
+}
+function setFilter(f) { st.filter = f; store.set('filter', f); document.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.f === f)); applyFilters(); }
+function setLevel(lv) { if (lv !== 'all' && !LEVELS.includes(lv)) lv = 'all'; st.level = lv; store.set('level', lv); $('#f-level').value = lv; applyFilters(); }
+$('#f-level').addEventListener('change', (e) => setLevel(e.target.value));
 document.querySelectorAll('.seg button').forEach((b) => (b.onclick = () => setFilter(b.dataset.f)));
 document.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || /^(SELECT|INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
@@ -130,7 +140,7 @@ document.addEventListener('keydown', (e) => {
 (function raf() { if (!v.paused) sync(); requestAnimationFrame(raf); })();
 Promise.all([fetch('/data/subs.json').then((r) => r.json()), fetch('/data/cards.json').then((r) => r.json()), fetch('/data/zh-top.json').then((r) => r.json()).catch(() => ({}))]).then(([subs, c, zh]) => {
   ZH = zh;
-  st.subs = subs; st.cards = c.cards; build(subs, c.cards); setFilter(st.filter); v.playbackRate = +store.get('rate', '1'); $('#rate').value = String(store.get('rate', '1')); layoutPins(); sync();
+  st.subs = subs; st.cards = c.cards; build(subs, c.cards); setFilter(st.filter); setLevel(st.level); v.playbackRate = +store.get('rate', '1'); $('#rate').value = String(store.get('rate', '1')); layoutPins(); sync();
 });
 window.__jpl = { v, st };
 
