@@ -20,7 +20,6 @@ function serveVideo(req, res) {
   if (r === UNSATISFIABLE) { res.writeHead(416, { 'content-range': `bytes */${size}` }); return res.end(); }
   if (!r) { res.writeHead(200, { ...head, 'content-length': size }); return req.method === 'HEAD' ? res.end() : fs.createReadStream(VIDEO).pipe(res); }
   res.writeHead(206, { ...head, 'content-range': `bytes ${r.start}-${r.end}/${size}`, 'content-length': r.end - r.start + 1 });
-  if (req.method === 'HEAD') return res.end();
   fs.createReadStream(VIDEO, r).on('error', () => res.destroy()).pipe(res);
 }
 http.createServer((req, res) => {

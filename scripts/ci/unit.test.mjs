@@ -26,6 +26,9 @@ test('parseRange：语法无效 / 非 bytes / 多段 → null（忽略 Range）�
   for (const h of ['bytes=4096-', 'bytes=-0', 'bytes=99999999999999999999-'])
     assert.equal(parseRange(h, 4096), UNSATISFIABLE, h);
   assert.deepEqual(parseRange('Bytes=0-1', 4096), { start: 0, end: 1 }, '单位大小写不敏感');
+  assert.equal(parseRange('bytes=0-', 0), UNSATISFIABLE, '空文件 int-range 不可满足');
+  assert.equal(parseRange('bytes=-0', 0), UNSATISFIABLE, '空文件 -0 不可满足');
+  assert.equal(parseRange('bytes=-5', 0), null, '空文件非零后缀按 RFC 忽略回 200');
 });
 
 test('cardId：现有 cards.json 每张卡都符合 episode-cue，且同一 cue 只有一张', () => {
