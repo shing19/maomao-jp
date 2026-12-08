@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {pipeline} from 'node:stream';
-import {parseRange} from './range.mjs';
+import {parseRange,UNSATISFIABLE} from './range.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 // 白名单唯一来源：deploy/site-files.json，build.py 把它和本文件一起放进发布包。
@@ -25,9 +25,11 @@ const server=http.createServer((req,res)=>{
     if (err || !stat.isFile()) return res.writeHead(404).end();
     const video=file.endsWith('.mp4');
     let range;
-    if (video && req.headers.range!==undefined){
+    if (video && req.method==='GET' && req.headers.range!==undefined){ // RFC 9110：Range 只对 GET 有定义
       range=parseRange(req.headers.range,stat.size);
-      if (!range) return res.writeHead(416,{'Content-Range':'bytes */'+stat.size}).end();
+      if (range===UNSATISFIABLE) return res.writeHead(416,{'Content-Range':'bytes */'+stat.size}).end();
+    }
+    if (range){
       res.setHeader('Content-Range',`bytes ${range.start}-${range.end}/${stat.size}`);
     }
     if(video)res.setHeader('Accept-Ranges','bytes');
