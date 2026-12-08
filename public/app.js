@@ -4,6 +4,7 @@ const v = $('#v'), playerBox = $('#player'), tl = $('#timeline'), overlay = $('#
 const store = { get(k, d) { try { const x = localStorage.getItem('jpl.' + k); return x == null ? d : JSON.parse(x); } catch { return d; } }, set(k, x) { try { localStorage.setItem('jpl.' + k, JSON.stringify(x)); } catch {} } };
 const st = { ruby: store.get('ruby', true), follow: store.get('follow', true), filter: store.get('filter', 'all'), subs: [], cards: [], items: [], cur: -1, userScrollUntil: 0 };
 const mmss = (t) => { t = Math.max(0, Math.floor(t)); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
+const togglePlay = () => (v.paused ? v.play() : v.pause());
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 function lineNode(lines) {
   const f = document.createDocumentFragment();
@@ -54,7 +55,7 @@ function placeOverlay(s) {
 }
 function find(t) { let lo = 0, hi = st.items.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (st.items[m].start <= t + 0.02) { r = m; lo = m + 1; } else hi = m - 1; } return r; }
 function curSubIdx(t) { for (let i = find(t); i >= 0; i--) if (st.items[i].kind === 'sub') return i; return -1; }
-let lastSub = -2, activeCards = '';
+let lastSub = -2;
 const EPISODE = 'S01E01';
 const nowEl = document.getElementById('jpl-now');
 // 对外契约（伴读扩展读取）：当前高亮字幕的干净日文、集号、起止秒。只描述“此刻播放位置所在的那一句”，间隙时清空。
@@ -84,16 +85,15 @@ function sync() {
     $('#now-k').className = 'now-k'; $('#now-k').textContent = '字幕'; $('#now-t').textContent = s ? s.plain : '—';
     if (s && st.follow && Date.now() > st.userScrollUntil) follow(s);
   }
-  let ac = '';
-  st.items.forEach((x, n) => { if (x.kind !== 'card') return; const on = t >= x.start - 0.02 && t < x.end; x.btn.classList.toggle('cur', on); x.pin.classList.toggle('on', on); if (on) { ac += x.id; x.btn.setAttribute('aria-current', 'true'); } else { x.btn.removeAttribute('aria-current'); } });
+  st.items.forEach((x) => { if (x.kind !== 'card') return; const on = t >= x.start - 0.02 && t < x.end; x.btn.classList.toggle('cur', on); x.pin.classList.toggle('on', on); if (on) { x.btn.setAttribute('aria-current', 'true'); } else { x.btn.removeAttribute('aria-current'); } });
   st.items.forEach((x) => { if (x.kind === 'sub' && x !== s) x.bar.style.width = '0'; });
   if (s) s.bar.style.width = inSub ? Math.min(100, (t - s.start) / Math.max(.2, s.end - s.start) * 100) + '%' : '100%';
   // 睡姿素材在画布顶端本身被裁掉了头顶，不再使用；暂停只做轻微变淡，一直用完整的待机姿态
   $('#pet').classList.toggle('rest', v.paused);
-  cPlay.dataset.state = v.paused ? 'paused' : 'playing'; cPlay.setAttribute('aria-label', v.paused ? '播放' : '暂停'); cPlay.title = v.paused ? '播放' : '暂停';
-  const pb = $('#b-play'); pb.dataset.state = v.paused ? 'paused' : 'playing'; pb.setAttribute('aria-label', v.paused ? '播放' : '暂停'); pb.title = v.paused ? '播放' : '暂停';
+  paintPlayState(cPlay); paintPlayState($('#b-play'));
   playerBox.classList.toggle('paused', v.paused);
 }
+function paintPlayState(b) { const label = v.paused ? '播放' : '暂停'; b.dataset.state = v.paused ? 'paused' : 'playing'; b.setAttribute('aria-label', label); b.title = label; }
 function follow(it) {
   if (it.li.hidden) return; const box = tl.getBoundingClientRect(), r = it.li.getBoundingClientRect();
   if (getComputedStyle(tl).overflowY === 'visible') { if (r.top < 0 || r.bottom > innerHeight) it.li.scrollIntoView({ block: 'center' }); return; }
@@ -114,7 +114,7 @@ $('#track').addEventListener('click', (e) => { const p = e.target.closest('.pin'
 function step(dir) { const t = v.currentTime; let i = curSubIdx(t); const subs = st.items.map((x, n) => [x, n]).filter(([x]) => x.kind === 'sub'); const k = subs.findIndex(([, n]) => n === i); const tgt = subs[Math.max(0, Math.min(subs.length - 1, k + dir))]; if (tgt) seekPlay(tgt[0].start); }
 $('#b-prev').onclick = () => step(-1); $('#b-next').onclick = () => step(1);
 $('#b-replay').onclick = () => { const i = curSubIdx(v.currentTime); if (i >= 0) seekPlay(st.items[i].start); };
-$('#b-play').onclick = () => (v.paused ? v.play() : v.pause());
+$('#b-play').onclick = togglePlay;
 $('#rate').onchange = (e) => { v.playbackRate = +e.target.value; store.set('rate', e.target.value); };
 const toggle = (id, key, fn) => { const b = $(id); const paint = () => { b.setAttribute('aria-checked', String(st[key])); fn && fn(); }; b.onclick = () => { st[key] = !st[key]; store.set(key, st[key]); paint(); sync(); }; paint(); };
 toggle('#t-ruby', 'ruby', () => document.body.classList.toggle('noruby', !st.ruby));
@@ -123,7 +123,7 @@ function setFilter(f) { st.filter = f; store.set('filter', f); document.querySel
 document.querySelectorAll('.seg button').forEach((b) => (b.onclick = () => setFilter(b.dataset.f)));
 document.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || /^(SELECT|INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
-  if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); v.paused ? v.play() : v.pause(); }
+  if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); togglePlay(); }
   else if (e.key === '[') step(-1); else if (e.key === ']') step(1); else if (e.key.toLowerCase() === 'r') $('#b-replay').click();
 });
 ['timeupdate', 'seeked', 'play', 'pause', 'loadedmetadata'].forEach((n) => v.addEventListener(n, () => { if (n === 'loadedmetadata') layoutPins(); sync(); }));
@@ -167,21 +167,22 @@ seek.addEventListener('pointerdown', () => playerBox.classList.add('dragging'));
 window.addEventListener('pointerup', () => playerBox.classList.remove('dragging'));
 seek.addEventListener('input', () => { seeking = true; paintRange(seek); if (v.duration) v.currentTime = seek.value / 1000 * v.duration; });
 seek.addEventListener('change', () => { seeking = false; barSync(); });
-cPlay.onclick = () => (v.paused ? v.play() : v.pause());
-v.addEventListener('click', () => (v.paused ? v.play() : v.pause()));
+cPlay.onclick = togglePlay;
+v.addEventListener('click', togglePlay);
 v.addEventListener('dblclick', toggleFs);
 cMute.onclick = () => { v.muted = !v.muted; if (!v.muted && v.volume === 0) v.volume = 0.6; };
 cVol.addEventListener('input', () => { v.volume = cVol.value / 100; v.muted = v.volume === 0; });
 const setRate = (r) => { v.playbackRate = r; store.set('rate', String(r)); $('#rate').value = String(r); cMenu.querySelectorAll('[data-r]').forEach((b) => b.setAttribute('aria-checked', String(+b.dataset.r === +r))); };
+const closeMenu = () => { cMenu.hidden = true; playerBox.classList.remove('menu-open'); cMore.setAttribute('aria-expanded', 'false'); };
 cMore.onclick = () => { const open = cMenu.hidden; cMenu.hidden = !open; playerBox.classList.toggle('menu-open', open); cMore.setAttribute('aria-expanded', String(open)); if (open) cMenu.querySelector('[aria-checked=true]')?.focus(); };
-cMenu.querySelectorAll('[data-r]').forEach((b) => (b.onclick = () => { setRate(+b.dataset.r); cMenu.hidden = true; playerBox.classList.remove('menu-open'); cMore.setAttribute('aria-expanded', 'false'); cMore.focus(); }));
-document.addEventListener('click', (e) => { if (!cMenu.hidden && !e.target.closest('.cmenu-wrap')) { cMenu.hidden = true; playerBox.classList.remove('menu-open'); cMore.setAttribute('aria-expanded', 'false'); } });
-cMenu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); cMenu.hidden = true; playerBox.classList.remove('menu-open'); cMore.setAttribute('aria-expanded', 'false'); cMore.focus(); } });
+cMenu.querySelectorAll('[data-r]').forEach((b) => (b.onclick = () => { setRate(+b.dataset.r); closeMenu(); cMore.focus(); }));
+document.addEventListener('click', (e) => { if (!cMenu.hidden && !e.target.closest('.cmenu-wrap')) closeMenu(); });
+cMenu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeMenu(); cMore.focus(); } });
 $('#rate').addEventListener('change', (e) => setRate(+e.target.value));
 setRate(+store.get('rate', '1')); barSync();
 
 // 原生 ⋮ 菜单里原有的画中画和下载：在浏览器支持时保留
 const pip = $('#c-pip');
 if (!document.pictureInPictureEnabled) pip.hidden = true;
-pip.onclick = async () => { cMenu.hidden = true; playerBox.classList.remove('menu-open'); cMore.setAttribute('aria-expanded', 'false'); try { if (document.pictureInPictureElement) await document.exitPictureInPicture(); else await v.requestPictureInPicture(); } catch (e) { console.warn('pip', e); } };
-$('#c-dl').addEventListener('click', () => { cMenu.hidden = true; playerBox.classList.remove('menu-open'); cMore.setAttribute('aria-expanded', 'false'); });
+pip.onclick = async () => { closeMenu(); try { if (document.pictureInPictureElement) await document.exitPictureInPicture(); else await v.requestPictureInPicture(); } catch (e) { console.warn('pip', e); } };
+$('#c-dl').addEventListener('click', closeMenu);

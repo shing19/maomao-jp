@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build the public assets from the accepted local learning site."""
 import argparse
+import json
 import shutil
 from pathlib import Path
 
@@ -12,14 +13,15 @@ root = Path(__file__).resolve().parent.parent
 dest = args.destination.resolve()
 dest.mkdir(parents=True, exist_ok=False)
 site = dest / "site"
-files = ["index.html", "app.js", "app.css", "zimu-fullscreen.js", "assets/pet-idle-120.png",
-         "assets/pet-sleep-90.png", "data/subs.json", "data/cards.json", "data/zh-top.json"]
-for name in files:
+# 站点文件白名单唯一来源；data/ 开头的从仓库根读取，其余从 public/ 读取。
+manifest = root / "deploy/site-files.json"
+for name in json.loads(manifest.read_text()):
     source = root / name if name.startswith("data/") else root / "public" / name
     out = site / name
     out.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, out)
-shutil.copyfile(root / "deploy/server.mjs", dest / "server.mjs")
+for name in ("server.mjs", "range.mjs", "site-files.json"):
+    shutil.copyfile(root / "deploy" / name, dest / name)
 entry = site / "index.html"
 html = entry.read_text()
 if html.count('src="/video/01.mp4" ') != 1 or html.count("playsinline></video>") != 1:

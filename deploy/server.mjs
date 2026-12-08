@@ -3,22 +3,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {pipeline} from 'node:stream';
+import {parseRange} from './range.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const textFiles = ['index.html','app.js','app.css','zimu-fullscreen.js','assets/pet-idle-120.png','assets/pet-sleep-90.png','data/subs.json','data/cards.json','data/zh-top.json'];
-const routes = new Map(textFiles.map(name => ['/'+name,path.join(root,'site',name)]));
+// 白名单唯一来源：deploy/site-files.json，build.py 把它和本文件一起放进发布包。
+const siteFiles = JSON.parse(fs.readFileSync(path.join(root,'site-files.json'),'utf8'));
+const routes = new Map(siteFiles.map(name => ['/'+name,path.join(root,'site',name)]));
 routes.set('/',routes.get('/index.html'));
 routes.set('/ep01',routes.get('/index.html'));
 for (const codec of ['h264','hevc']) routes.set('/video/'+codec+'.mp4',path.join(root,'media',codec+'.mp4'));
 routes.set('/video/01.mp4',routes.get('/video/h264.mp4'));
 const types={'.html':'text/html; charset=utf-8','.json':'application/json; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.mp4':'video/mp4'};
-function parseRange(header,size){
-  const m=/^bytes=(\d*)-(\d*)$/.exec(header);
-  if (!m || (!m[1] && !m[2])) return null;
-  const start=m[1]?Number(m[1]):Math.max(0,size-Number(m[2]));
-  const end=m[1]&&m[2]?Math.min(Number(m[2]),size-1):size-1;
-  return Number.isSafeInteger(start)&&Number.isSafeInteger(end)&&start>=0&&start<=end&&start<size ? {start,end}:null;
-}
 const server=http.createServer((req,res)=>{
   const file=routes.get(req.url.split('?')[0]);
   res.setHeader('X-Content-Type-Options','nosniff');

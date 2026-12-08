@@ -5,7 +5,7 @@
 ## Sub-features
 
 - 字幕：`npm run subs`（`scripts/build-subs.mjs`）把 `data/ep01.ja.ass` 转成 369 条 `{id, start, end, lines, plain}`，读音括号转成 `{b, r}` ruby 片段
-- 知识卡：`scripts/build-cards.mjs` 合并 v1 的 26 张（`data/backup/01.日语学习卡.v1.json`，原样保留）与 `data/new-cards.txt`（`句号|短语|行1|行2|行3`），共 164 张
+- 知识卡：`scripts/build-cards.mjs` 合并 v1 的 26 张（`data/backup/cards.v1-26.json`，原样保留；一句字幕最多一张卡，id 固定为 `S01E01-{cue}`，同 cue 重复会直接报错）与 `data/new-cards.txt`（`句号|短语|行1|行2|行3`），共 164 张
 - 中文位置：`scripts/measure-zh.mjs` 在每句 20%、50%、80% 处抽帧，找画面下部白字黑边的横带，输出中文上沿比例；可传句号只量部分句子
 - 时间基准：卡的 `start_ms` 等取自 MKV 字幕包 pts，`timebase` 写在 `cards.json` 里
 

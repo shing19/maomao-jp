@@ -8,7 +8,8 @@
 | --- | --- | --- |
 | 语法与静态检查 | `scripts/ci/check-repo.mjs` | 所有跟踪的 `.js/.mjs/.cjs` 跑 `node --check`；`.py` 跑 `py_compile`；禁止提交视频（mp4/mkv/mov/webm/avi/m4v/ts 等）与超过 2 MB 的文件；扫描本机绝对路径（macOS/Linux/Windows 用户目录）和常见 token/私钥特征（GitHub、`sk-` 类 API key、AWS、Google、Slack、PEM 私钥） |
 | 数据完整性 | `scripts/ci/check-data.mjs` | `subs.json`：id 连续、时间有效且有序、片段格式、`plain` 与 `lines` 一致；`cards.json`：字段与类型、id 唯一且等于 `episode-cue`、时间区间、`lines` 与解释行数、`cue` 指向存在的字幕且 `source_line`/起点与之吻合；`zh-top.json`：键是有效 cue、`top < bottom ≤ 1` |
-| 构建与核心冒烟 | `scripts/ci/smoke.mjs` | `deploy/build.py` 构建（含 `--h264-only`）并检查产物与播放器改写；在产物上启动 `deploy/server.mjs`，用几 KB 假 mp4 验证页面、数据、Range 206/416、404、405、CSP 头；启动根目录 `server.mjs` 验证页面、数据、视频 Range 与路径穿越 404 |
+| 单元测试 | `scripts/ci/unit.test.mjs`（`node --test`） | `deploy/range.mjs` 的 Range 解析（含非法 header）；`build-cards.mjs` 的纯逻辑能逐字段复现 `data/cards.json`，同 cue 第二张卡报错；`deploy/site-files.json` 每项存在、`public/` 无清单外跟踪文件、`index.html`/`app.js` 引用的资源都在清单里 |
+| 构建与核心冒烟 | `scripts/ci/smoke.mjs` | `deploy/build.py` 构建（含 `--h264-only`）并检查产物恰好等于站点清单与播放器改写；在产物上启动 `deploy/server.mjs`，用几 KB 假 mp4 验证清单内每个文件、Range 206/416（含非法 header）、404、405、CSP 头；启动根目录 `server.mjs` 验证清单内每个文件、视频 Range、非法 Range 416 且服务不崩、路径穿越 404 |
 
 本机跑同一套：`npm run ci`。
 

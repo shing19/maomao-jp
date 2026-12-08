@@ -31,5 +31,7 @@ jobs:
         run: node scripts/ci/check-repo.mjs
       - name: 数据完整性（subs / cards / zh-top 结构与交叉引用）
         run: node scripts/ci/check-data.mjs
+      - name: 单元测试（Range 解析 / 知识卡生成与 id 规则 / 站点文件白名单）
+        run: node --test scripts/ci/unit.test.mjs
       - name: 构建与核心冒烟（deploy/build.py、deploy/server.mjs、server.mjs）
         run: node scripts/ci/smoke.mjs
