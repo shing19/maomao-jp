@@ -31,7 +31,7 @@
 "S01E04-97": {"kind":"model","level":"N2","ref":"〜だろうに"},
 "S01E04-99": {"kind":"model","level":"N4","ref":"お〜いたす（謙譲）"},
 "S01E04-101": {"kind":"vocab","key":"召し上がる"},
-"S01E04-116": {"kind":"model","level":"N1","ref":"〜やしない"},
+"S01E04-116": {"kind":"model","level":"日常","ref":"〜やしない"},
 "S01E04-117": {"kind":"model","level":"日常","ref":"〜もんか（どうしたもんか）"},
 "S01E04-118": {"kind":"vocab","key":"せめて"},
 "S01E04-120": {"kind":"model","level":"N3","ref":"〜のせいで"},

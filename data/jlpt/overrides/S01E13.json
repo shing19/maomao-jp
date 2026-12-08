@@ -15,7 +15,7 @@
 "S01E13-37": {"kind":"model","level":"N3","ref":"Nだって"},
 "S01E13-39": {"kind":"grammar","id":"to-shite"},
 "S01E13-40": {"kind":"model","level":"N1","ref":"今なお"},
-"S01E13-45": {"kind":"model","level":"N3","ref":"Vられる(可能)"},
+"S01E13-45": {"kind":"grammar","id":"potential"},
 "S01E13-46": {"kind":"model","level":"日常","ref":"Vておいで"},
 "S01E13-48": {"kind":"model","level":"N3","ref":"ついでに"},
 "S01E13-49": {"kind":"vocab","key":"旦那"},

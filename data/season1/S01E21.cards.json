@@ -17,7 +17,7 @@
       "cue_end_ms": 99390,
       "origin": "v2",
       "lines": 3,
-      "level": "N3",
+      "level": "N4",
       "level_basis": "model",
       "level_ref": "命令形"
     },
@@ -145,9 +145,9 @@
       "cue_end_ms": 157360,
       "origin": "v2",
       "lines": 3,
-      "level": "N3",
-      "level_basis": "model",
-      "level_ref": "ように"
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜ように（指示）"
     },
     {
       "id": "S01E21-32",
@@ -1089,9 +1089,9 @@
       "cue_end_ms": 808970,
       "origin": "v2",
       "lines": 3,
-      "level": "N1",
-      "level_basis": "model",
-      "level_ref": "にすぎない"
+      "level": "N2",
+      "level_basis": "grammar",
+      "level_ref": "〜にすぎない"
     },
     {
       "id": "S01E21-269",
@@ -1265,9 +1265,9 @@
       "cue_end_ms": 942020,
       "origin": "v2",
       "lines": 3,
-      "level": "N5",
-      "level_basis": "vocab",
-      "level_ref": "かける"
+      "level": "N2",
+      "level_basis": "model",
+      "level_ref": "Vかける（向…做）"
     },
     {
       "id": "S01E21-316",
@@ -1361,9 +1361,9 @@
       "cue_end_ms": 1020470,
       "origin": "v2",
       "lines": 3,
-      "level": "N3",
-      "level_basis": "model",
-      "level_ref": "てもらう"
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜てもらう/いただく（授受）"
     },
     {
       "id": "S01E21-342",

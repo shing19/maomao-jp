@@ -529,9 +529,9 @@
       "cue_end_ms": 456990,
       "origin": "v2",
       "lines": 3,
-      "level": "N3",
-      "level_basis": "model",
-      "level_ref": "だろうか"
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜だろう/でしょう"
     },
     {
       "id": "S01E20-112",
@@ -689,7 +689,7 @@
       "cue_end_ms": 575900,
       "origin": "v2",
       "lines": 3,
-      "level": "N2",
+      "level": "N3",
       "level_basis": "model",
       "level_ref": "とは思えない"
     },
@@ -721,9 +721,9 @@
       "cue_end_ms": 609190,
       "origin": "v2",
       "lines": 3,
-      "level": "N3",
-      "level_basis": "model",
-      "level_ref": "ていてください"
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜てくれる/くださる（授受）"
     },
     {
       "id": "S01E20-164",
@@ -777,10 +777,10 @@
       "id": "S01E20-176",
       "cue": 176,
       "src_hash": "74951a76",
-      "phrase": "切り刻も",
-      "explanation": "「切り刻も」(切碎)：细细切开。\n猫猫说，没想到要切开尸体。\n「切り刻む」是细细地切成碎块，常搭「野菜を切り刻む」；用于人时是残忍的意味。",
+      "phrase": "切り刻もう",
+      "explanation": "「切り刻もう」(想要切碎)：「切り刻む」的意志形，「〜とは考えもしなかった」是“没想到会…”。\n猫猫说，没想到要切开尸体。\n「切り刻む」是细细地切成碎块，常搭「野菜を切り刻む」；用于人时是残忍的意味。",
       "start_ms": 650730,
-      "end_ms": 665110,
+      "end_ms": 671560,
       "cue_start_ms": 650730,
       "cue_end_ms": 653440,
       "origin": "v2",
@@ -833,7 +833,7 @@
       "cue_end_ms": 674000,
       "origin": "v2",
       "lines": 3,
-      "level": "N1",
+      "level": "N3",
       "level_basis": "model",
       "level_ref": "不十分"
     },

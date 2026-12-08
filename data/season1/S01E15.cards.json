@@ -161,7 +161,7 @@
       "cue_end_ms": 182220,
       "origin": "v2",
       "lines": 3,
-      "level": "N1",
+      "level": "N2",
       "level_basis": "model",
       "level_ref": "関わる"
     },
@@ -481,7 +481,7 @@
       "cue_end_ms": 370620,
       "origin": "v2",
       "lines": 3,
-      "level": "N2",
+      "level": "N3",
       "level_basis": "model",
       "level_ref": "さすがに"
     },
@@ -593,7 +593,7 @@
       "cue_end_ms": 464960,
       "origin": "v2",
       "lines": 3,
-      "level": "N2",
+      "level": "N3",
       "level_basis": "model",
       "level_ref": "Nっぽい"
     },
@@ -609,7 +609,7 @@
       "cue_end_ms": 472470,
       "origin": "v2",
       "lines": 3,
-      "level": "N2",
+      "level": "N3",
       "level_basis": "model",
       "level_ref": "となると"
     },
@@ -737,9 +737,9 @@
       "cue_end_ms": 590340,
       "origin": "v2",
       "lines": 3,
-      "level": "N3",
-      "level_basis": "model",
-      "level_ref": "Vてもよろしい"
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜ても"
     },
     {
       "id": "S01E15-168",
@@ -801,9 +801,9 @@
       "cue_end_ms": 651570,
       "origin": "v2",
       "lines": 3,
-      "level": "N3",
-      "level_basis": "model",
-      "level_ref": "Vてくれ"
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜てくれる/くださる（授受）"
     },
     {
       "id": "S01E15-190",
@@ -897,7 +897,7 @@
       "cue_end_ms": 734530,
       "origin": "v2",
       "lines": 3,
-      "level": "N3",
+      "level": "N2",
       "level_basis": "model",
       "level_ref": "持ち込む"
     },
@@ -929,7 +929,7 @@
       "cue_end_ms": 747460,
       "origin": "v2",
       "lines": 3,
-      "level": "N2",
+      "level": "N3",
       "level_basis": "model",
       "level_ref": "はずがない"
     },
@@ -1745,9 +1745,9 @@
       "cue_end_ms": 1253460,
       "origin": "v2",
       "lines": 3,
-      "level": "N3",
-      "level_basis": "model",
-      "level_ref": "Vせてもらう"
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜てもらう/いただく（授受）"
     }
   ]
 }

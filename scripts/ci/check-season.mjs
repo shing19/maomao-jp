@@ -67,6 +67,24 @@ export function checkSeasonDeck(deck, rows, ctx) {
   return { errors, warnings };
 }
 
+// 跨集一致性（PR #15 复检后加）：同一个 model 点（同形的 level_ref）在第 3 集起的各集里必须同级；「おる」这类一词两用的列入白名单。
+export const CROSS_EPISODE_ALLOW = new Set(['おる']);
+export function checkCrossEpisode(decks) {
+  const seen = new Map(), errors = [];
+  for (const deck of decks) {
+    if (Number(deck.episode.slice(4)) < 3) continue;
+    for (const c of deck.cards) {
+      if (c.level_basis !== 'model') continue;
+      const k = c.level_ref.replace(/[\s〜～VN（）()]/g, '');
+      if (CROSS_EPISODE_ALLOW.has(k)) continue;
+      const prev = seen.get(k);
+      if (!prev) seen.set(k, { level: c.level, id: c.id });
+      else if (prev.level !== c.level) errors.push(`「${c.level_ref}」${prev.id} 是 ${prev.level}，${c.id} 是 ${c.level}：同一个点跨集必须同级`);
+    }
+  }
+  return errors;
+}
+
 export function seasonCtx(dir = new URL('../../', import.meta.url)) {
   const rd = (p) => fs.readFileSync(new URL(p, dir), 'utf8');
   return { vocabIdx: buildVocabIndex(rd('data/jlpt/vocab.tsv')), grammar: parseGrammar(JSON.parse(rd('data/jlpt/grammar-map.json'))) };
@@ -74,13 +92,14 @@ export function seasonCtx(dir = new URL('../../', import.meta.url)) {
 
 if (process.argv[1]?.endsWith('check-season.mjs')) {
   const dir = new URL('../../data/season1/', import.meta.url), ctx = seasonCtx();
-  let bad = 0, n = 0;
+  let bad = 0, n = 0; const decks = [];
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.cards.json'))) {
     const deck = JSON.parse(fs.readFileSync(new URL(f, dir), 'utf8')), rows = fs.readFileSync(new URL(f.replace('.cards.json', '.rows.txt'), dir), 'utf8');
-    const { errors, warnings } = checkSeasonDeck(deck, rows, ctx); n += deck.cards.length;
+    const { errors, warnings } = checkSeasonDeck(deck, rows, ctx); n += deck.cards.length; decks.push(deck);
     for (const w of warnings) console.warn(`⚠ ${f}: ${w}`);
     if (errors.length) { bad++; console.error(errors.map((e) => `✗ ${f}: ${e}`).join('\n')); }
   }
+  const cross = checkCrossEpisode(decks); if (cross.length) { bad++; console.error(cross.map((e) => `✗ 跨集: ${e}`).join('\n')); }
   console.log(`check-season: ${n} 张卡`);
   if (bad) process.exit(1);
   console.log('check-season: OK');

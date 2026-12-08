@@ -273,9 +273,9 @@
       "cue_end_ms": 253800,
       "origin": "v2",
       "lines": 3,
-      "level": "N3",
-      "level_basis": "model",
-      "level_ref": "Vられる(可能)"
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "可能形"
     },
     {
       "id": "S01E13-46",

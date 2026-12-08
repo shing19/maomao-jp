@@ -16,7 +16,7 @@
 "S01E24-36": {"kind":"model","level":"N3","ref":"プライド"},
 "S01E24-37": {"kind":"model","level":"N1","ref":"ためらい"},
 "S01E24-42": {"kind":"vocab","key":"勝手"},
-"S01E24-49": {"kind":"model","level":"N3","ref":"ても"},
+"S01E24-49": {"kind":"grammar","id":"te-mo"},
 "S01E24-66": {"kind":"model","level":"日常","ref":"おいき"},
 "S01E24-72": {"kind":"grammar","id":"colloq-chau"},
 "S01E24-73": {"kind":"model","level":"N3","ref":"でもいい"},

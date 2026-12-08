@@ -1505,8 +1505,8 @@
       "cue_end_ms": 1016890,
       "origin": "v2",
       "lines": 3,
-      "level": "N3",
-      "level_basis": "model",
+      "level": "N4",
+      "level_basis": "grammar",
       "level_ref": "〜なら"
     },
     {

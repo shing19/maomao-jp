@@ -401,7 +401,7 @@
       "cue_end_ms": 384550,
       "origin": "v2",
       "lines": 3,
-      "level": "N2",
+      "level": "N3",
       "level_basis": "model",
       "level_ref": "はずがない"
     },
@@ -593,7 +593,7 @@
       "cue_end_ms": 555050,
       "origin": "v2",
       "lines": 3,
-      "level": "N1",
+      "level": "N2",
       "level_basis": "model",
       "level_ref": "ため込む"
     },
@@ -689,9 +689,9 @@
       "cue_end_ms": 612730,
       "origin": "v2",
       "lines": 3,
-      "level": "N3",
-      "level_basis": "model",
-      "level_ref": "置いてくる"
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜てくる（方向/变化）"
     },
     {
       "id": "S01E18-152",
@@ -1409,9 +1409,9 @@
       "cue_end_ms": 1009380,
       "origin": "v2",
       "lines": 3,
-      "level": "N3",
-      "level_basis": "model",
-      "level_ref": "たら"
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜たら（条件）"
     },
     {
       "id": "S01E18-286",
@@ -1617,9 +1617,9 @@
       "cue_end_ms": 1176040,
       "origin": "v2",
       "lines": 3,
-      "level": "N3",
-      "level_basis": "model",
-      "level_ref": "させてもらう"
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜てもらう/いただく（授受）"
     },
     {
       "id": "S01E18-334",

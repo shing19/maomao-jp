@@ -481,9 +481,9 @@
       "cue_end_ms": 377620,
       "origin": "v2",
       "lines": 3,
-      "level": "N3",
-      "level_basis": "model",
-      "level_ref": "なら"
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜なら"
     },
     {
       "id": "S01E16-98",
@@ -545,9 +545,9 @@
       "cue_end_ms": 407650,
       "origin": "v2",
       "lines": 3,
-      "level": "N3",
-      "level_basis": "model",
-      "level_ref": "んですか"
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜のだ/んです（说明）"
     },
     {
       "id": "S01E16-111",
@@ -881,7 +881,7 @@
       "cue_end_ms": 691010,
       "origin": "v2",
       "lines": 3,
-      "level": "N1",
+      "level": "N2",
       "level_basis": "model",
       "level_ref": "冬場"
     },

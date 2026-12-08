@@ -177,9 +177,9 @@
       "cue_end_ms": 204240,
       "origin": "v2",
       "lines": 3,
-      "level": "N1",
-      "level_basis": "model",
-      "level_ref": "片づける"
+      "level": "N4",
+      "level_basis": "vocab",
+      "level_ref": "片付ける"
     },
     {
       "id": "S01E23-36",
@@ -241,9 +241,9 @@
       "cue_end_ms": 238690,
       "origin": "v2",
       "lines": 3,
-      "level": "N3",
-      "level_basis": "model",
-      "level_ref": "なら"
+      "level": "N4",
+      "level_basis": "grammar",
+      "level_ref": "〜なら"
     },
     {
       "id": "S01E23-46",
@@ -410,9 +410,9 @@
       "cue": 73,
       "src_hash": "902972c0",
       "phrase": "程度",
-      "explanation": "「Nの程度」(只有N的程度)：低估。\n壬氏评价，她只是知道规则而已。\n「Nの程度」是估量水平，常含轻视，如「ルールを知っている程度」＝只是知道规则而已。",
+      "explanation": "「知っている程度」(只是知道的程度)：「V＋程度」表示水平只有这点，常含轻视。\n壬氏评价，她只是知道规则而已。\n「V程度」是估量水平，常含轻视，如「ルールを知っている程度」＝只是知道规则而已；「程度」前面也可接名词(「大人の程度」)。",
       "start_ms": 353970,
-      "end_ms": 369800,
+      "end_ms": 378350,
       "cue_start_ms": 353970,
       "cue_end_ms": 356730,
       "origin": "v2",
@@ -522,9 +522,9 @@
       "cue": 89,
       "src_hash": "738ef84e",
       "phrase": "お情け",
-      "explanation": "「お情け」(施舍的怜悯)：同情。\n罗汉说，即使是让出来的胜利也算赢。\n「お情け」是上位者的怜悯，常搭「お情けで〜してもらう」；带“施舍”的意味，被施者往往不是滋味。",
+      "explanation": "「お情け」(施舍的怜悯)：同情。\n猫猫趁罗汉认输，确认即便是对方让出来的胜利也算她赢。\n「お情け」是上位者的怜悯，常搭「お情けで〜してもらう」；带“施舍”的意味，被施者往往不是滋味。",
       "start_ms": 397430,
-      "end_ms": 414510,
+      "end_ms": 416390,
       "cue_start_ms": 397430,
       "cue_end_ms": 400560,
       "origin": "v2",
@@ -738,8 +738,8 @@
       "origin": "v2",
       "lines": 3,
       "level": "N1",
-      "level_basis": "model",
-      "level_ref": "取り違える"
+      "level_basis": "vocab",
+      "level_ref": "どころか"
     },
     {
       "id": "S01E23-143",
@@ -849,7 +849,7 @@
       "cue_end_ms": 617900,
       "origin": "v2",
       "lines": 3,
-      "level": "N2",
+      "level": "N3",
       "level_basis": "model",
       "level_ref": "任される"
     },
