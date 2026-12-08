@@ -83,7 +83,7 @@
 "S01E11-276": {"kind":"vocab","key":"受け止める"},
 "S01E11-285": {"kind":"model","level":"N1","ref":"二日酔い"},
 "S01E11-286": {"kind":"model","level":"N1","ref":"証し"},
-"S01E11-287": {"kind":"vocab","key":"のち"},
+"S01E11-287": {"kind":"model","level":"N3","ref":"のち"},
 "S01E11-297": {"kind":"model","level":"N1","ref":"捉える"},
 "S01E11-300": {"kind":"vocab","key":"取り替える"},
 "S01E11-301": {"kind":"model","level":"N1","ref":"身にしみる"},

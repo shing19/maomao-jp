@@ -85,3 +85,12 @@ test('labelDeck：没写教点的卡不写 level，列入 pending；出错的教
   assert.deepEqual(pending, ['E-1']); assert.equal(errors.length, 1); assert.equal('level' in deck.cards[0], false);
   assert.deepEqual(Object.keys(deck.cards[1]), [...Object.keys(base), 'level', 'level_basis', 'level_ref']);
 });
+
+test('lookupVocab：1–2 个假名不走读音回退（が/や/まい/め/いく 不再撞上蛾/矢/枚/目/幾）', () => {
+  const idx = buildVocabIndex('表記\t読み\t級\n枚\tまい\tN5\n目\tめ\tN5\n幾\tいく\tN2\n矢\tや\tN1\n寧ろ\tむしろ\tN3\n');
+  for (const k of ['まい', 'め', 'いく', 'や', 'が']) assert.equal(lookupVocab(idx, k), null, k);
+  assert.equal(lookupVocab(idx, 'むしろ').level, 'N3', '3 个假名以上仍可读音回退');
+  assert.equal(lookupVocab(idx, '枚').level, 'N5');
+  const ctx = { vocabIdx: idx, grammar: parseGrammar({ rules: [] }) };
+  assert.throws(() => resolveEntry({ kind: 'vocab', key: 'まい' }, ctx), /词表里没有/);
+});

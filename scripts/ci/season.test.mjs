@@ -128,3 +128,10 @@ test('起草 / 二审 / 专项复核提示词存在，且含上一轮抽检要�
   assert.ok(read('scripts/season1/prompts/specialist.md').includes('第 3 行的日文对比项是否地道'));
   assert.ok(read('scripts/season1/prompts/review.md').length > 200);
 });
+
+test('静态检查 4：第 3 行过短或词典式套话占比超线被拒', () => {
+  const { deck, rows } = ep2(); const d = structuredClone(deck), r = rows.split('\n');
+  const shrink = (mk) => { const dd = structuredClone(d), rr = [...r]; for (const c of dd.cards) { const i = rr.findIndex((x) => x.startsWith(`${c.cue}|`)), f = rr[i].split('|'); if (f.length >= 5) { f[4] = mk(f[4]); rr[i] = f.join('|'); c.explanation = f.slice(2).join('\n'); } } return checkSeasonDeck(dd, rr.join('\n'), ctx).errors; };
+  assert.ok(shrink(() => '「A」是书面，「B」是口语。').some((e) => /套话|过短/.test(e)));
+  assert.ok(shrink(() => '太短了').some((e) => /过短|<22/.test(e)));
+});

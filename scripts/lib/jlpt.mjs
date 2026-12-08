@@ -22,10 +22,12 @@ export function buildVocabIndex(tsv) {
   }
   return idx;
 }
+export const READING_FALLBACK_MIN = 3;
 // pick 可显式选其中一个级别（同形异义时）；缺省取最低级（最常用义项）。
 export function lookupVocab(idx, key, pick) {
   const k = normKey(key);
-  const levels = idx.get(k) ?? (/^[ぁ-んァ-ヶー]+$/.test(k) ? idx.byReading?.get(k) : undefined);
+  // 读音回退只给 3 个假名以上的键：1–2 个假名（が、や、まい、め、いく…）几乎都会撞上同音的汉字词条（蛾、矢、枚、目、幾），静默落成错误级别。
+  const levels = idx.get(k) ?? (k.length >= READING_FALLBACK_MIN && /^[ぁ-んァ-ヶー]+$/.test(k) ? idx.byReading?.get(k) : undefined);
   if (!levels) return null;
   if (pick !== undefined) return levels.includes(pick) ? { level: pick, levels } : null;
   return { level: levels[0], levels };

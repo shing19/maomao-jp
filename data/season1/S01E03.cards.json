@@ -1330,7 +1330,7 @@
       "origin": "v2",
       "lines": 3,
       "level": "N3",
-      "level_basis": "vocab",
+      "level_basis": "model",
       "level_ref": "どうか"
     },
     {

@@ -81,7 +81,7 @@
 "S01E03-217": {"kind":"vocab","key":"恐らく"},
 "S01E03-219": {"kind":"vocab","key":"どころか"},
 "S01E03-220": {"kind":"model","level":"N1","ref":"年季"},
-"S01E03-227": {"kind":"vocab","key":"どうか"},
+"S01E03-227": {"kind":"model","level":"N3","ref":"どうか"},
 "S01E03-230": {"kind":"model","level":"N3","ref":"〜につく（就任）"},
 "S01E03-237": {"kind":"model","level":"其他","ref":"出立（古風）"},
 "S01E03-240": {"kind":"model","level":"N3","ref":"〜くらい（最低限）"},

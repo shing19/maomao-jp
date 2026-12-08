@@ -2,7 +2,7 @@
 "S01E07-12": {"kind":"model","level":"N2","ref":"〜たものの"},
 "S01E07-13": {"kind":"model","level":"N3","ref":"さすがに"},
 "S01E07-14": {"kind":"model","level":"日常","ref":"すっぴん"},
-"S01E07-16": {"kind":"model","level":"N3","ref":"〜てもよかったのに"},
+"S01E07-16": {"kind":"grammar","id":"noni"},
 "S01E07-18": {"kind":"model","level":"N2","ref":"申しつける"},
 "S01E07-22": {"kind":"model","level":"N3","ref":"それもそうだ"},
 "S01E07-24": {"kind":"model","level":"N1","ref":"詰め寄る"},

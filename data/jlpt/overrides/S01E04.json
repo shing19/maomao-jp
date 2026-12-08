@@ -72,7 +72,7 @@
 "S01E04-236": {"kind":"model","level":"N2","ref":"〜そこねる"},
 "S01E04-238": {"kind":"model","level":"N4","ref":"お疲れ"},
 "S01E04-244": {"kind":"model","level":"N3","ref":"気が利く"},
-"S01E04-245": {"kind":"vocab","key":"まめ"},
+"S01E04-245": {"kind":"model","level":"日常","ref":"まめ"},
 "S01E04-253": {"kind":"model","level":"N3","ref":"〜てみろ"},
 "S01E04-259": {"kind":"model","level":"N4","ref":"汗をかく"},
 "S01E04-269": {"kind":"model","level":"N3","ref":"〜せてくれない（使役授受）"},

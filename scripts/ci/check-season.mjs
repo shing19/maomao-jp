@@ -11,6 +11,8 @@ const phraseGrams = (phrase) => new Set(bigrams(phrase));
 const kanjiOf = (s) => new Set(s.match(/[一-龥々]/g) ?? []); // 词典形和活用形（作る / 作られた）共享词干汉字，也算重叠
 
 // 返回 { errors, warnings }。ctx = { vocabIdx, grammar }（缺省则跳过级别一致性闸门）。
+export const L3_MIN_CHARS = 22, L3_AVG_MIN = 30, L3_SHARE_MAX = 0.1;
+const L3_TEMPLATE = [/^「[^」]+」是(口语|书面|更书面|通用|口语的|书面的)[^「]{0,8}「[^」]+」是(口语|书面|更书面|通用|口语的|书面的)/, /^「[^」]+」是[^「，；]{1,10}，「[^」]+」是[^「，；]{1,14}。?$/];
 export function checkSeasonDeck(deck, rows, ctx) {
   const errors = [], warnings = [], fail = (m) => errors.length < 80 && errors.push(m);
   if (!/^S01E\d\d$/.test(deck.episode)) fail(`episode 格式无效：${deck.episode}`);
@@ -50,6 +52,17 @@ export function checkSeasonDeck(deck, rows, ctx) {
   const sorted = [...cues].sort((a, b) => a - b); let run = 1, start = sorted[0];
   for (let i = 1; i <= sorted.length; i++) {
     if (sorted[i] === sorted[i - 1] + 1) run++; else { if (run > 3) warnings.push(`cue ${start}–${sorted[i - 1]} 连续 ${run} 句都出卡：挑最有价值的 1–2 句`); run = 1; start = sorted[i]; }
+  }
+  // 静态检查 4（PR #15 抽检后加）：第 3 行不能退化成词典式套话。批产后期 L3 缩到 20 字上下、套用「A 是书面，B 是口语」，勉强率 45%–65%。
+  const l3s = (deck.cards ?? []).map((c) => ({ id: c.id, t: typeof c.explanation === 'string' ? (c.explanation.split('\n')[2] ?? '') : '' }));
+  if (l3s.length) {
+    const shortN = l3s.filter((x) => [...x.t].length < L3_MIN_CHARS), tmplN = l3s.filter((x) => L3_TEMPLATE.some((re) => re.test(x.t)));
+    const avg = l3s.reduce((a, x) => a + [...x.t].length, 0) / l3s.length;
+    for (const x of shortN) warnings.push(`${x.id} 第 3 行只有 ${[...x.t].length} 字（<${L3_MIN_CHARS}）：写搭配限制、语体场合或前后句呼应`);
+    for (const x of tmplN) warnings.push(`${x.id} 第 3 行是「A 是…，B 是…」词典式套话：换成具体搭配、用例或语体限制`);
+    if (avg < L3_AVG_MIN) fail(`第 3 行平均 ${avg.toFixed(1)} 字（<${L3_AVG_MIN}）：全集 L3 过短，不过线`);
+    if (shortN.length / l3s.length > L3_SHARE_MAX) fail(`第 3 行 <${L3_MIN_CHARS} 字的卡占 ${shortN.length}/${l3s.length}（>${L3_SHARE_MAX * 100}%）`);
+    if (tmplN.length / l3s.length > L3_SHARE_MAX) fail(`第 3 行是词典式套话的卡占 ${tmplN.length}/${l3s.length}（>${L3_SHARE_MAX * 100}%）`);
   }
   return { errors, warnings };
 }

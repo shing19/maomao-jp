@@ -44,7 +44,7 @@
 "S01E08-155": {"kind":"model","level":"N1","ref":"理不尽"},
 "S01E08-158": {"kind":"vocab","key":"たまたま"},
 "S01E08-163": {"kind":"model","level":"N3","ref":"〜わりに"},
-"S01E08-165": {"kind":"model","level":"N2","ref":"〜というのに"},
+"S01E08-165": {"kind":"grammar","id":"noni"},
 "S01E08-170": {"kind":"vocab","key":"案の定"},
 "S01E08-172": {"kind":"model","level":"N1","ref":"したたか"},
 "S01E08-173": {"kind":"model","level":"N1","ref":"惚れた腫れた"},
