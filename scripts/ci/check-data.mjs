@@ -2,11 +2,12 @@
 // 约定：subs[i].id = "s{i}"，对应 cue = i + 1；cards.cue 与 zh-top 的键都按 cue 计。
 import fs from 'node:fs';
 import { cardId } from '../lib/cards.mjs';
-import { LEVELS, BASES } from '../lib/jlpt.mjs';
+import { LEVELS, BASES, buildVocabIndex, parseGrammar, checkLevelConsistency } from '../lib/jlpt.mjs';
 
 // checkData 是纯函数：三份数据进、错误列表出；CLI 读真实文件。单元/契约/变异测试直接调用它。
 // opts.requireLevel=false 只给 build-cards 在打标签之前的中间产物用；入库的 cards.json 一律要求级别标签。
-export function checkData(subs, deck, zh, { requireLevel = true } = {}) {
+// opts.levelCtx = { vocabIdx, grammar }：给了就加跑词表/语法映射一致性闸门（CLI 总会给）。
+export function checkData(subs, deck, zh, { requireLevel = true, levelCtx } = {}) {
   const errors = [];
   const fail = (msg) => { if (errors.length < 50) errors.push(msg); };
   const num = (x) => typeof x === 'number' && Number.isFinite(x);
@@ -41,7 +42,8 @@ export function checkData(subs, deck, zh, { requireLevel = true } = {}) {
     if (requireLevel || c.level !== undefined) {
       if (!LEVELS.includes(c.level)) fail(`${at}.level 必须是 ${LEVELS.join('/')}，实际 ${JSON.stringify(c.level)}`);
       if (!BASES.includes(c.level_basis)) fail(`${at}.level_basis 必须是 ${BASES.join('/')}`);
-      if (typeof c.level_ref !== 'string' || (c.level_basis === 'model' && !c.level_ref)) fail(`${at}.level_ref 必须是字符串，model 标签必须写依据`);
+      if (typeof c.level_ref !== 'string' || !c.level_ref) fail(`${at}.level_ref 必须是非空字符串（写核心教点）`);
+      else if (levelCtx) for (const e of checkLevelConsistency(c, levelCtx)) fail(e);
     }
     if (ids.has(c.id)) fail(`${at} id 重复`); ids.add(c.id);
     if (c.id !== cardId(deck.episode, c.cue)) fail(`${at} id 应为 ${cardId(deck.episode, c.cue)}（一句字幕只放一张卡）`);
@@ -70,7 +72,8 @@ export function checkData(subs, deck, zh, { requireLevel = true } = {}) {
 
 if (process.argv[1]?.endsWith('check-data.mjs')) {
   const read = (p) => JSON.parse(fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8'));
-  const { errors, summary } = checkData(read('data/subs.json'), read('data/cards.json'), read('data/zh-top.json'));
+  const levelCtx = { vocabIdx: buildVocabIndex(fs.readFileSync(new URL('../../data/jlpt/vocab.tsv', import.meta.url), 'utf8')), grammar: parseGrammar(read('data/jlpt/grammar-map.json')) };
+  const { errors, summary } = checkData(read('data/subs.json'), read('data/cards.json'), read('data/zh-top.json'), { levelCtx });
   console.log(summary);
   if (errors.length) { console.error(errors.map((e) => '✗ ' + e).join('\n')); process.exit(1); }
   console.log('check-data: OK');

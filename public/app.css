@@ -58,6 +58,7 @@ button,select{font:inherit;letter-spacing:inherit;color:inherit}
 .item.card .lv[data-level=N2],.item.card .lv[data-level=N1]{background:var(--berry-soft);color:var(--berry)}
 .item.card .lv[data-level=日常],.item.card .lv[data-level=其他]{background:var(--paper2);color:var(--sub);box-shadow:inset 0 0 0 1px var(--line)}
 @media (prefers-color-scheme:dark){.item.card .lv[data-level=N5],.item.card .lv[data-level=N4]{color:var(--leaf);box-shadow:inset 0 0 0 1px var(--leaf)}}
+.item.card.folded p,.item.card.folded .src{display:none}.item.card.folded{padding-top:6px;padding-bottom:6px;cursor:pointer}.item.card.folded h3{font-size:17px;margin:0;display:inline}.item.card.folded .tag{display:none}.item.card.folded .lv{margin-left:0;margin-right:8px}
 .item.card h3{margin:2px 0 4px;font-size:21px;line-height:1.6;color:var(--ink)}
 .item.card p{margin:0 0 4px;font-size:17px;line-height:1.9}.item.card .src{color:var(--sub);font-size:14px}
 

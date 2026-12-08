@@ -9,7 +9,9 @@ export const srcHash = (plain) => createHash('sha1').update(plain.replace(/\s/g,
 const ms = (sec) => Math.round(sec * 1000);
 
 // subs: compileSubs 的输出（秒）。与第 1 集 mergeCards 同一显示时长公式：end = start + max(8500, 字数/4.8*1000)。
-export function episodeCards(episode, rows, subs) {
+// offset: { video_offset_ms, offset_measured }（来自 data/season1/offsets.json）。卡片时间始终是字幕文件的原始时间轴，
+// 偏移只写在顶层元数据里，由播放器加载时加上。
+export function episodeCards(episode, rows, subs, offset = { video_offset_ms: null, offset_measured: false }) {
   const have = new Set(), cards = [], miss = [];
   for (const [n, row] of rows.split('\n').entries()) {
     if (!row) continue;
@@ -31,7 +33,7 @@ export function episodeCards(episode, rows, subs) {
     cards.push({ id: cardId(episode, cue), cue, src_hash: srcHash(src), phrase, explanation: text, start_ms: cs, end_ms: end, cue_start_ms: cs, cue_end_ms: ce, origin: 'v2', lines: lines.length });
   }
   cards.sort((a, b) => a.cue - b.cue);
-  return { deck: { episode, timebase: 'milliseconds from subtitle (ASS) timeline start; audio offset to the released video not yet measured', version: 2, cards }, miss };
+  return { deck: { episode, timebase: 'milliseconds on the BluRay subtitle (ASS) timeline; the player adds video_offset_ms when offset_measured is true', video_offset_ms: offset.offset_measured ? offset.video_offset_ms : null, offset_measured: !!offset.offset_measured, version: 2, cards }, miss };
 }
 
 // 本机有字幕时的对齐校验：src_hash 与短语。返回错误列表（只含 cue 号，不带字幕原文）。

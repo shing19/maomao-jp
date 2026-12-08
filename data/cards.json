@@ -33,7 +33,7 @@
       "origin": "v2",
       "lines": 3,
       "level": "N5",
-      "level_basis": "model",
+      "level_basis": "vocab",
       "level_ref": "分かる"
     },
     {
@@ -256,8 +256,8 @@
       "cue_end_ms": 200091,
       "origin": "v2",
       "lines": 3,
-      "level": "N4",
-      "level_basis": "model",
+      "level": "N3",
+      "level_basis": "vocab",
       "level_ref": "それとも"
     },
     {
@@ -369,7 +369,7 @@
       "origin": "v2",
       "lines": 3,
       "level": "N3",
-      "level_basis": "model",
+      "level_basis": "vocab",
       "level_ref": "まさか"
     },
     {
@@ -417,7 +417,7 @@
       "origin": "v2",
       "lines": 3,
       "level": "N5",
-      "level_basis": "model",
+      "level_basis": "grammar",
       "level_ref": "〜たい"
     },
     {
@@ -512,8 +512,8 @@
       "cue_end_ms": 320841,
       "origin": "v1",
       "lines": 2,
-      "level": "N3",
-      "level_basis": "model",
+      "level": "N2",
+      "level_basis": "vocab",
       "level_ref": "せっかく"
     },
     {
@@ -785,8 +785,8 @@
       "origin": "v1",
       "lines": 2,
       "level": "N1",
-      "level_basis": "grammar",
-      "level_ref": "〜きり（つきっきり/かかりきり）"
+      "level_basis": "model",
+      "level_ref": "持ちきり（複合語）"
     },
     {
       "id": "S01E01-107",
@@ -817,8 +817,8 @@
       "origin": "v2",
       "lines": 3,
       "level": "N4",
-      "level_basis": "model",
-      "level_ref": "思う（否定疑問）"
+      "level_basis": "vocab",
+      "level_ref": "思う"
     },
     {
       "id": "S01E01-109",
@@ -881,8 +881,8 @@
       "origin": "v1",
       "lines": 2,
       "level": "N1",
-      "level_basis": "grammar",
-      "level_ref": "〜きり（つきっきり/かかりきり）"
+      "level_basis": "model",
+      "level_ref": "かかりきり（複合語）"
     },
     {
       "id": "S01E01-120",
@@ -914,7 +914,7 @@
       "lines": 3,
       "level": "N4",
       "level_basis": "model",
-      "level_ref": "〜とも"
+      "level_ref": "お二人とも（接尾の「とも」）"
     },
     {
       "id": "S01E01-123",
@@ -960,9 +960,9 @@
       "cue_end_ms": 515701,
       "origin": "v2",
       "lines": 3,
-      "level": "N1",
+      "level": "N4",
       "level_basis": "grammar",
-      "level_ref": "〜きり（つきっきり/かかりきり）"
+      "level_ref": "〜なんだ（のだ・说明）"
     },
     {
       "id": "S01E01-129",
@@ -976,8 +976,8 @@
       "cue_end_ms": 524881,
       "origin": "v2",
       "lines": 3,
-      "level": "N3",
-      "level_basis": "model",
+      "level": "N4",
+      "level_basis": "vocab",
       "level_ref": "亡くなる"
     },
     {
@@ -1089,8 +1089,8 @@
       "origin": "v2",
       "lines": 3,
       "level": "N1",
-      "level_basis": "grammar",
-      "level_ref": "〜きり（つきっきり/かかりきり）"
+      "level_basis": "model",
+      "level_ref": "つきっきり（複合語）"
     },
     {
       "id": "S01E01-152",
@@ -1152,9 +1152,9 @@
       "cue_end_ms": 604711,
       "origin": "v2",
       "lines": 3,
-      "level": "N3",
+      "level": "N4",
       "level_basis": "vocab",
-      "level_ref": "考え"
+      "level_ref": "考える"
     },
     {
       "id": "S01E01-160",
@@ -1232,7 +1232,7 @@
       "cue_end_ms": 627101,
       "origin": "v1",
       "lines": 2,
-      "level": "N1",
+      "level": "N2",
       "level_basis": "grammar",
       "level_ref": "〜にすぎない"
     },
@@ -1248,7 +1248,7 @@
       "cue_end_ms": 629771,
       "origin": "v2",
       "lines": 3,
-      "level": "N1",
+      "level": "N2",
       "level_basis": "grammar",
       "level_ref": "〜にすぎない"
     },
@@ -1312,8 +1312,8 @@
       "cue_end_ms": 646251,
       "origin": "v2",
       "lines": 3,
-      "level": "N2",
-      "level_basis": "model",
+      "level": "N1",
+      "level_basis": "vocab",
       "level_ref": "よほど"
     },
     {
@@ -1648,8 +1648,8 @@
       "cue_end_ms": 810451,
       "origin": "v2",
       "lines": 3,
-      "level": "N3",
-      "level_basis": "model",
+      "level": "N2",
+      "level_basis": "vocab",
       "level_ref": "そういえば"
     },
     {
@@ -1826,7 +1826,7 @@
       "lines": 3,
       "level": "N4",
       "level_basis": "model",
-      "level_ref": "〜なのか"
+      "level_ref": "名詞＋なのか（確認）"
     },
     {
       "id": "S01E01-245",
@@ -1889,7 +1889,7 @@
       "origin": "v2",
       "lines": 3,
       "level": "N3",
-      "level_basis": "model",
+      "level_basis": "vocab",
       "level_ref": "まさか"
     },
     {
@@ -2624,8 +2624,8 @@
       "cue_end_ms": 1251181,
       "origin": "v2",
       "lines": 3,
-      "level": "N2",
-      "level_basis": "model",
+      "level": "N3",
+      "level_basis": "vocab",
       "level_ref": "いわゆる"
     }
   ]
