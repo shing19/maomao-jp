@@ -231,7 +231,8 @@ async function aiCredits(browser, base, dataEnv, routerBase, key) {
   t('A 页无页面异常', pageErrs.length === 0, JSON.stringify(pageErrs)); await p.close();
 
   // ---- B：只有 0.5 点的激活码
-  const issued = JSON.parse(execFileSync(process.execPath, ['--experimental-sqlite', '--disable-warning=ExperimentalWarning', path.join(root, 'server/admin.mjs'), 'issue', '--seasons', '1', '--points', '0.5'], { env: { ...process.env, ...dataEnv } }).toString());
+  const issuedRaw = execFileSync(process.execPath, ['--experimental-sqlite', '--disable-warning=ExperimentalWarning', path.join(root, 'server/admin.mjs'), 'issue', '--seasons', '1', '--points', '0.5'], { env: { ...process.env, ...dataEnv } }).toString();
+  const issued = JSON.parse(issuedRaw.slice(issuedRaw.indexOf('{\n')));   // 前面可能有结构化日志行
   const q = await browser.newPage({ viewport: { width: 1280, height: 860 } }); const reqs = [];
   q.on('request', (r) => reqs.push({ url: r.url(), headers: r.headers(), post: r.postData() }));
   await q.goto(base + '/ep01'); await q.waitForFunction(() => document.querySelector('#count').textContent.includes('知识卡'));
