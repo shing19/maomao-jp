@@ -17,7 +17,7 @@ let child = null, base = process.env.BASE;
 
 async function startServer() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maomao-e2e-pw-'));
-  const f = path.join(dir, 'video', 's1', 'e02', 'h264.mp4'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.alloc(4000, 2));
+  const f = path.join(dir, 'video', 's1', 'e02', 'hevc.mp4'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.alloc(4000, 2));
   const port = 20000 + Math.floor(Math.random() * 20000);
   child = spawn(process.execPath, ['--experimental-sqlite', '--disable-warning=ExperimentalWarning', path.join(root, 'server.mjs')], { env: { ...process.env, PORT: String(port), MAOMAO_DATA_DIR: dir, MAOMAO_PAYMENT: 'mock', VIDEO: path.join(dir, 'none.mp4') }, stdio: 'ignore' });
   base = `http://127.0.0.1:${port}`;
