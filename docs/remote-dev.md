@@ -71,7 +71,7 @@ ssh hostinger 'cd ~/dev/maomao/m0 && git checkout -q -b <分支名> seed && git 
 ssh hostinger 'umask 077; printf "MAOMAO_DATA_DIR=$HOME/dev/maomao/data\nVIDEO=$HOME/dev/maomao/data/video/s1/e01/hevc.mp4\n" > ~/dev/maomao/.env.m0; chmod 600 ~/dev/maomao/.env.m0'
 ```
 
-以后真实密钥（XorPay、模型 API Key）也只放 `~/dev/maomao/.env.*`，不要写进命令行参数、日志、PR 或聊天。
+以后真实密钥（支付宝应用私钥与支付宝公钥、Stripe secret 与 webhook secret、模型 API Key）也只放 `~/dev/maomao/.env.*`，不要写进命令行参数、日志、PR 或聊天。
 
 ### 4. 视频与测试彩条
 
@@ -125,7 +125,7 @@ git push origin HEAD && gh pr create …
 | `node scripts/ci/check-repo.mjs`、`check-data.mjs` | ✅ | 静态检查与数据校验，与网络无关 |
 | `npm test` | ✅ | 单元 / 性质 / 契约 / 运行时 / **后端存储 / 视频权限**；新测试全程走 Unix socket，不占端口 |
 | `node scripts/ci/smoke.mjs`、`replay.mjs`、`e2e.mjs` | ❌ 待验 | 它们用 TCP 回环起服务再请求，远端会卡住直到超时。**完整 `npm run ci` 以 GitHub Actions 的 `ci-gate` 为准** |
-| 真实外部 API（XorPay、模型）的联调 | ❌ 待验 | 远端不能出站；M0 一律 mock |
+| 真实外部 API（支付宝、Stripe、模型）的联调 | ❌ 待验 | 远端不能出站；M0 一律 mock |
 
 写新测试时：要起 HTTP 服务就监听 Unix socket（见 `scripts/ci/video-access.test.mjs` 里的 `fetch` shim），不要监听 TCP 端口，这样远端和 CI 都能跑。
 
@@ -168,6 +168,19 @@ ssh hostinger 'cd ~/dev/maomao/m0 && source ~/dev/maomao/env.sh && set -a && . ~
 
 无头浏览器验证用**新的 user-data-dir**（不碰 Shing 的浏览器），并加 `--no-proxy-server`（Mac 上的系统代理会截走 127.0.0.1 请求）。M0 的验证思路：Playwright `launchPersistentContext(临时目录, {channel:'chrome', headless:true, args:['--no-proxy-server']})` → 打开首页点播放，`currentTime` 前进且 `paused===false`；再在页面里 `fetch` 与 `<video>` 请求第 2 集，期望 403 与 `video.error.code===4`；激活后同一请求得到 206。
 
+## M3 预览：付费墙与 mock 支付
+
+M3 的预览用独立的环境文件与数据目录（视频软链到 M0 的 `~/dev/maomao/data/video`，数据库另放，不污染 M0）：
+
+```bash
+ssh hostinger 'umask 077; mkdir -p ~/dev/maomao/data-m3 && ln -sfn ~/dev/maomao/data/video ~/dev/maomao/data-m3/video
+printf "MAOMAO_DATA_DIR=$HOME/dev/maomao/data-m3\nVIDEO=$HOME/dev/maomao/data/video/s1/e01/h264.mp4\nMAOMAO_PAYMENT=mock\nMAOMAO_PUBLIC_URL=http://mock.invalid\n" > ~/dev/maomao/.env.m3; chmod 600 ~/dev/maomao/.env.m3'
+ssh hostinger 'tmux new -d -s maomao-m3-preview "cd ~/dev/maomao/m3 && scripts/dev-preview.sh m3 2>&1 | tee ~/dev/maomao/m3-preview.log"'
+ssh -N -f -L 14527:/run/user/59915/maomao-m3.sock hostinger        # Mac：http://127.0.0.1:14527/
+```
+
+`MAOMAO_PAYMENT=mock` 让结账框里有支付宝与银行卡（Stripe）两种方式，付款框里多一个「模拟支付成功」按钮（支付宝），Stripe 路径会跳到本站的假付款页 `/api/dev/stripe/<订单号>`（进程内假支付宝 / 假 Stripe，走真实的签名、验签、入账路径）。真实通道的密钥（`ALIPAY_*`、`STRIPE_*`）只放 `.env.*` 或 `*_FILE` 指向的 600 权限密钥文件，见 [payments.md](payments.md)；**生产不要设 mock**。
+
 ## 不要碰
 
 - `/opt/ir320/sites/*`、现有 systemd 服务、cloudflared 配置、其他站点和其他用户的目录。
@@ -197,13 +210,14 @@ M0 只在开发机上跑，不上线、不改任何宿主配置。正式上线�
 | --- | --- |
 | 推荐：Unix socket，如 `/run/maomao/web.sock`，属主 `maomao-web`，组为隧道账户所在的共享组，权限 `0660` | cloudflared 的 ingress 写 `service: unix:/run/maomao/web.sock`，**不需要**任何回环 nft 放行，也不占端口。`server.mjs`（`MAOMAO_SOCKET`）与 `deploy/server.mjs`（同名变量）都已支持 |
 | 备选：`127.0.0.1:<端口>` | 需要宿主新增 `ip daddr 127.0.0.1 tcp dport <端口> meta skuid <隧道 uid> accept`（隧道到服务）；若服务自己要连回环（本机探活）还需要对服务 uid 的放行 |
-| XorPay 支付回调 `POST /pay/xorpay/notify`（M3） | 入站，走隧道，不需要出站规则 |
+| 支付宝异步通知 `POST /pay/alipay/notify`、Stripe webhook `POST /pay/stripe/webhook`（M3） | 入站，走隧道，不需要出站规则 |
 
 **出站（我们去连谁，全部 tcp 443，服务不做 DNS）**
 
 | 外部服务（占位，待确认） | 调用位置（计划） | 进程 | 集合 / 规则 |
 | --- | --- | --- | --- |
-| XorPay `xorpay.com` | `create_checkout`（建单）、`query_order`（回调兜底查单）、`refund`（退款） | web | `maomao_xorpay` → web |
+| 支付宝开放平台 `openapi.alipay.com` | `createPayment`（precreate）、`queryOrder`（回调兜底查单）、`refund`、`cancel` | web | `maomao_alipay` → web |
+| Stripe `api.stripe.com` | `createPayment`（Checkout Session）、`queryOrder`、`refund`、`cancel` | web | `maomao_stripe` → web |
 | 阿里云百炼 新加坡 `dashscope-intl.aliyuncs.com` | M4 AI 对话上游（若默认模型走百炼） | web | `maomao_dashscope` → web |
 | DeepSeek `api.deepseek.com` | M4 AI 对话上游（deepseek-flash） | web | `maomao_deepseek` → web |
 

@@ -23,6 +23,9 @@
 | `scripts/`、`data/*.ass`、`data/new-cards.txt`、`data/*.json` 重建 | [data-pipeline](data-pipeline.md) |
 | `server/`（API、迁移、存储）、`/api/*`、`MAOMAO_DATA_DIR`、`scripts/ci/backend.test.mjs` | [api-health](api-health.md) |
 | `/video/s<季>/e<集>/…`、付费集权限、`/api/activate`、`scripts/ci/video-access.test.mjs` | [video-access](video-access.md) |
+| `public/paywall.js`、`public/qrcode.js`、`#eps`、`#pw-dlg`、`.eps*` / `.pw-*` 样式、选集、购买框与支付方式选择 | [paywall](paywall.md) |
+| `server/store.mjs`（激活、解绑、找回、领取）、`server/ratelimit.mjs`、`/api/activate` `/api/unbind` `/api/recover`、设备与换绑 | [activation-codes](activation-codes.md) |
+| `server/payments/`、`server/orders.mjs`、`server/plans.mjs`、`/api/orders`、`/pay/alipay/notify`、`/pay/stripe/webhook`、点数购买、`server/config.json` 价目 | [payments](payments.md) |
 | `docs/remote-dev.md`、`scripts/dev-preview.sh`、`scripts/gen-testbars.sh`、远端 Hostinger 开发与预览 | [remote-dev](remote-dev.md) |
 
 ## 功能区
@@ -35,8 +38,11 @@
 - [data-pipeline](data-pipeline.md)：ASS→字幕、知识卡合并、烧录中文位置离线量取。
 - [api-health](api-health.md)：`/api/health`、SQLite 迁移与表结构、点数流水只追加、余额等于流水之和、运维发码命令。
 - [video-access](video-access.md)：每季第 1 集免费、付费集 403 / 有权益才给、Range 保留、设备 cookie 会话与 `/api/activate`。
+- [paywall](paywall.md)：按季选集、每季第 1 集免费、锁定集弹购买框、第二三季「即将推出」、价目来自配置、通票开关默认关。
+- [activation-codes](activation-codes.md)：激活码（服务端只存哈希）、领取与绑定、设备上限与换绑频率、解绑前保存码、订单号找回（作废旧码签发新码）、输错与找回限频、审计。
+- [payments](payments.md)：支付宝当面付直连（RSA2、PC 二维码 / 手机跳转）与 Stripe Checkout（跳转）两个通道、结账页支付方式选择（默认支付宝）、回调验签与幂等入账、回调丢失补单、点数购买、告警、真实通道默认关。
 - [remote-dev](remote-dev.md)：Hostinger 远端开发环境（用户态 Node、git over ssh、tmux、Unix socket 预览、网络限制）。
 
 ## 全量回归顺序
 
-subtitles-ruby → timeline-cards → playback-controls → fullscreen → public-deploy（只在发布时）→ data-pipeline（只在重建数据时）；改后端时再加 api-health → video-access（改远端环境时加 remote-dev）。
+subtitles-ruby → timeline-cards → playback-controls → fullscreen → public-deploy（只在发布时）→ data-pipeline（只在重建数据时）；改后端时再加 api-health → video-access；改付费墙、激活码、支付时再加 paywall → activation-codes → payments（改远端环境时加 remote-dev）。

@@ -42,3 +42,5 @@ jobs:
           command -v ffmpeg || { sudo apt-get update -q && sudo apt-get install -yq ffmpeg; }
           npm i --no-save --no-audit --no-fund playwright-core@1.65.2
           node scripts/ci/e2e.mjs
+      - name: 付费墙浏览器回归（Google Chrome + 真实 server.mjs，MAOMAO_PAYMENT=mock：即将推出、解绑前保存码、刷新恢复订单、领取响应丢失、断网）
+        run: node scripts/ci/e2e-paywall.mjs

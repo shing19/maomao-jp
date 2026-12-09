@@ -18,6 +18,7 @@ const routes = new Map(siteFiles.map((name) => ['/' + name, path.join(root, name
 routes.set('/', routes.get('/index.html')); routes.set('/ep01', routes.get('/index.html'));
 // 配了 MAOMAO_DATA_DIR 才挂载 API 与分集付费视频（node:sqlite 动态加载：不配时和以前完全一样，CI 冒烟不受影响）
 const api = process.env.MAOMAO_DATA_DIR === undefined ? null : (await import('./server/index.mjs')).apiFromEnv();
+api?.startSweeper();
 const known = (p) => p === '/video/01.mp4' || routes.has(p) || (api?.known(p) ?? false);
 const send = (res, code, body, type = 'text/plain; charset=utf-8') => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }); res.end(body); };
 function serveVideo(req, res) {
@@ -34,6 +35,9 @@ function serveVideo(req, res) {
 // stat 之后文件可能被移走或无权限：读流出错只断这一条连接并记一行，不让进程退出
 const stream = (req, res, r) => fs.createReadStream(VIDEO, r || {}).on('error', (e) => { log('stream_error', { ...reqFields(req, known, res.rangeKind), code: e.code }); res.destroy(); }).pipe(res);
 http.createServer((req, res) => {
+  // 安全响应头（和公网包 deploy/server.mjs 一致；二维码由 public/qrcode.js 在页面里自己画，不加载任何外部图片）
+  res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
   res.on('finish', () => { if (res.statusCode >= 400 && res.statusCode !== 404) log('http', { ...reqFields(req, known, res.rangeKind), status: res.statusCode }); });
   let p;
   try { p = new URL(req.url, 'http://x').pathname; } catch { return send(res, 400, 'bad request'); } // 如 `GET http://[`，否则整个进程崩溃
@@ -43,6 +47,7 @@ http.createServer((req, res) => {
   let body;
   try { body = f && fs.readFileSync(f); } catch {}
   if (!body) return send(res, 404, 'not found');
+  if (api && path.basename(f) === 'index.html') body = Buffer.from(String(body).replace('<meta name="jpl-paywall" content="off">', '<meta name="jpl-paywall" content="on">'));   // 告诉页面有后端可用，付费墙才出现
   send(res, 200, body, types[path.extname(f)] || 'application/octet-stream');
 }).listen(...(SOCKET ? [SOCKET] : [PORT, '127.0.0.1']), () => {
   console.log(SOCKET ? `unix:${SOCKET}` : `http://127.0.0.1:${PORT}/`);
