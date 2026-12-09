@@ -5,14 +5,14 @@
 // Key 只从环境变量读，不写日志、不进库、不进响应。
 import fs from 'node:fs';
 import path from 'node:path';
-import { log } from '../../deploy/runtime.mjs';
+import { invariant, log } from '../../deploy/runtime.mjs';
 import { ctx, loadModels, validateModels, root } from './pricing.mjs';
 import { createMockUpstream } from './mock-upstream.mjs';
 import { createChatService } from './service.mjs';
 import { createAiRoutes } from './routes.mjs';
 import { sweepStale } from './credits.mjs';
 
-export function createAiRuntime({ db, env = {}, config = null, cookieOf, setCookie, rootDir = root, timers = false, mock = createMockUpstream(), pingMs, timeoutMs, limits = null } = {}) {
+export function createAiRuntime({ db, env = {}, config = null, cookieOf, setCookie, rootDir = root, timers = false, mock = createMockUpstream(), pingMs, timeoutMs, limits = null, now = null } = {}) {
   let cfg = loadModels(env.MAOMAO_AI_MODELS);
   if (env.MAOMAO_AI_MODEL) cfg = validateModels({ ...cfg, defaultModel: env.MAOMAO_AI_MODEL });
   if (limits) cfg = { ...cfg, chat: { ...cfg.chat, ...limits } };   // 测试覆盖限流参数
@@ -32,8 +32,10 @@ export function createAiRuntime({ db, env = {}, config = null, cookieOf, setCook
     episodes.set(name, ctx.prepare(read(files.subs), read(files.cards).cards));
   }
 
-  const service = createChatService({ db, cfg, episodes, upstreamFor, ...(timeoutMs && { timeoutMs }) });
-  const routes = createAiRoutes({ db, cfg, config, service, cookieOf, setCookie, trustProxy: env.MAOMAO_TRUST_PROXY ?? '', ...(pingMs && { pingMs }) });
+  const trustProxy = env.MAOMAO_TRUST_PROXY ?? '';
+  invariant(['', 'cloudflare', 'xff'].includes(trustProxy), 'MAOMAO_TRUST_PROXY 只能是空、cloudflare 或 xff（拼错会静默采信可伪造的代理头，所以启动即失败）');
+  const service = createChatService({ db, cfg, episodes, upstreamFor, ...(timeoutMs && { timeoutMs }), ...(now && { now }) });
+  const routes = createAiRoutes({ db, cfg, config, service, cookieOf, setCookie, trustProxy, ...(pingMs && { pingMs }) });
   const sweep = () => sweepStale(db, cfg.sweepAfterSeconds);
   let timer = null;
   if (timers) { sweep(); timer = setInterval(() => { try { sweep(); } catch (e) { log('ai_sweep_error', { error: e?.name }); } }, 60_000); timer.unref?.(); }

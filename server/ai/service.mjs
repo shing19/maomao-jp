@@ -58,7 +58,10 @@ export function createChatService({ db, cfg, episodes, upstreamFor, timeoutMs = 
   };
 
   const hasPurchased = (codeId) => !!db.prepare("SELECT 1 FROM points_ledger WHERE code_id = ? AND kind = 'purchase' LIMIT 1").get(codeId);
-  const bucket = (key) => { let b = recent.get(key); if (!b) { b = { reqs: [], zero: [], coolUntil: 0 }; recent.set(key, b); if (recent.size > 5000) for (const [k, v] of recent) if (!v.reqs.length && now() > v.coolUntil) recent.delete(k); } return b; };
+  // 淘汰：超过 5,000 个桶时，删掉「最近一次请求已超过 60 秒、不在冷却中」的。注意 reqs 只在同一设备再次请求时才会被清理，
+  // 所以不能用 !reqs.length 判断闲置（只来过一次的设备它永远非空）。
+  const evictIdle = () => { const t = now(); for (const [k, v] of recent) if ((!v.reqs.length || t - v.reqs[v.reqs.length - 1] >= 60000) && t >= v.coolUntil) recent.delete(k); };
+  const bucket = (key) => { let b = recent.get(key); if (!b) { b = { reqs: [], zero: [], coolUntil: 0 }; recent.set(key, b); if (recent.size > 5000) evictIdle(); } return b; };
   // 发请求前的限流：返回 null = 放行，否则是 { code, retryAfter }
   function throttle(key) {
     const t = now(), b = bucket(key);
@@ -189,5 +192,5 @@ export function createChatService({ db, cfg, episodes, upstreamFor, timeoutMs = 
     const { messages } = ctx.buildMessages(prep, { cue: null, t: 0, question: '？' });
     return holdFor(cfg, model, messages.reduce((n, m) => n + ctx.estimateTokens(m.content) + 4, 0)).milli;
   };
-  return { validate, run, models, isMock, inflight, minHold };
+  return { validate, run, models, isMock, inflight, minHold, throttle, limiterSize: () => recent.size };
 }

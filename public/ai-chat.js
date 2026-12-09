@@ -19,7 +19,7 @@
     inited: false, source: store.get('ai.source', 'credits') === 'router' ? 'router' : 'credits',
     state: null,            // /api/ai/state 的结果；null = 还没取到或没有后端
     apiDown: false, msgs: store.get('chat.' + EP, []), busy: false, ctrl: null, holding: false,
-    quoteOn: true, lastHold: null, draft: '',
+    quoteOn: true, draft: '',
   };
   const persist = () => store.set('chat.' + EP, S.msgs.slice(-MAX_MSGS).map((m) => ({ ...m })));
   let lastPersist = 0;
@@ -108,6 +108,7 @@
   }
   function maybeLow() {
     if (S.source !== 'credits' || !S.state?.session) return;
+    if (!noticeEl().hidden) return;   // 已有提示条（余额不足、出错、限流…）时不覆盖，那些带着操作按钮
     const b = balance();
     if (b >= S.state.low_milli || b < S.state.hold_min_milli) return;
     const day = new Date().toISOString().slice(0, 10);
@@ -206,7 +207,7 @@
     let failed = null, gotDone = false;
     await R.readSse(res, ({ event, data }) => {
       const d = JSON.parse(data);
-      if (event === 'meta') { msg.request_id = d.request_id; S.lastHold = d.hold_milli; S.state.balance_milli = d.balance_milli; persist(); paintStatus(); }   // 立刻存下 request_id：刷新后才能对账
+      if (event === 'meta') { msg.request_id = d.request_id; S.state.balance_milli = d.balance_milli; persist(); paintStatus(); }   // 立刻存下 request_id：刷新后才能对账
       else if (event === 'delta') { msg.a += d.text; if (S.holding) { S.holding = false; paintStatus(); } persistSoon(); paintLive(msg); }
       else if (event === 'usage') { msg.charged_milli = d.charged_milli; msg.refunded_milli = d.refunded_milli; msg.cached_tokens = d.cached; S.state.balance_milli = d.balance_milli; S.holding = false; paintStatus(); }
       else if (event === 'done') { msg.status = 'done'; gotDone = true; }
@@ -215,7 +216,7 @@
     if (!failed && !gotDone && msg.status === 'streaming') { msg.status = msg.a ? 'interrupted' : 'failed'; msg.eof = true; }   // 没有 done 就断了（隧道超时、服务重启）：不是正常完成
     if (failed) {
       if (failed.code === 'insufficient') {   // 服务端复核后判定不足：消息撤回、草稿还给输入框
-        S.msgs.splice(S.msgs.indexOf(msg), 1); $('#ai-input').value = S.draft; S.state.balance_milli = failed.balance_milli; S.lastHold = failed.need_milli; showInsufficient(failed.need_milli); msg.status = 'removed'; return;
+        S.msgs.splice(S.msgs.indexOf(msg), 1); $('#ai-input').value = S.draft; S.state.balance_milli = failed.balance_milli; showInsufficient(failed.need_milli); msg.status = 'removed'; return;
       }
       if (failed.code === 'busy') { S.msgs.splice(S.msgs.indexOf(msg), 1); $('#ai-input').value = S.draft; msg.status = 'removed'; showNotice('上一条还在回复中。', 'info'); return; }
       if (failed.code === 'rate_limited' || failed.code === 'cooldown') { S.msgs.splice(S.msgs.indexOf(msg), 1); $('#ai-input').value = S.draft; msg.status = 'removed'; showNotice(`${failed.message}（${failed.retry_after_s ?? 60} 秒后再试）`, 'warn'); return; }
@@ -253,6 +254,7 @@
           const d = await r.json();
           if (d.status !== 'holding') {
             m.charged_milli = d.charged_milli; m.refunded_milli = d.refunded_milli;
+            if (S.state && typeof d.balance_milli === 'number') { S.state.balance_milli = d.balance_milli; paintStatus(); }   // 刷新对账时顶栏余额不再停在旧值
             if (d.status === 'failed') m.status = m.a ? 'interrupted' : 'failed';          // 服务端全额退回
             else if (d.status === 'failed_partial') m.status = 'failed';
             else if (d.status === 'stopped') m.status = m.a ? (m.status === 'interrupted' ? 'interrupted' : 'stopped') : 'failed';

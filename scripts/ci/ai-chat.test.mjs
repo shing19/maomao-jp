@@ -801,3 +801,38 @@ test('S4：check-repo 的前端危险汇点护栏——public/ 下出现 innerHT
   }
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+// ================================================================ 复检（N1–N5）
+test('N1：限流桶淘汰——超过 5,000 个桶后，闲置超过 60 秒且不在冷却中的会被删，仍在窗口内或冷却中的保留', () => {
+  let t = 1_000_000; const db = openDb(':memory:'); migrate(db);
+  const rt = createAiRuntime({ db, env: {}, cookieOf: () => null, setCookie: () => '', now: () => t, limits: { perMinute: 20, zeroDeliveryAborts: { max: 3, windowSeconds: 60, cooldownSeconds: 120 } } });
+  const s = rt.service;
+  for (let i = 0; i < 5002; i++) assert.equal(s.throttle(`dev:${i}`), null);   // 每个设备只来一次
+  assert.ok(s.limiterSize() >= 5002);
+  t += 3_600_000;   // 一小时后
+  assert.equal(s.throttle('dev:new'), null);   // 新桶触发淘汰
+  assert.ok(s.limiterSize() < 10, `闲置一小时的桶应被淘汰，剩 ${s.limiterSize()}`);
+  // 仍在 60 秒窗口内的不能被淘汰：5 秒前刚来过的桶保留
+  for (let i = 0; i < 5002; i++) s.throttle(`fresh:${i}`);
+  assert.ok(s.limiterSize() >= 5002, '窗口内的桶不被淘汰');
+});
+
+test('N2：MAOMAO_TRUST_PROXY 只允许空、cloudflare、xff；拼错启动即失败，不会静默采信 X-Forwarded-For', () => {
+  const db = openDb(':memory:'); migrate(db);
+  for (const ok of ['', 'cloudflare', 'xff']) assert.doesNotThrow(() => createAiRuntime({ db, env: { MAOMAO_TRUST_PROXY: ok }, cookieOf: () => null, setCookie: () => '' }), ok);
+  for (const bad of ['cf', 'true', '1', 'CLOUDFLARE', 'invalid-typo', ' xff']) assert.throws(() => createAiRuntime({ db, env: { MAOMAO_TRUST_PROXY: bad }, cookieOf: () => null, setCookie: () => '' }), /MAOMAO_TRUST_PROXY/, bad);
+  assert.throws(() => createApi({ db, config: loadConfig(), dataDir: os.tmpdir(), aiEnv: { MAOMAO_TRUST_PROXY: 'cf' } }), /MAOMAO_TRUST_PROXY/, 'apiFromEnv 同路径，服务起不来');
+});
+
+test('N3：maybeLow 只在没有别的提示条时才显示（不覆盖余额不足 / 出错 / 限流提示及其按钮）', () => {
+  const src = fs.readFileSync(path.join(root, 'public/ai-chat.js'), 'utf8'); const i = src.indexOf('function maybeLow('), body = src.slice(i, src.indexOf('\n  }\n', i));
+  assert.match(body, /if \(!noticeEl\(\)\.hidden\) return;/); assert.ok(body.indexOf('noticeEl().hidden') < body.indexOf('showNotice('), '先判断再显示');
+  assert.ok(!/lastHold/.test(src), '不再读取的 S.lastHold 已清理');
+});
+
+test('N5：集号不符合 SxxExx 的配置不会绕过权益校验（400）；settleRead 同步顶栏余额', async () => {
+  const f = path.join(sockDir, 'models-oddep.json'); const c = JSON.parse(JSON.stringify(cfg)); c.episodes.EXTRA = c.episodes.S01E01; fs.writeFileSync(f, JSON.stringify(c));
+  const T = await boot({ modelsFile: f, aiOpts: { limits: NO_LIMITS } }); const { cookie } = await T.trial();
+  assert.equal((await T.post('/api/ai/chat', Q('q', { episode: 'EXTRA' }), { cookie })).status, 400); assert.equal(rows(T.db, 'SELECT COUNT(*) n FROM ai_usage')[0].n, 0); T.close();
+  assert.match(fs.readFileSync(path.join(root, 'public/ai-chat.js'), 'utf8'), /typeof d\.balance_milli === 'number'\) \{ S\.state\.balance_milli = d\.balance_milli; paintStatus\(\)/);
+});

@@ -201,6 +201,7 @@ async function aiCredits(browser, base, dataEnv, routerBase, key) {
   await p.reload(); await p.waitForFunction(() => document.querySelector('#count').textContent.includes('知识卡')); await p.click('#tab-ai');
   await p.waitForFunction(() => document.querySelector('.am:last-child')?.classList.contains('interrupted') && /已中断 · 已按已显示的内容结算 [\d.]+ 点/.test(document.querySelector('.am:last-child .am-m')?.textContent ?? ''), null, { timeout: 10000 });
   m = await last(p).locator('.am-m').textContent(); const s2 = await state(p);
+  t('刷新对账后顶栏余额与服务端一致（settleRead 同步）', (await p.textContent('#ai-balance')).includes(`余额 ${(s2.balance_milli / 1000).toFixed(1)} 点`), `${await p.textContent('#ai-balance')} vs ${s2.balance_milli}`);
   t('刷新后：已收到的文字还在，标「已中断 · 已按已显示的内容结算 X 点」，余额与服务端一致', (await last(p).locator('.am-a').textContent()).length > 5 && Math.abs((bal1 - s2.balance_milli) / 1000 - pts(m)) < 0.06 && pts(m) > 0, `${m} ${bal1}->${s2.balance_milli}`);
   // 停止
   const bal2 = s2.balance_milli;
@@ -216,6 +217,7 @@ async function aiCredits(browser, base, dataEnv, routerBase, key) {
     await p.waitForFunction((k) => document.querySelectorAll('.am.failed').length > k && document.querySelector('#ai-send').textContent === '发送', n);
     await p.waitForFunction(() => /已退回 [\d.]+ 点/.test(document.querySelector('.am:last-child .am-m')?.textContent ?? ''));
     t(`${why}：「出错了，已退回 X 点」，余额与发起前逐毫点相同`, (await state(p)).balance_milli === before);
+    t(`${why}：错误提示条还在（带「重试」），没有被「还剩 X 点」覆盖（余额 < 20 点的试看用户都会触发低余额条）`, await p.evaluate(() => { const n = document.querySelector('#ai-notice'); return !n.hidden && n.textContent.includes('重试') && !n.textContent.includes('约够'); }));
   }
   // 无 done 的断线（B6）：流被代理截断，不能标成「完成」
   await p.route('**/api/ai/chat', (route) => route.fulfill({ status: 200, contentType: 'text/event-stream', body: 'event: meta\ndata: {"request_id":"r_cut","model":"x","hold_milli":1000,"balance_milli":9000}\n\nevent: delta\ndata: {"text":"半截回答"}\n\n' }));

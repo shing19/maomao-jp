@@ -5,7 +5,7 @@
 //   GET  /api/ai/request   按 request_id 查结算结果（停止或刷新后补读「本次 X 点」）
 //   GET  /api/credits      余额与扣费流水
 // 日志与响应里不出现问答正文、Authorization、cookie、任何 Key 字段；请求体里多余的字段（含误传的 api_key）一律不读。
-import { log } from '../../deploy/runtime.mjs';
+import { invariant, log } from '../../deploy/runtime.mjs';
 import { deviceSession } from '../store.mjs';
 import { decide } from '../access.mjs';
 import { holdFor } from './pricing.mjs';
@@ -17,6 +17,7 @@ const SSE_HEAD = { 'content-type': 'text/event-stream; charset=utf-8', 'cache-co
 const TYPICAL_INPUT_TOKENS = 6600;   // 设计文档 §3.2 的平均输入，用来在没有具体问题时估「一次提问大约预扣多少」
 
 export function createAiRoutes({ db, cfg, config = null, service, cookieOf, setCookie, trustProxy = '', pingMs = 15000, now = Date.now }) {
+  invariant(['', 'cloudflare', 'xff'].includes(trustProxy), 'trustProxy 只能是空、cloudflare 或 xff');
   const ipHits = new Map();   // 试看领取的单 IP 频率限制：只在内存里，不写库、不进日志
   const sendJson = (res, code, obj, extra = {}) => { res.writeHead(code, { ...JSON_HEAD, ...extra }); res.end(JSON.stringify(obj)); };
   // 客户端 IP：默认只信任 TCP 对端地址（Unix socket 没有对端地址，所有人归为同一个桶，宁严勿松）。
@@ -76,7 +77,8 @@ export function createAiRoutes({ db, cfg, config = null, service, cookieOf, setC
 
     // 按集校验权益：每季第 1 集谁都能问；其余集必须持有该季权益（与视频同一个 decide()），否则试看码能借 AI 套出付费集的字幕与知识卡
     const m = /^S(\d{2})E(\d{2})$/.exec(input.episode);
-    if (config && m) {
+    if (config) {
+      if (!m) return sendJson(res, 400, { error: 'bad_request', field: 'episode' });   // 非标准集号不许绕过权益校验
       const v = decide(db, config, { deviceToken: cookieOf(req), season: +m[1], episode: +m[2] });
       if (!v.allowed) return sendJson(res, v.reason === 'not_found' ? 404 : 403, { error: v.reason === 'not_found' ? 'not_found' : 'locked' });
     }
