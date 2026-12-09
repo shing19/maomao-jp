@@ -1,6 +1,6 @@
 # 状态图（界面层）
 
-状态：**设计提案**（2026-12-09，PR #22）。按 state-chart 技能写：每张图 = 用户视角状态图 + 关键转换与边界表 + 不变量（可直接改写成回归测试或 Feature Map 的 Gotcha）。
+状态：**设计通过并已实现**（设计提案 2026-12-09，PR #22；Shing 通过后由 M5-a 按此重做前端，与设计稿的出入见 [`../decisions.md`](../decisions.md) 的 M5a 一节）。按 state-chart 技能写：每张图 = 用户视角状态图 + 关键转换与边界表 + 不变量（可直接改写成回归测试或 Feature Map 的 Gotcha）。
 账务、权益、设备的**规则**以 PR #10 的 `docs/state-charts/`（`content-access.md`、`activation-and-devices.md`、`ai-credits.md`，随 #10/#18/#19 合并后在该路径）为准；这里补的是**界面层**：用户看见什么、点哪里、等待和打断时怎么表现。可点验证：`https://maomao-preview.shing19.cc/design/`（页面右上「演示状态」可以一键进入「已解锁」「点数 1」「下一次 AI 失败」等状态）。
 
 新增（Shing 决定每集只有 HEVC 一份、无 H.264 回退）：**图 5：视频可播放性（HEVC 检测与提示卡）**。

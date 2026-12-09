@@ -605,7 +605,7 @@ test('CSP：connect-src 只放开 self、任意 https 与本机回环 http；不
   for (const f of ['server.mjs', 'deploy/server.mjs']) assert.match(fs.readFileSync(path.join(root, f), 'utf8'), /cspFor/, `${f} 应使用共享的 cspFor`);
   // S4：只有播放页放宽 connect-src，其余页面（扣费流水页）与 /api/* 保持 'self'
   for (const p of ['/', '/ep01', '/index.html']) assert.equal(cspFor(p), CSP, p);
-  for (const p of ['/credits.html', '/credits.js', '/api/ai/chat', '/api/credits', '/data/subs.json', '/video/01.mp4']) { const d2 = Object.fromEntries(cspFor(p).split(';').map((x) => x.trim().split(/\s+/)).map(([k, ...v]) => [k, v])); assert.deepEqual(d2['connect-src'], ["'self'"], p); assert.deepEqual(d2['script-src'], ["'self'"], p); }
+  for (const p of ['/pay.js', '/ledger.js', '/api/ai/chat', '/api/credits', '/data/subs.json', '/video/01.mp4']) { const d2 = Object.fromEntries(cspFor(p).split(';').map((x) => x.trim().split(/\s+/)).map(([k, ...v]) => [k, v])); assert.deepEqual(d2['connect-src'], ["'self'"], p); assert.deepEqual(d2['script-src'], ["'self'"], p); }
 });
 
 // ---------------------------------------------------------------- 度量脚本

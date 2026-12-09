@@ -1,6 +1,6 @@
 # 页面结构与线框
 
-状态：**设计提案**（2026-12-09，PR #22）。线框图是 SVG（`wireframes/`，浏览器或 GitHub 里直接看）；可点的高保真原型在 `https://maomao-preview.shing19.cc/design/`。功能清单见 [features.md](features.md)，状态图见 [state-charts.md](state-charts.md)。
+状态：**设计通过并已实现**（设计提案 2026-12-09，PR #22；Shing 通过后由 M5-a 按此重做前端，与设计稿的出入见 [`../decisions.md`](../decisions.md) 的 M5a 一节）。线框图是 SVG（`wireframes/`，浏览器或 GitHub 里直接看）；可点的高保真原型在 `https://maomao-preview.shing19.cc/design/`。功能清单见 [features.md](features.md)，状态图见 [state-charts.md](state-charts.md)。
 
 ## 1. 页面地图
 

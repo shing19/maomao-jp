@@ -632,7 +632,7 @@ test('server.mjs 真实入口：配了数据目录页面才启用付费墙（met
   const s = await runServer({ MAOMAO_DATA_DIR: dir, MAOMAO_PAYMENT: 'mock', VIDEO: path.join(dir, 'none.mp4') });
   try {
     assert.match((await get(s.base, '/')).text, /<meta name="jpl-paywall" content="on">/);
-    assert.match((await get(s.base, '/paywall.js')).text, /jpl-paywall/);
+    assert.match((await get(s.base, '/pay.js')).text, /jpl-paywall/);
     const create = JSON.parse((await get(s.base, '/api/orders', { method: 'POST', body: JSON.stringify({ plan: 'season', season: 1 }) })).text);
     assert.equal((await get(s.base, '/api/dev/mock-pay', { method: 'POST', body: JSON.stringify({ order_no: create.orderNo }) })).r.status, 200);
     const poll = await get(s.base, `/api/orders/${create.orderNo}`, { headers: { 'x-order-token': create.orderToken } });

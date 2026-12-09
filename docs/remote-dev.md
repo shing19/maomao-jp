@@ -185,6 +185,23 @@ ssh -N -f -L 14527:/run/user/59915/maomao-m3.sock hostinger        # Mac：http:
 
 全部写进远端 `~/dev/maomao/.env.m4`（chmod 600）：`MAOMAO_AI_REAL`（默认不设 = 全部 mock）、各家 Key（`DASHSCOPE_API_KEY`、`DEEPSEEK_API_KEY`、`MOONSHOT_API_KEY`）、`MAOMAO_AI_MODEL`、`MAOMAO_TRUST_PROXY`（上线放在 cloudflared 后面必须设 `cloudflare`；开发预览走 Unix socket，不设）。
 
+## M5：前端重做（猫猫教室 #609）的预览与验收
+
+M5-a 在新克隆 `~/dev/maomao/m5`（Mac 里 `git remote add hostinger-m5 ssh://hostinger/~/dev/maomao/m5`，分支同名推送）开发，预览用独立的环境文件与数据目录（不污染 M0/M3/M4）：
+
+```bash
+ssh hostinger 'umask 077; D=$HOME/dev/maomao/data-m5
+for e in 01 02 03 04; do mkdir -p $D/video/s1/e$e; cp $HOME/dev/maomao/data/video/s1/e04/hevc.mp4 $D/video/s1/e$e/hevc.mp4; done   # 四集都用彩条 HEVC
+printf "MAOMAO_DATA_DIR=$D\nVIDEO=$D/video/s1/e01/hevc.mp4\nMAOMAO_PAYMENT=mock\nMAOMAO_PUBLIC_URL=http://mock.invalid\n" > $HOME/dev/maomao/.env.m5; chmod 600 $HOME/dev/maomao/.env.m5'
+ssh hostinger 'tmux new -d -s maomao-m5-preview "cd ~/dev/maomao/m5 && scripts/dev-preview.sh m5 2>&1 | tee ~/dev/maomao/m5-preview.log"'
+ssh -N -f -L 14551:/run/user/59915/maomao-m5.sock hostinger      # Mac：http://127.0.0.1:14551/
+```
+
+- 前端文件（`public/`）每次请求都重新读盘，改完 `git push hostinger-m5` 刷新页面即可；**新增前端文件要改 `deploy/site-files.json`，这时要重启预览**（清单在启动时读一次：`tmux kill-session -t maomao-m5-preview` 后重起）。
+- 彩条是 HEVC（`gen-testbars.sh`），所以 **Mac 的 Chrome / Safari 里能真实播放**；Playwright 自带 Chromium 与 CI 的 Linux Chrome 解不了 HEVC，会看到提示卡（预期）。
+- 对远端预览跑付费墙回归：`BASE=http://127.0.0.1:14551 node scripts/ci/e2e-paywall.mjs`（脚本不再起新服务；它会真的买一单 mock 订单，用的是预览库）。
+- 浏览器、截图验收用新的 user-data-dir、`--no-proxy-server`；验收截图放 `~/Downloads/maomao-m5/`，不进仓库。
+
 ## 不要碰
 
 - `/opt/ir320/sites/*`、现有 systemd 服务、cloudflared 配置、其他站点和其他用户的目录。
