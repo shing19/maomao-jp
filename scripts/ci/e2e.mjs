@@ -312,7 +312,9 @@ async function hevcGate(browser, base, missingBase) {
   await q.click('#tab-ai'); t('被拦期间 AI 页签、设置照常可用', await q.evaluate(() => !document.querySelector('#pane-ai').hidden)); await q.click('#tab-sub');
   await q.screenshot({ path: path.join(tmp, 'hevc-card.png') });
   await q.click('#hc-try');
-  t('点「仍然尝试播放」：真的请求视频，成功后提示卡消失、可以播放', await until(q, () => document.querySelector('#hevc-card').hidden && document.querySelector('#v').getAttribute('src') !== null && !document.querySelector('#v').paused, null, 8000).then(() => true, () => false) && reqs.some((u) => u.includes('/video/01.mp4')));
+  // 请求与加载是异步的（点击瞬间 src、播放状态已设置，但媒体请求还没发出）：等到真的拿到元数据再断言
+  const tried = await until(q, () => document.querySelector('#hevc-card').hidden && !document.querySelector('#v').paused && document.querySelector('#v').readyState >= 1, null, 10000).then(() => true, () => false);
+  t('点「仍然尝试播放」：真的请求视频，成功后提示卡消失、可以播放', tried && reqs.some((u) => u.includes('/video/01.mp4')), JSON.stringify(await q.evaluate(() => ({ hidden: document.querySelector('#hevc-card').hidden, src: document.querySelector('#v').getAttribute('src'), paused: document.querySelector('#v').paused, err: document.querySelector('#v').error?.code ?? null, ready: document.querySelector('#v').readyState })).catch(() => null)));
   await q.ctx.close();
   const ok = await newPage(browser, { hevc: 'native' });   // 对照：能解 HEVC（不打桩）的页面里不该出现提示卡
   await ok.goto(base + '/#/watch'); await until(ok, () => window.__jpl?.st.status === 'ok');
