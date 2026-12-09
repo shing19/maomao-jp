@@ -1,6 +1,6 @@
 {
   "_note": "本项目自编的「语法/表达形式 → JLPT 级别」映射，只存模式和级别，不抄任何来源的解说文字。级别依据见 docs/jlpt-sources.md（《新完全マスター》各级文型安排、JLPT Sensei / Tanos 的分级、旧《出題基準》），来源之间有出入时取多数；拿不准的在 overrides 里用 model 标记。pattern 对卡片的 phrase 匹配（不是整句字幕）。level 取 N5..N1，或 日常 / 其他（见规则）。",
-  "version": 2,
+  "version": 3,
   "rules": [
     {
       "id": "te-kureru",
@@ -154,7 +154,7 @@
     },
     {
       "id": "ni-suginai",
-      "pattern": "にすぎない|すぎない",
+      "pattern": "にすぎ(ない|ません|ず|ぬ)|すぎない",
       "level": "N2",
       "label": "〜にすぎない"
     },
@@ -358,6 +358,36 @@
       "pattern": "たら",
       "level": "N4",
       "label": "〜たら（条件）"
+    },
+    {
+      "id": "mai",
+      "pattern": "まい$|るまい|つまい|くるまい",
+      "level": "N1",
+      "label": "〜まい（否定推量）"
+    },
+    {
+      "id": "v-kakeru",
+      "pattern": "(れ|に|い|ち|し|み|き|ま)かけ(た|る|て|ない)",
+      "level": "N2",
+      "label": "Vかける（差点/快要）"
+    },
+    {
+      "id": "me-suffix",
+      "pattern": "[いきつ]め(の|に|だ|な)|きつめ",
+      "level": "N3",
+      "label": "〜め（形容词词干＋め）"
+    },
+    {
+      "id": "shieki",
+      "pattern": "(さ|ら|か|ば|ま|が|た|わ)せ(る|て|ない|た|ま)",
+      "level": "N4",
+      "label": "〜（さ）せる（使役）"
+    },
+    {
+      "id": "te-mo",
+      "pattern": "[てで]も(?!おかしくない|よろしい)",
+      "level": "N4",
+      "label": "〜ても（让步）"
     }
   ]
 }

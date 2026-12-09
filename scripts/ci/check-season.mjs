@@ -11,6 +11,8 @@ const phraseGrams = (phrase) => new Set(bigrams(phrase));
 const kanjiOf = (s) => new Set(s.match(/[一-龥々]/g) ?? []); // 词典形和活用形（作る / 作られた）共享词干汉字，也算重叠
 
 // 返回 { errors, warnings }。ctx = { vocabIdx, grammar }（缺省则跳过级别一致性闸门）。
+export const L3_MIN_CHARS = 22, L3_AVG_MIN = 30, L3_SHARE_MAX = 0.1;
+const L3_TEMPLATE = [/^「[^」]+」是(口语|书面|更书面|通用|口语的|书面的)[^「]{0,8}「[^」]+」是(口语|书面|更书面|通用|口语的|书面的)/, /^「[^」]+」是[^「，；]{1,10}，「[^」]+」是[^「，；]{1,14}。?$/];
 export function checkSeasonDeck(deck, rows, ctx) {
   const errors = [], warnings = [], fail = (m) => errors.length < 80 && errors.push(m);
   if (!/^S01E\d\d$/.test(deck.episode)) fail(`episode 格式无效：${deck.episode}`);
@@ -39,7 +41,7 @@ export function checkSeasonDeck(deck, rows, ctx) {
     if (/[一-龥々][（(][ぁ-んァ-ンー]+[）)]/.test(c.explanation)) fail(`${at} 解释里汉字后括注了读音（字幕已有注音，不要写）`);
     // 静态检查 2：标题与教点一致——第 1 行必须含标题的片段；第 1 行首个「」要么和标题有重叠，要么是语法元语言（名词＋…、疑问词＋…）
     const pg = phraseGrams(c.phrase), l1 = lines[0], l1g = new Set(bigrams(l1));
-    if (![...pg].some((g) => l1g.has(g))) fail(`${at} 第 1 行没有出现标题「${c.phrase}」的任何片段：标题与教点脱节`);
+    if (![...pg].some((g) => l1g.has(g) || (g.length === 1 && l1.includes(g)))) fail(`${at} 第 1 行没有出现标题「${c.phrase}」的任何片段：标题与教点脱节`);
     const q = l1.match(/「([^」]+)」/)?.[1];
     if (q && !META.test(q) && ![...phraseGrams(q)].some((g) => pg.has(g)) && ![...pg].some((g) => q.includes(g)) && ![...kanjiOf(q)].some((k) => c.phrase.includes(k))) fail(`${at} 第 1 行首个「${q}」与标题「${c.phrase}」无重叠：主构式不在标题里`);
   }
@@ -51,7 +53,35 @@ export function checkSeasonDeck(deck, rows, ctx) {
   for (let i = 1; i <= sorted.length; i++) {
     if (sorted[i] === sorted[i - 1] + 1) run++; else { if (run > 3) warnings.push(`cue ${start}–${sorted[i - 1]} 连续 ${run} 句都出卡：挑最有价值的 1–2 句`); run = 1; start = sorted[i]; }
   }
+  // 静态检查 4（PR #15 抽检后加）：第 3 行不能退化成词典式套话。批产后期 L3 缩到 20 字上下、套用「A 是书面，B 是口语」，勉强率 45%–65%。
+  const l3s = (deck.cards ?? []).map((c) => ({ id: c.id, t: typeof c.explanation === 'string' ? (c.explanation.split('\n')[2] ?? '') : '' }));
+  if (l3s.length) {
+    const shortN = l3s.filter((x) => [...x.t].length < L3_MIN_CHARS), tmplN = l3s.filter((x) => L3_TEMPLATE.some((re) => re.test(x.t)));
+    const avg = l3s.reduce((a, x) => a + [...x.t].length, 0) / l3s.length;
+    for (const x of shortN) warnings.push(`${x.id} 第 3 行只有 ${[...x.t].length} 字（<${L3_MIN_CHARS}）：写搭配限制、语体场合或前后句呼应`);
+    for (const x of tmplN) warnings.push(`${x.id} 第 3 行是「A 是…，B 是…」词典式套话：换成具体搭配、用例或语体限制`);
+    if (avg < L3_AVG_MIN) fail(`第 3 行平均 ${avg.toFixed(1)} 字（<${L3_AVG_MIN}）：全集 L3 过短，不过线`);
+    if (shortN.length / l3s.length > L3_SHARE_MAX) fail(`第 3 行 <${L3_MIN_CHARS} 字的卡占 ${shortN.length}/${l3s.length}（>${L3_SHARE_MAX * 100}%）`);
+    if (tmplN.length / l3s.length > L3_SHARE_MAX) fail(`第 3 行是词典式套话的卡占 ${tmplN.length}/${l3s.length}（>${L3_SHARE_MAX * 100}%）`);
+  }
   return { errors, warnings };
+}
+
+// 跨集一致性（PR #15 复检后加）：同一个 model 点（同形的 level_ref）在全季（第 1 集起）各集里必须同级；「おる」这类一词两用的列入白名单。
+export const CROSS_EPISODE_ALLOW = new Set(['おる']);
+export function checkCrossEpisode(decks) {
+  const seen = new Map(), errors = [];
+  for (const deck of decks) {
+    for (const c of deck.cards) {
+      if (c.level_basis !== 'model') continue;
+      const k = c.level_ref.replace(/[\s〜～VN（）()]/g, '');
+      if (CROSS_EPISODE_ALLOW.has(k)) continue;
+      const prev = seen.get(k);
+      if (!prev) seen.set(k, { level: c.level, id: c.id });
+      else if (prev.level !== c.level) errors.push(`「${c.level_ref}」${prev.id} 是 ${prev.level}，${c.id} 是 ${c.level}：同一个点跨集必须同级`);
+    }
+  }
+  return errors;
 }
 
 export function seasonCtx(dir = new URL('../../', import.meta.url)) {
@@ -61,13 +91,14 @@ export function seasonCtx(dir = new URL('../../', import.meta.url)) {
 
 if (process.argv[1]?.endsWith('check-season.mjs')) {
   const dir = new URL('../../data/season1/', import.meta.url), ctx = seasonCtx();
-  let bad = 0, n = 0;
+  let bad = 0, n = 0; const decks = [JSON.parse(fs.readFileSync(new URL('../../data/cards.json', import.meta.url), 'utf8'))];
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.cards.json'))) {
     const deck = JSON.parse(fs.readFileSync(new URL(f, dir), 'utf8')), rows = fs.readFileSync(new URL(f.replace('.cards.json', '.rows.txt'), dir), 'utf8');
-    const { errors, warnings } = checkSeasonDeck(deck, rows, ctx); n += deck.cards.length;
+    const { errors, warnings } = checkSeasonDeck(deck, rows, ctx); n += deck.cards.length; decks.push(deck);
     for (const w of warnings) console.warn(`⚠ ${f}: ${w}`);
     if (errors.length) { bad++; console.error(errors.map((e) => `✗ ${f}: ${e}`).join('\n')); }
   }
+  const cross = checkCrossEpisode(decks); if (cross.length) { bad++; console.error(cross.map((e) => `✗ 跨集: ${e}`).join('\n')); }
   console.log(`check-season: ${n} 张卡`);
   if (bad) process.exit(1);
   console.log('check-season: OK');

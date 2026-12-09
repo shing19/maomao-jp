@@ -22,10 +22,12 @@ export function buildVocabIndex(tsv) {
   }
   return idx;
 }
+export const READING_FALLBACK_MIN = 3;
 // pick 可显式选其中一个级别（同形异义时）；缺省取最低级（最常用义项）。
 export function lookupVocab(idx, key, pick) {
   const k = normKey(key);
-  const levels = idx.get(k) ?? (/^[ぁ-んァ-ヶー]+$/.test(k) ? idx.byReading?.get(k) : undefined);
+  // 读音回退只给 3 个假名以上的键：1–2 个假名（が、や、まい、め、いく…）几乎都会撞上同音的汉字词条（蛾、矢、枚、目、幾），静默落成错误级别。
+  const levels = idx.get(k) ?? (k.length >= READING_FALLBACK_MIN && /^[ぁ-んァ-ヶー]+$/.test(k) ? idx.byReading?.get(k) : undefined);
   if (!levels) return null;
   if (pick !== undefined) return levels.includes(pick) ? { level: pick, levels } : null;
   return { level: levels[0], levels };
@@ -88,7 +90,7 @@ export function resolveEntry(entry, ctx, where = '') {
       if (!LEVELS.includes(p.level)) throw new Error(`${where} level 非法：${p.level}`);
       if (!p.ref) throw new Error(`${where} model 点必须写 ref`);
       const t = lookupVocab(ctx.vocabIdx, p.ref);
-      if (t && !t.levels.includes(p.level) && !entry.deviate_reason) throw new Error(`${where} 「${p.ref}」在词表里是 ${t.levels.join('/')}，model 给了 ${p.level}：改用 kind:"vocab"，或写 deviate_reason`);
+      if (t && p.level !== '日常' && p.level !== '其他' && !t.levels.includes(p.level) && !entry.deviate_reason) throw new Error(`${where} 「${p.ref}」在词表里是 ${t.levels.join('/')}，model 给了 ${p.level}：改用 kind:"vocab"，或写 deviate_reason`);
       return { level: p.level, basis: 'model', ref: p.ref };
     }
     throw new Error(`${where} 未知 kind：${p.kind}`);
