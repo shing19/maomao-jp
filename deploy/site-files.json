@@ -7,7 +7,6 @@
   "zimu-fullscreen.js",
   "hevc-gate.js",
   "credits.js",
-  "ai-chat.js",
   "ai-router.js",
   "ai-context.js",
   "assets/pet-idle-120.png",
@@ -27,5 +26,6 @@
   "points.js",
   "settings.js",
   "ledger.js",
-  "data/episodes.json"
+  "data/episodes.json",
+  "ai.js"
 ]

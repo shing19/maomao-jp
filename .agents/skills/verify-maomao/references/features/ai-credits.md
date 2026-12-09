@@ -6,23 +6,23 @@
 
 - 余额：点数跟激活码走，账本是 `points_ledger`（只追加，余额 = 流水之和，触发器保证不为负）；界面一位小数（小于 0.1 点显示两位），内部整数毫点
 - 换算（全在配置 `server/ai-models.json`）：成本 = Σ 各类 token × 单价（元/百万 token，记高峰价）；`毫点 = ceil(成本元 ÷ 0.007 × 1000)`；预扣额 = 估的输入（×1.1 边际）按未命中价 + 输出上限 1,500 按输出价
-- 试看赠送：第一次提问时 `POST /api/ai/trial` 领 10 点（建内部激活码并绑定本设备、写 `maomao_device` cookie）；全站每天封顶 2,850 点、单 IP 每小时 3 次（内存计数，不写库）。**IP 默认只取 TCP 对端地址**（Unix socket 上所有人同桶）；部署方设 `MAOMAO_TRUST_PROXY=cloudflare|xff` 并且连接来自本机隧道才采信代理头，否则伪造头可绕过限频
-- 状态与提示：`#ai-balance`「余额 X 点」「预扣中」；余额低于 20 点且够一次提问时的细条（一天最多一次，可关）；余额不足提示 `#ai-notice`（按钮：购买点数 / 改用自己的 Router / 取消）
-- 购买入口：占位。点「购买点数」触发 `document` 上的 `jpl:buy` 事件（`detail.reason`：`insufficient` / `low` / `trial_cap`）；没人 `preventDefault()` 就打开占位对话框 `#buy-dialog`。M3 的购买框监听这个事件并阻止默认行为即可接入
-- 扣费流水页 `/credits.html`：一次 AI 对话合并成一行（预扣、实扣、退回、token、命中缓存、状态）；买入、赠送、退款各一行；每行带「此笔之后余额」，页面把全部变动加起来和余额核对（`#cr-check`「流水合计 = 余额 ✓」）
+- 试看赠送：第一次**打开 AI 页签**时 `POST /api/ai/trial` 领 10 点（toast「试看赠送 10 点」；此前顶栏点数芯片显示「送 10」）（建内部激活码并绑定本设备、写 `maomao_device` cookie）；全站每天封顶 2,850 点、单 IP 每小时 3 次（内存计数，不写库）。**IP 默认只取 TCP 对端地址**（Unix socket 上所有人同桶）；部署方设 `MAOMAO_TRUST_PROXY=cloudflare|xff` 并且连接来自本机隧道才采信代理头，否则伪造头可绕过限频
+- 状态与提示：顶栏点数芯片 `#pts`（`#pts-n`，「送 10」或余额，点击进 `#/credits`）、AI 面板 `#ai-balance`「余额 X 点」「预扣中」；余额低于 20 点且够一次提问时的细条（一天最多一次，可关）；余额不足提示 `#ai-notice`（按钮：购买点数 / 改用自己的 Router / 取消）。余额的页面镜像在 `public/points.js`（`/api/ai/state`），流式事件里服务端每次都带余额，页面随之更新
+- 购买入口：点「购买点数」打开点数购买框（`pay.js` 的 `openPoints()`，档位来自 `/api/catalog`，同一个结账流程，付款成功只加点数）。旧的 `jpl:buy` 事件与占位框 `#buy-dialog` 已移除
+- 扣费流水页 `#/credits`（`public/ledger.js`，`GET /api/credits`；顶栏点数芯片、AI 面板「扣费流水」、我的权益页都能进）：一次 AI 对话合并成一行（预扣、实扣、退回、token、命中缓存、状态）；买入、赠送、退款各一行；每行带「此笔之后余额」，页面把全部变动加起来和余额核对（`#cr-check`「流水合计 = 余额 ✓」）
 - 用量表 `ai_usage`（迁移 002）：输入/输出/缓存命中/缓存写入 token、成本与无缓存成本（微元整数）、前缀哈希、首 token 与总时长、`over_hold`、`layout`；**不含问答正文、不含 IP**
 - 度量脚本 `scripts/ai-usage-report.mjs`：`--db <库>` 按 `model|layout|episode|block|day` 出 token 命中率、前缀命中率、单次平均成本、缓存节省；`--demo` 用 mock 跑「设计顺序 vs 朴素顺序」对比（方法演示，数字不代表真实模型）
 - 其他接口：`GET /api/ai/state`、`GET /api/ai/request?id=`（停止或刷新后补读结算）、`GET /api/credits`
 
 ## 入口（用户视角）
 
-AI 面板顶栏的余额与「扣费流水」链接；余额不足时输入框上方的提示条。
+顶栏点数芯片、AI 面板顶栏的余额与「扣费流水」链接；我的权益页的「购买点数」；余额不足时输入框上方的提示条。
 
 ## 驱动与验证
 
 - 自动：`ai-chat.test.mjs` 的点数不变量——余额 = 流水之和、不为负、守恒（160 步随机序列：提问、HTTP 500/429、流中途断开、停止、崩溃清扫、充值、退款扣回、两台设备）；首 token 前失败余额逐毫点不变；中断 settle ≤ hold；两台设备抢最后一次额度恰好一个成功；清扫幂等
 - 手工（远端预览）：发 `admin.mjs issue --seasons 1 --points 1` 的码并 `/api/activate`，或用试看账号；把余额压低可在远端对开发库追加一笔 `refund` 流水（只在开发库）
-- 看流水页：先做一次完成、一次停止、一次失败，页面应有三行并显示 ✓
+- 看流水页：先做一次完成、一次停止、一次失败，页面应有三行并显示 ✓（`e2e-ai.mjs` 覆盖，另有「试看赠送」一行）
 
 ## Gotchas
 

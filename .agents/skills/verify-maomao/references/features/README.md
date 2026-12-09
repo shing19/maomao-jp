@@ -12,7 +12,7 @@
 - 页面把 `window.__jpl = { v, st, W, P, tl, theme, goto, route }` 暴露出来，只用于读状态；`window.__pw` 是付费墙状态。`<html data-ready="1">` 表示启动完成。
 - 宽屏 1440×900 与窄屏 390×844 两档；断点 980px（右栏变面板、导航变切页条）、640px。
 - 视觉规范 `docs/visual-spec.md` §13 的七条验收（无横向滚动、`box-shadow:none`、下拉箭头居中、聚焦环、对比度、日读夜读、触控目标）由 `e2e.mjs` 的「视觉」一节自动检查，日读夜读两个主题、桌面手机两个视口各跑一遍。
-- 浏览器回归三个脚本共用 `scripts/ci/e2e-lib.mjs`：`e2e.mjs`（播放页与界面）、`e2e-paywall.mjs`（付费墙）；AI 对话的在 PR 2 加入 `e2e-ai.mjs`。
+- 浏览器回归三个脚本共用 `scripts/ci/e2e-lib.mjs`：`e2e.mjs`（播放页与界面）、`e2e-paywall.mjs`（付费墙）、`e2e-ai.mjs`（AI 对话、引用、设置）。
 
 ## 改动文件 → 功能区
 
@@ -29,9 +29,10 @@
 | `public/pay.js`、`public/qrcode.js`、`public/app.js` 的药柜与季目录、`#modal` 里的购买框、`#/rights`、支付方式选择 | [paywall](paywall.md) |
 | `server/store.mjs`（激活、解绑、找回、领取）、`server/ratelimit.mjs`、`/api/activate` `/api/unbind` `/api/recover`、设备与换绑 | [activation-codes](activation-codes.md) |
 | `server/payments/`、`server/orders.mjs`、`server/plans.mjs`、`/api/orders`、`/pay/alipay/notify`、`/pay/stripe/webhook`、点数购买、`server/config.json` 价目 | [payments](payments.md) |
-| `public/ai-chat.js`、`public/ai-context.js`、`server/ai/*`、`server/ai-models.json`、`#view-ai` | [ai-chat](ai-chat.md) |
-| 点数、预扣结算、`points_ledger` 的 AI 部分、`ai_usage`、`/credits.html`、`scripts/ai-usage-report.mjs`、`jpl:buy` | [ai-credits](ai-credits.md) |
-| `public/ai-router.js`、设置框 `#ai-dlg`、CSP `connect-src`、`scripts/mock-router.mjs` | [ai-router](ai-router.md) |
+| `public/ai.js`、`public/ai-context.js`、`server/ai/*`、`server/ai-models.json`、`#pane-ai` | [ai-chat](ai-chat.md) |
+| 点数、预扣结算、`points_ledger` 的 AI 部分、`ai_usage`、`public/points.js`、`public/ledger.js`（`#/credits`）、`scripts/ai-usage-report.mjs` | [ai-credits](ai-credits.md) |
+| `public/ai-router.js`、`public/settings.js`、Router 配置弹窗 `#rt-title`、CSP `connect-src`、`scripts/mock-router.mjs` | [ai-router](ai-router.md) |
+| `public/settings.js`、`public/theme-init.js`、`#btn-theme`、`#btn-settings`、`:root[data-theme]` token、`docs/visual-spec.md` | [settings-theme](settings-theme.md) |
 | `docs/remote-dev.md`、`scripts/dev-preview.sh`、`scripts/gen-testbars.sh`、远端 Hostinger 开发与预览 | [remote-dev](remote-dev.md) |
 
 ## 功能区
@@ -47,11 +48,12 @@
 - [paywall](paywall.md)：药柜选集与季目录、每季第 1 话免费、锁定话弹购买框、第二三季「即将推出」、价目来自配置、通票开关默认关、我的权益页。
 - [activation-codes](activation-codes.md)：激活码（服务端只存哈希）、领取与绑定、设备上限与换绑频率、解绑前保存码、订单号找回（作废旧码签发新码）、输错与找回限频、审计。
 - [payments](payments.md)：支付宝当面付直连（RSA2、PC 二维码 / 手机跳转）与 Stripe Checkout（跳转）两个通道、结账页支付方式选择（默认支付宝）、回调验签与幂等入账、回调丢失补单、点数购买、告警、真实通道默认关。
-- [ai-chat](ai-chat.md)：右栏「AI 对话」页签：引用当前句、流式输出与停止、快捷追问、mock 与真实通道开关、固定前缀的上下文顺序。
-- [ai-credits](ai-credits.md)：AI 点数：预扣、结算、中断与失败退款、余额与低余额提示、点数不足与购买引导占位、扣费流水页、缓存与成本度量脚本。
-- [ai-router](ai-router.md)：自带 Router：Base URL / Model / Key 只存浏览器、浏览器直连、不扣点、失败不回退、CSP connect-src（L2）。
+- [ai-chat](ai-chat.md)：右栏「AI 对话」页签：引用当前句（跟随 / 已固定 / 输入中已冻结 / 不引用）、三处「问」入口、流式输出与停止、快捷追问、mock 与真实通道开关、固定前缀的上下文顺序。
+- [ai-credits](ai-credits.md)：AI 点数：试看赠送、预扣、结算、中断与失败退款、顶栏点数芯片与低余额提示、点数不足与购买点数、扣费流水页 `#/credits`、缓存与成本度量脚本。
+- [ai-router](ai-router.md)：自带 Router：设置里的回答来源与配置弹窗、Base URL / Model / Key 只存浏览器、浏览器直连、不扣点、失败不回退、CSP connect-src（L2）。
+- [settings-theme](settings-theme.md)：设置弹窗（注音、跟随、主题、折叠、级别、倍速、AI 来源）、日读 / 夜读、视觉规范验收项。
 - [remote-dev](remote-dev.md)：Hostinger 远端开发环境（用户态 Node、git over ssh、tmux、Unix socket 预览、网络限制）。
 
 ## 全量回归顺序
 
-subtitles-ruby → timeline-cards → playback-controls → fullscreen → public-deploy（只在发布时）→ data-pipeline（只在重建数据时）；改后端时再加 api-health → video-access；改付费墙、激活码、支付时再加 paywall → activation-codes → payments（改远端环境时加 remote-dev）；改 AI 对话时走 ai-chat → ai-credits → ai-router，并回归 timeline-cards（右栏现在是页签）。
+subtitles-ruby → timeline-cards → playback-controls → fullscreen → settings-theme → public-deploy（只在发布时）→ data-pipeline（只在重建数据时）；改后端时再加 api-health → video-access；改付费墙、激活码、支付时再加 paywall → activation-codes → payments（改远端环境时加 remote-dev）；改 AI 对话时走 ai-chat → ai-credits → ai-router，并回归 timeline-cards（右栏是页签）。

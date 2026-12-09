@@ -152,7 +152,13 @@
         <div class="follow-pill" id="follow-pill" hidden><button class="btn sm" id="follow-back" type="button">已暂停跟随 · 回到当前句</button></div>
       </section>
       <section class="pane" id="pane-ai" role="tabpanel" aria-labelledby="tab-ai" hidden>
-        <div class="empty">AI 对话面板在下一个改动里接入。</div>
+        <div class="ai-top"><b class="serif">猫猫老师</b><span class="mode" id="ai-mode"></span><span class="grow"></span><span id="ai-bal"></span><button class="btn sm icon" id="ai-settings" type="button" aria-label="AI 设置" title="设置"><svg class="i" aria-hidden="true"><use href="#i-gear"/></svg></button></div>
+        <div class="ai-quote" id="ai-quote"></div>
+        <div class="msgs" id="msgs" aria-live="polite" aria-label="对话记录"></div>
+        <div id="ai-notice" role="status" hidden></div>
+        <div class="chips" id="chips" role="group" aria-label="快捷追问"></div>
+        <div class="composer"><textarea id="ai-input" rows="1" maxlength="500" placeholder="针对引用的这一句提问…" aria-label="提问"></textarea><button class="btn primary sm" id="ai-send" type="button" aria-label="发送"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg></button></div>
+        <div class="ai-foot"><span id="ai-model-note"></span><button class="link" id="ai-clear" type="button">清空对话</button></div>
       </section>
     </aside>
   </div>

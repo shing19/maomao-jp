@@ -8,10 +8,11 @@ import { createPay } from './pay.js';
 import { createSettings } from './settings.js';
 import { paintCredits } from './ledger.js';
 import { points } from './points.js';
+import { createAi } from './ai.js';
 
 const PRODUCT = window.MAOMAO.productName;
 const DLG = new Set(['paywall', 'code', 'recover', 'settings']);
-const A = { view: 'home', titles: [], deck: null, cabSel: 0, ai: null };
+const A = { view: 'home', titles: [], deck: null, cabSel: 0 };
 
 // ---------- 主题：日读 / 夜读 ----------
 const theme = {
@@ -25,7 +26,7 @@ const theme = {
 
 // ---------- 目录：有后端用 /api/catalog，没有（公开站）用静态兜底，不显示价格也不能购买 ----------
 const FALLBACK_CAT = { seasons: [{ id: 1, status: 'live', episodes: Array.from({ length: 24 }, (_, i) => ({ episode: i + 1, free: i === 0 })) }, { id: 2, status: 'soon', episodes: [] }, { id: 3, status: 'soon', episodes: [] }], freeEpisode: 1, payment: { enabled: false, methods: [] }, catalog: { seasonCents: 0, seasonBonusPoints: 0, pass: null, packs: [] } };
-let pay, W, openSettings;
+let pay, W, openSettings, ai;
 const cat = () => pay.st.cat ?? FALLBACK_CAT;
 const unlocked = (s) => pay.st.api && pay.unlocked(s);
 const epState = (season, ep) => (ep === cat().freeEpisode ? 'free' : unlocked(season) ? 'owned' : 'locked');
@@ -142,13 +143,15 @@ async function boot() {
   $$('[data-product]').forEach((e) => { e.textContent = PRODUCT; }); $$('[data-brand-sub]').forEach((e) => { e.textContent = window.MAOMAO.brandSub; });
   $('#brand').setAttribute('aria-label', `返回${PRODUCT}首页`); $('#foot-note').textContent = `${PRODUCT} · 学习用站点 · 视频与字幕版权归原权利人`;
   W = createWatch({
-    onAsk: (cue) => A.ai?.ask(cue) ?? toast('AI 对话还没有接入'),
-    onCue: (cue) => A.ai?.onCue(cue),
-    onEpisode: () => { document.title = PRODUCT + ` · ${epLabel(W.st.ep)}`; },
+    onAsk: (cue) => ai.ask(cue),
+    onCue: (cue) => ai.onCue(cue),
+    onEpisode: () => { document.title = PRODUCT + ` · ${epLabel(W.st.ep)}`; ai.onEpisode(); },
   });
   pay = createPay({ onChange: (o) => { paintTop(); points.load(); if (A.view === 'home') paintHome(); if (A.view === 'rights') pay.paintRights(); if (o?.unbound && A.view === 'watch' && W.st.ep !== cat().freeEpisode) goto('home'); }, openEpisode, goto });
-  openSettings = createSettings({ watch: W, theme, extra: () => A.ai?.settingsSection?.() ?? [] });
-  window.__jpl = { v: W.P.v, st: W.st, W, P: W.P, tl: W.tl, theme, goto, route };
+  openSettings = createSettings({ watch: W, theme, extra: () => ai.settingsSection() });
+  ai = createAi({ watch: W, pay, goto, openSettings: () => openSettings() });
+  W.onTab(ai.onTab);
+  window.__jpl = { v: W.P.v, st: W.st, W, P: W.P, tl: W.tl, theme, goto, route, ai };
   try { const e = await (await fetch('/data/episodes.json')).json(); A.titles = e.titles ?? []; } catch { /* 没有标题：只显示话数 */ }
   loadEpisodeData(1, 1).then((d) => { if (d.status === 'ok') { A.deck = d; if (A.view === 'home') paintHome(); } });
   const api = await pay.init();
