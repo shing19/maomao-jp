@@ -7,11 +7,11 @@
 - 入口：AI 面板顶栏的「自己的 Router」按钮和 ⚙；余额不足提示里的「改用自己的 Router」
 - 设置对话框 `#ai-dlg`：Base URL、Model、API Key（`type=password`）、「仅本次会话」勾选、测试连接、保存并使用、清除 Key、取消；上方写清存储方式（只存本浏览器、不经猫猫服务器、清缓存或换设备要重填、iPhone Safari 约 7 天清除、公用电脑勾选仅本次会话）
 - 存储：键 `jpl.router`，默认 `localStorage`，勾选「仅本次会话」改存 `sessionStorage`；不写 Cookie；界面只显示后 4 位；日志、错误信息不含 Key 和对方响应正文
-- 保存前校验：必须 `https://`（`localhost`、`127.0.0.1` 的 `http` 例外）、不带用户名密码与 `?#`、不能是猫猫自己的域名
+- 保存前校验：必须 `https://`（`localhost`、`127.0.0.1` 的 `http` 例外，**不含 `[::1]`**，与 CSP 一致）、不带用户名密码与 `?#`、不能是猫猫自己的域名
 - 请求：`credentials: 'omit'`、`referrerPolicy: 'no-referrer'`，只发给 `<Base URL>/chat/completions`，`stream_options.include_usage=true`；上下文与站内路径逐字节相同（共用 `public/ai-context.js`）
 - 状态栏：「使用自己的 Router · 不扣点（host · model）」；消息尾「自己的 Router · 不扣点」
 - 错误翻译：网络/跨域/证书 → 「连不上这个地址，或被浏览器拦截…（CORS）」；401/403/404/429/5xx 各有一句人话，没有对方响应正文
-- CSP（L2，PR 单列）：`connect-src 'self' https: http://localhost:* http://127.0.0.1:*`，`script-src` 仍只有 `'self'`；本机服务和公网包共用 `deploy/runtime.mjs` 的 `CSP`
+- CSP（L2，PR 单列）：播放页 `connect-src 'self' https: http://localhost:* http://127.0.0.1:*`，**其余页面与 `/api/*` 是 `connect-src 'self'`**；`script-src` 仍只有 `'self'`。本机服务和公网包共用 `deploy/runtime.mjs` 的 `cspFor()`；`check-repo` 禁止 `public/` 出现 `innerHTML`、`eval` 等危险汇点
 - 开发工具 `scripts/mock-router.mjs`：假的 Router（CORS、可设 `MOCK_ROUTER_KEY` 校验、`/__seen` 回报收到过的 Key 后 4 位），后面是同一个 mock 模型
 
 ## 入口（用户视角）
@@ -28,6 +28,9 @@ AI 对话页签 → 顶栏「自己的 Router」。
 
 ## Gotchas
 
+- 换了服务商（Base URL 的协议+主机+端口变了）而密码框留空，不会沿用旧 Key：测试连接与保存都提示「请填写 API Key」，也不会向新地址发任何请求（e2e 覆盖）。同源不同路径才可以留空沿用。
+- `R.test()` 要求 200 且返回 JSON 含 `choices` 数组；返回网页（登录门户、写错的地址）不算连接成功。
+- 给 `public/` 加富文本渲染（例如把 AI 回复渲染成 Markdown）之前先看 `check-repo` 的危险汇点规则：Key 在 `localStorage`、`connect-src` 又放行 https，一处 XSS 就等于静默外发 Key。
 - Router 路径里不能出现 `/api/`、余额或 `loadState`：测试按 `sendRouter` 函数体做静态检查，注释写在函数外面，否则注释里的 `/api/` 会让检查误报。
 - 站点脚本能读到 Key（同一 XSS 面）。靠 CSP 的 `script-src 'self'` 与不加载第三方脚本约束；不要给页面加内联脚本或外部脚本。
 - 对方不放行跨域（例如 Ollama 默认）时浏览器只给 `Failed to fetch`，我们只能翻译成「可能是跨域」；本地 Router 要设 `OLLAMA_ORIGINS`。

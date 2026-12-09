@@ -19,7 +19,7 @@ export { balanceMilli };
 export function grantTrial(db, { points, dailyCapMilli, deviceName = '' }) {
   const grantMilli = Math.round(points * 1000);
   return tx(db, () => {
-    const used = db.prepare("SELECT COALESCE(SUM(delta_milli), 0) AS s FROM points_ledger WHERE kind = 'grant' AND idem_key LIKE 'trial:%' AND created_at >= strftime('%Y-%m-%dT00:00:00Z', 'now')").get().s;
+    const used = db.prepare("SELECT COALESCE(SUM(delta_milli), 0) AS s FROM points_ledger WHERE kind = 'grant' AND idem_key LIKE 'trial:%' AND created_at >= strftime('%Y-%m-%dT00:00:00.000Z', 'now')").get().s;
     if (used + grantMilli > dailyCapMilli) return { status: 'cap' };
     const codeId = Number(db.prepare('INSERT INTO codes (code_hash) VALUES (?)').run(hashCode(normalizeCode(generateCode()))).lastInsertRowid);
     const token = newToken();
@@ -59,6 +59,7 @@ export function ledgerItems(db, codeId, { limit = 50, before = null } = {}) {
       it.net_milli += r.delta_milli; it.balance_after_milli = r.bal; it.last_id = r.id;
     } else items.push({ type: r.kind, at: r.created_at, delta_milli: r.delta_milli, balance_after_milli: r.bal, last_id: r.id });
   }
-  const newestFirst = items.reverse().filter((it) => before === null || it.last_id < before);
+  // 多设备交错（hold A → hold B → settle B → settle A）时，按「最后一笔流水」排序，才能保证首行的「此笔之后余额」就是当前余额，游标分页也不乱
+  const newestFirst = items.sort((a, b) => b.last_id - a.last_id).filter((it) => before === null || it.last_id < before);
   return { balance_milli: rows.length ? rows[rows.length - 1].bal : 0, items: newestFirst.slice(0, limit), more: newestFirst.length > limit };
 }

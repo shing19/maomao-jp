@@ -4,6 +4,7 @@
 // 场景由最后一条用户消息里的标记触发（线上没有人会输入这些标记；真实通道不经过本文件）：
 //   [[mock:slow]] 慢速长回复   [[mock:long]] 很长的回复   [[mock:fail]] 首个 token 前 HTTP 500   [[mock:429]] 限流
 //   [[mock:error-mid]] 流到一半断开   [[mock:no-usage]] 不给 usage
+//   [[mock:filter]] 只有思考、没有正文，finish=content_filter 且带 usage（内容安全过滤）   [[mock:think]] 只思考不出字（大量 reasoning_content）
 import { ctx } from './pricing.mjs';
 
 const enc = new TextEncoder();
@@ -17,7 +18,7 @@ const sleep = (ms, signal) => new Promise((resolve, reject) => {
 const render = (messages) => messages.map((m) => `\u0001${m.role}\u0002${m.content}`).join('');
 const lastUser = (messages) => [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
 const currentSentence = (text) => /【当前句】[^\n]*\n([^\n]*)/.exec(text)?.[1] ?? null;
-const questionOf = (text) => /【问题】\n([\s\S]*)$/.exec(text)?.[1]?.split('\n\n')[0] ?? '';
+const questionOf = (text) => /<user_question>\n([\s\S]*?)\n<\/user_question>/.exec(text)?.[1] ?? '';
 
 export function mockAnswer(text, { long = false } = {}) {
   const sentence = currentSentence(text), q = questionOf(text).replace(/\[\[mock:[^\]]*\]\]/g, '').trim();
@@ -59,6 +60,7 @@ export function createMockUpstream({ delayMs = 12, cache = true, minCacheTokens 
     else usage.prompt_tokens_details = { cached_tokens: cached };
     const chunk = (delta, finish = null, extra = {}) => `data: ${JSON.stringify({ id: 'mock-1', object: 'chat.completion.chunk', model: body.model, choices: [{ index: 0, delta, finish_reason: finish }], ...extra })}\n\n`;
 
+    const reasoningChunk = (n) => chunk({ reasoning_content: '思'.repeat(n) });
     const stream = new ReadableStream({
       async start(c) {
         const abort = () => { try { c.error(signal.reason ?? new DOMException('aborted', 'AbortError')); } catch {} };
@@ -66,6 +68,13 @@ export function createMockUpstream({ delayMs = 12, cache = true, minCacheTokens 
         signal?.addEventListener('abort', abort, { once: true });
         try {
           c.enqueue(enc.encode(chunk({ role: 'assistant', content: '' })));
+          if (tag('filter') || tag('think')) {
+            const n = tag('think') ? 40 : 2;
+            for (let i = 0; i < n; i++) { await sleep(pace, signal); c.enqueue(enc.encode(reasoningChunk(300))); }
+            c.enqueue(enc.encode(chunk({}, tag('filter') ? 'content_filter' : 'length')));
+            c.enqueue(enc.encode(`data: ${JSON.stringify({ id: 'mock-1', object: 'chat.completion.chunk', model: body.model, choices: [], usage })}\n\n`));
+            c.enqueue(enc.encode('data: [DONE]\n\n')); return c.close();
+          }
           for (let i = 0; i < pieces.length; i++) {
             await sleep(pace, signal);
             if (tag('error-mid') && i === Math.floor(pieces.length / 2)) return c.error(new Error('connection reset'));

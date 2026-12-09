@@ -7,6 +7,7 @@
 // 日志与响应里不出现问答正文、Authorization、cookie、任何 Key 字段；请求体里多余的字段（含误传的 api_key）一律不读。
 import { log } from '../../deploy/runtime.mjs';
 import { deviceSession } from '../store.mjs';
+import { decide } from '../access.mjs';
 import { holdFor } from './pricing.mjs';
 import { balanceMilli, grantTrial, ledgerItems, usageByRequest } from './credits.mjs';
 import { BadRequest } from './service.mjs';
@@ -15,10 +16,21 @@ const JSON_HEAD = { 'content-type': 'application/json; charset=utf-8', 'cache-co
 const SSE_HEAD = { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store, no-transform', 'x-accel-buffering': 'no', connection: 'keep-alive' };
 const TYPICAL_INPUT_TOKENS = 6600;   // 设计文档 §3.2 的平均输入，用来在没有具体问题时估「一次提问大约预扣多少」
 
-export function createAiRoutes({ db, cfg, service, cookieOf, setCookie, pingMs = 15000, now = Date.now }) {
+export function createAiRoutes({ db, cfg, config = null, service, cookieOf, setCookie, trustProxy = '', pingMs = 15000, now = Date.now }) {
   const ipHits = new Map();   // 试看领取的单 IP 频率限制：只在内存里，不写库、不进日志
   const sendJson = (res, code, obj, extra = {}) => { res.writeHead(code, { ...JSON_HEAD, ...extra }); res.end(JSON.stringify(obj)); };
-  const ipOf = (req) => String(req.headers['cf-connecting-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket?.remoteAddress || 'unknown');
+  // 客户端 IP：默认只信任 TCP 对端地址（Unix socket 没有对端地址，所有人归为同一个桶，宁严勿松）。
+  // 只有部署方显式设了 MAOMAO_TRUST_PROXY（cloudflare | xff），并且连接来自本机（Unix socket 或回环——即隧道进程），才采信 CF-Connecting-IP / X-Forwarded-For，
+  // 否则任何人带个随机的伪造头就能绕过限频、领空每日试看池。
+  const peer = (req) => req.socket?.remoteAddress;
+  const fromTunnel = (req) => { const a = peer(req); return a === undefined || a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1'; };
+  const ipOf = (req) => {
+    if (trustProxy && fromTunnel(req)) {
+      const h = trustProxy === 'cloudflare' ? req.headers['cf-connecting-ip'] : String(req.headers['x-forwarded-for'] ?? '').split(',').pop().trim();
+      if (h) return String(h).slice(0, 64);
+    }
+    return peer(req) ?? 'unix';
+  };
   const session = (req) => deviceSession(db, cookieOf(req));
   const defaultModel = cfg.models[cfg.defaultModel];
 
@@ -36,9 +48,9 @@ export function createAiRoutes({ db, cfg, service, cookieOf, setCookie, pingMs =
     const holdTypical = holdFor(cfg, defaultModel, TYPICAL_INPUT_TOKENS).milli;
     sendJson(res, 200, {
       session: !!s, balance_milli: s ? balanceMilli(db, s.codeId) : 0,
-      models: service.models.map(([key, m]) => ({ key, label: m.label, default: key === cfg.defaultModel, mock: service.isMock(key) })),
+      models: service.models.map(([key, m]) => ({ key, label: m.label, default: key === cfg.defaultModel, premium: !!m.premium, mock: service.isMock(key) })),
       default_model: cfg.defaultModel, mock: service.isMock(cfg.defaultModel),
-      low_milli: Math.round(cfg.lowBalancePoints * 1000), hold_typical_milli: holdTypical,
+      low_milli: Math.round(cfg.lowBalancePoints * 1000), hold_typical_milli: holdTypical, hold_min_milli: service.minHold(cfg.defaultModel),
       trial: { available: !s, points: cfg.trial.points },
     });
   }
@@ -47,6 +59,7 @@ export function createAiRoutes({ db, cfg, service, cookieOf, setCookie, pingMs =
     const s = session(req);
     if (s) return sendJson(res, 200, { status: 'exists', balance_milli: balanceMilli(db, s.codeId) });
     const ip = ipOf(req), t = now(), hits = (ipHits.get(ip) ?? []).filter((x) => t - x < 3600_000);
+    if (ipHits.size > 2000) for (const [k, v] of ipHits) if (!v.some((x) => t - x < 3600_000)) ipHits.delete(k);   // 淘汰过期的键，防止伪造来源把内存撑大
     if (hits.length >= cfg.trial.perIpPerHour) return sendJson(res, 429, { status: 'rate_limited' });
     const r = grantTrial(db, { points: cfg.trial.points, dailyCapMilli: Math.round(cfg.trial.dailyCapPoints * 1000), deviceName: String(req.headers['user-agent'] ?? '').slice(0, 60) });
     if (r.status === 'cap') return sendJson(res, 429, { status: 'cap' });
@@ -61,16 +74,22 @@ export function createAiRoutes({ db, cfg, service, cookieOf, setCookie, pingMs =
     try { input = service.validate(await readJson(req, 65536)); }
     catch (e) { if (e instanceof BadRequest) return sendJson(res, e.field === 'too_large' ? 413 : 400, { error: 'bad_request', field: e.field }); throw e; }
 
+    // 按集校验权益：每季第 1 集谁都能问；其余集必须持有该季权益（与视频同一个 decide()），否则试看码能借 AI 套出付费集的字幕与知识卡
+    const m = /^S(\d{2})E(\d{2})$/.exec(input.episode);
+    if (config && m) {
+      const v = decide(db, config, { deviceToken: cookieOf(req), season: +m[1], episode: +m[2] });
+      if (!v.allowed) return sendJson(res, v.reason === 'not_found' ? 404 : 403, { error: v.reason === 'not_found' ? 'not_found' : 'locked' });
+    }
     res.writeHead(200, SSE_HEAD);
     const ac = new AbortController();
     let ended = false;
     res.on('close', () => { if (!ended) ac.abort(); });   // 用户点停止、关页面、断网：断开上游并按已送达结算
     const emit = (event, data) => {
       if (ended || res.destroyed || res.writableEnded || ac.signal.aborted) return false;
-      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      try { res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); } catch { return false; }   // 连接已坏：当作没送达，不抛给账务流程
       return true;
     };
-    const ping = setInterval(() => { if (!ended && !res.destroyed) res.write(': ping\n\n'); }, pingMs); ping.unref?.();
+    const ping = setInterval(() => { if (!ended && !res.destroyed && !res.writableEnded) { try { res.write(': ping\n\n'); } catch { /* 下一次 emit 会发现 */ } } }, pingMs); ping.unref?.();
     try { await service.run({ session: s, input, emit, signal: ac.signal }); }
     finally { clearInterval(ping); ended = true; if (!res.destroyed && !res.writableEnded) res.end(); }
   }

@@ -32,34 +32,38 @@
   // 保存前的只读校验：必须 https（本机回环的 http 例外）、不带用户名密码、不是猫猫自己的域名。
   function validateBaseUrl(raw, ownHost = '') {
     let u; try { u = new URL(String(raw).trim()); } catch { return { ok: false, error: '地址格式不对，应类似 https://api.deepseek.com/v1' }; }
-    const loop = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
+    const loop = ['localhost', '127.0.0.1'].includes(u.hostname);   // 和 CSP 的 connect-src 一致：不含 [::1]
     if (u.protocol !== 'https:' && !(u.protocol === 'http:' && loop)) return { ok: false, error: '必须是 https:// 地址（本机的 http://localhost 除外）' };
     if (u.username || u.password) return { ok: false, error: '地址里不能带用户名和密码，Key 请填在下面的 API Key 里' };
     if (u.search || u.hash) return { ok: false, error: '地址里不要带 ? 或 # 参数' };
     if (ownHost && u.host === ownHost) return { ok: false, error: '这是猫猫自己的地址，请填你自己的服务商地址' };
     return { ok: true, baseUrl: (u.origin + u.pathname).replace(/\/+$/, '') };
   }
+  // 两个地址的来源（协议 + 主机 + 端口）是否相同；任何一个解析不了都算不同
+  function sameOrigin(a, b) { try { return new URL(a).origin === new URL(b).origin; } catch { return false; } }
   const chatUrl = (base) => base.replace(/\/+$/, '') + '/chat/completions';
 
   // 把 SSE 响应切成事件：{ event, data }；兼容 \r\n；data 多行用 \n 连接。
   async function readSse(res, onEvent) {
     const reader = res.body.getReader(), dec = new TextDecoder();
     let buf = '';
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buf += dec.decode(value, { stream: true });
-      let m;
-      while ((m = /\r?\n\r?\n/.exec(buf))) {
-        const block = buf.slice(0, m.index); buf = buf.slice(m.index + m[0].length);
-        let event = 'message'; const data = [];
-        for (const line of block.split(/\r?\n/)) {
-          if (line.startsWith('event:')) event = line.slice(6).trim();
-          else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let m;
+        while ((m = /\r?\n\r?\n/.exec(buf))) {
+          const block = buf.slice(0, m.index); buf = buf.slice(m.index + m[0].length);
+          let event = 'message'; const data = [];
+          for (const line of block.split(/\r?\n/)) {
+            if (line.startsWith('event:')) event = line.slice(6).trim();
+            else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
+          }
+          if (data.length) onEvent({ event, data: data.join('\n') });
         }
-        if (data.length) onEvent({ event, data: data.join('\n') });
       }
-    }
+    } finally { reader.cancel().catch(() => {}); }   // onEvent 抛错（坏 JSON）或被取消时释放流
   }
 
   // 面向用户的错误：只给原因，不带 Key、不带对方响应正文。
@@ -113,10 +117,11 @@
         headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.apiKey },
         body: JSON.stringify({ model: cfg.model, messages: [{ role: 'user', content: 'ping' }], max_tokens: 1 }),
       });
-      try { await res.body?.cancel(); } catch {}
-      return res.ok ? { ok: true, message: '连接成功。' } : { ok: false, message: RouterError.text('http', res.status) };
+      if (!res.ok) { try { await res.body?.cancel(); } catch {} return { ok: false, message: RouterError.text('http', res.status) }; }
+      let j = null; try { j = await res.json(); } catch { /* 不是 JSON */ }
+      return Array.isArray(j?.choices) ? { ok: true, message: '连接成功。' } : { ok: false, message: '对方返回了内容，但不是 OpenAI 兼容的聊天格式（可能填成了网页地址或登录页）。' };
     } catch (e) { return { ok: false, message: e?.name === 'AbortError' ? '已取消。' : RouterError.text('network') }; }
   }
 
-  g.JplRouter = { KEY, load, save, clear, configured, mask, validateBaseUrl, chatUrl, readSse, stream, test, RouterError };
+  g.JplRouter = { KEY, load, save, clear, configured, mask, sameOrigin, validateBaseUrl, chatUrl, readSse, stream, test, RouterError };
 })(typeof window !== 'undefined' ? window : globalThis);

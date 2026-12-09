@@ -40,4 +40,10 @@ export function log(event, fields = {}) { process.stdout.write(JSON.stringify({ 
 // 公网与本机共用的内容安全策略（M4，L2）。相对 M0 之前只加了 connect-src：
 // 自定义 Router 由浏览器直接请求用户填的地址（docs/ai-chat-design.md §4），所以除 'self' 外放行任意 https，以及本机回环的 http（Ollama、LM Studio 等）；
 // 不放行 http: 通配、不放行 *、不放行 ws:。script-src 仍是 'self'（无内联脚本、不加载第三方脚本），这是 Key 留在浏览器里的前提。
-export const CSP = "default-src 'self'; script-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+export const CSP_PLAYER = "default-src 'self'; script-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+
+// 只有播放页（自带 Router 的所在）放宽 connect-src；其余页面（如 /credits.html）与 /api/* 保持 'self'，不给它们多开一条外发通道。
+export const CSP_STRICT = CSP_PLAYER.replace(" connect-src 'self' https: http://localhost:* http://127.0.0.1:*;", " connect-src 'self';");
+export const CSP = CSP_PLAYER;   // 兼容旧名
+export const PLAYER_PATHS = new Set(['/', '/ep01', '/index.html']);
+export const cspFor = (pathname) => (PLAYER_PATHS.has(pathname) ? CSP_PLAYER : CSP_STRICT);

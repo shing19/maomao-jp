@@ -20,7 +20,7 @@ const cookieOf = (req) => { const m = new RegExp(`(?:^|;\\s*)${COOKIE}=([A-Za-z0
 
 // aiEnv：AI 对话的环境变量（默认空 = 全部走本地 mock，不碰任何 Key）；aiTimers：是否起过期预扣清扫定时器（只有真实服务需要）。
 export function createApi({ db, config, dataDir, secureCookie = false, aiEnv = {}, aiTimers = false, aiOpts = {} }) {
-  const aiRuntime = createAiRuntime({ db, env: aiEnv, cookieOf, setCookie: (t) => setCookie(t), timers: aiTimers, ...aiOpts });   // aiOpts：测试注入 mock / 超时 / ping 间隔
+  const aiRuntime = createAiRuntime({ db, env: aiEnv, config, cookieOf, setCookie: (t) => setCookie(t), timers: aiTimers, ...aiOpts });   // aiOpts：测试注入 mock / 超时 / ping 间隔
   const known = (p) => p.startsWith('/api/') || VIDEO_RE.test(p);
   const sendJson = (res, code, obj, extra = {}) => { res.writeHead(code, { ...JSON_HEAD, ...extra }); res.end(JSON.stringify(obj)); };
   const setCookie = (token) => `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${secureCookie ? '; Secure' : ''}`;

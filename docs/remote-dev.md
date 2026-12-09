@@ -166,6 +166,10 @@ ssh hostinger 'cd ~/dev/maomao/m0 && source ~/dev/maomao/env.sh && set -a && . ~
 
 无头浏览器验证用**新的 user-data-dir**（不碰 Shing 的浏览器），并加 `--no-proxy-server`（Mac 上的系统代理会截走 127.0.0.1 请求）。M0 的验证思路：Playwright `launchPersistentContext(临时目录, {channel:'chrome', headless:true, args:['--no-proxy-server']})` → 打开首页点播放，`currentTime` 前进且 `paused===false`；再在页面里 `fetch` 与 `<video>` 请求第 2 集，期望 403 与 `video.error.code===4`；激活后同一请求得到 206。
 
+### M4：AI 对话的环境变量
+
+全部写进远端 `~/dev/maomao/.env.m4`（chmod 600）：`MAOMAO_AI_REAL`（默认不设 = 全部 mock）、各家 Key（`DASHSCOPE_API_KEY`、`DEEPSEEK_API_KEY`、`MOONSHOT_API_KEY`）、`MAOMAO_AI_MODEL`、`MAOMAO_TRUST_PROXY`（上线放在 cloudflared 后面必须设 `cloudflare`；开发预览走 Unix socket，不设）。
+
 ## 不要碰
 
 - `/opt/ir320/sites/*`、现有 systemd 服务、cloudflared 配置、其他站点和其他用户的目录。

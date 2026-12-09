@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseRange, UNSATISFIABLE } from './deploy/range.mjs';
-import { nonEmpty, portFrom, log, reqFields, rangeKind, CSP } from './deploy/runtime.mjs';
+import { nonEmpty, portFrom, log, reqFields, rangeKind, cspFor } from './deploy/runtime.mjs';
 const root = path.dirname(fileURLToPath(import.meta.url));
 const PORT = portFrom(process.env.PORT, 4517);
 // MAOMAO_SOCKET：改听 Unix socket（远端开发机禁止 TCP 回环，只能这样预览；Mac 上用 ssh -L 端口:socket 路径 访问）
@@ -35,9 +35,10 @@ function serveVideo(req, res) {
 const stream = (req, res, r) => fs.createReadStream(VIDEO, r || {}).on('error', (e) => { log('stream_error', { ...reqFields(req, known, res.rangeKind), code: e.code }); res.destroy(); }).pipe(res);
 http.createServer((req, res) => {
   res.on('finish', () => { if (res.statusCode >= 400 && res.statusCode !== 404) log('http', { ...reqFields(req, known, res.rangeKind), status: res.statusCode }); });
-  res.setHeader('content-security-policy', CSP);   // 与公网同一份策略：本机能跑的，线上不会被 CSP 拦
   let p;
   try { p = new URL(req.url, 'http://x').pathname; } catch { return send(res, 400, 'bad request'); } // 如 `GET http://[`，否则整个进程崩溃
+  res.setHeader('content-security-policy', cspFor(p));   // 与公网同一套策略：本机能跑的，线上不会被 CSP 拦
+  res.setHeader('x-content-type-options', 'nosniff'); res.setHeader('referrer-policy', 'same-origin');
   if (api?.handle(req, res)) return;
   if (p === '/video/01.mp4') return serveVideo(req, res);
   const f = routes.get(p);

@@ -132,7 +132,7 @@
 - 决定：`public/ai-context.js`（纯函数，浏览器与服务端同一份）。顺序：系统提示 + 本集字幕与知识卡（合成同一条 `system` 消息，分块、只到当前块末尾、只追加）→ 历史（assistant 回合原文；user 回合由「句号 + 问题」确定性重建）→ 当前句 + 前后各 3 句 + 当前句的知识卡 + 问题。前缀里没有播放状态、时间戳、请求 ID、块号（块号会让前后块的前缀不再是前缀关系）。服务端不信客户端：只认 `{episode, cue, t, question, history[{cue,q,a}], model}`，历史最多 6 轮、限长。
 - 理由：站内点数与自带 Router 两条路给模型的字节必须一致，缓存实验与回归才只需测一处；用户回合由服务端从数据重建，客户端无法把脏内容塞进「固定前缀」，也不必存发送时的原文。
 - 证据：测试覆盖同一块内不同当前句、问题、历史、播放时刻下前缀逐字节相同；前一块前缀是后一块前缀的开头；黄金样本（每块的 sha256、字符数、token 估算）冻结在 `scripts/ci/fixtures/ai-prefix-golden.json`。
-- **发现（与 M4a-D10 假设有出入）**：第 1 集前缀按「估算口径」（中日文 1 token/字）块 0 约 3.9 千、块 1 约 9.6 千、块 2 约 1.5 万、块 3 约 2 万、块 4 约 2.1 万 token。M4a-D10 假设「平均前缀约 4,000」，实际**平均约 1.3 万**（估算口径，真实分词器约 0.6–0.8 token/字时约 0.8–1 万）。原因是知识卡（15,526 字）比字幕（4,361 字）多得多，且前缀从开头累积。后果：晚期分块的预扣额约 3.6 点（qwen3.8-flash，按估算口径），余额不足阈值不是常数；缓存命中后成本仍低（命中价约未命中的 1/10–1/50）。可调旋钮：块缩短不会让前缀变短（累积），只有「只给当前句附近的知识卡」或「不给知识卡全文」才会，这会改变上下文策略，留给 Shing 决定。**需要用真实 `prompt_tokens` 校准。**
+- **（已被 M4b-D8 修订：知识卡移出前缀后，末块前缀约 7.8 千 token，均值约 4.9 千。）发现（与 M4a-D10 假设有出入）**：第 1 集前缀按「估算口径」（中日文 1 token/字）块 0 约 3.9 千、块 1 约 9.6 千、块 2 约 1.5 万、块 3 约 2 万、块 4 约 2.1 万 token。M4a-D10 假设「平均前缀约 4,000」，实际**平均约 1.3 万**（估算口径，真实分词器约 0.6–0.8 token/字时约 0.8–1 万）。原因是知识卡（15,526 字）比字幕（4,361 字）多得多，且前缀从开头累积。后果：晚期分块的预扣额约 3.6 点（qwen3.8-flash，按估算口径），余额不足阈值不是常数；缓存命中后成本仍低（命中价约未命中的 1/10–1/50）。可调旋钮：块缩短不会让前缀变短（累积），只有「只给当前句附近的知识卡」或「不给知识卡全文」才会，这会改变上下文策略，留给 Shing 决定。**需要用真实 `prompt_tokens` 校准。**
 
 ### M4b-D3 · 账务：预扣 → 流式 → 结算，复用 M0 的表，只加迁移 002
 
@@ -149,7 +149,7 @@
 
 ### M4b-D5 · CSP 放宽 `connect-src`（L2，需要 Shing 确认）
 
-- 决定：`Content-Security-Policy` 增加 `connect-src 'self' https: http://localhost:* http://127.0.0.1:*`；其余指令不变（`default-src 'self'; script-src 'self'; …`）。字符串放在 `deploy/runtime.mjs` 的 `CSP`，公网 `deploy/server.mjs` 与本机 `server.mjs` **共用**（本机原来没有 CSP，现在与公网一致，本机能跑的线上不会被拦）。
+- 决定：播放页（`/`、`/ep01`、`/index.html`）的 `Content-Security-Policy` 增加 `connect-src 'self' https: http://localhost:* http://127.0.0.1:*`（**M4b-D8 起其余页面与 `/api/*` 仍是 `connect-src 'self'`**）；其余指令不变（`default-src 'self'; script-src 'self'; …`）。字符串放在 `deploy/runtime.mjs` 的 `CSP`，公网 `deploy/server.mjs` 与本机 `server.mjs` **共用**（本机原来没有 CSP，现在与公网一致，本机能跑的线上不会被拦）。
 - 理由：自定义 Router 由浏览器直连用户填的地址（M4a-D9），不放宽就被浏览器拦。只放 https（不放 `http:` 通配、`*`、`ws:`），本机回环的 http 单独列出供 Ollama 等使用。`script-src` 仍只有 `'self'`，这是 Key 留在浏览器的前提：任何内联或第三方脚本都能读 `localStorage` 里的 Key。
 - 风险：`connect-src https:` 意味着页面脚本（若被注入）可以把 Key 或字幕发到任意 https 站点；目前没有内联脚本、没有第三方脚本，靠 `script-src 'self'` 防注入。
 - 证据：`ai-chat.test.mjs` 的 CSP 字典测试（connect-src 恰好等于上面四项，没有 `*`、`http:`、`ws:`；script-src 只有 self）；`smoke.mjs` 对公网包与本机服务的响应头断言；`e2e.mjs`/远端预览里 `fetch('http://192.0.2.1/x')` 触发 `securitypolicyviolation`，`violatedDirective === 'connect-src'`，回环 Router 请求通过。
@@ -164,3 +164,42 @@
 
 - 决定：`scripts/ai-usage-report.mjs --db <库> [--by model|layout|episode|block|day]` 从 `ai_usage` 算 token 命中率、前缀命中率（`min(cached, prefix_tokens_est) ÷ prefix_tokens_est`）、单次平均成本、无缓存成本、缓存节省、平均点数、平均首 token 延迟；估算行（`estimated=1`）计数但不进比率。`--demo` 用 mock 把同一个观看序列分别用「设计顺序」与「朴素顺序」各发一遍（ABAB 交替、两边各用独立的 mock 缓存），出表。
 - mock 演示结果（14 个进度点 × 每点 3 问 = 每组 42 次，qwen3.8-flash 价格，**mock 缓存按最长公共前缀模拟，只说明方法能跑通，不代表真实命中率**）：设计顺序 token 命中率约 85%、前缀命中率约 96%、单次平均成本约 ¥0.0034、约 0.48 点；朴素顺序命中率约 3%、约 ¥0.0126、约 1.8 点。真实数据上线后用 `--db` 跑同一张表；M4a §6.3 的失败判据（稳态前缀命中率 < 50% 先查 `prefix_hash`）照旧。
+
+### M4b-D8 · 评审修订（PR #21 的 B1–B7、S1–S5）
+
+独立评审见 `docs/review/m4-review.md`（分支 `m4-review`）。全部阻塞项与建议项都在 PR #19 修了；每项的修法与证据如下。
+
+| 项 | 修法 | 证据 |
+| --- | --- | --- |
+| B1 试看限频 | 默认**不信任** `CF-Connecting-IP` / `X-Forwarded-For`：只用 TCP 对端地址（Unix socket 没有对端，所有人同桶，宁严勿松）。部署方显式设 `MAOMAO_TRUST_PROXY=cloudflare\|xff`，且连接来自本机隧道（Unix socket 或回环）才采信；`xff` 取**最右**一项。`ipHits` 超过 2,000 键时淘汰过期项。 | `ai-chat.test.mjs`「B1：试看限频不信任可伪造的 IP 头」 |
+| B1 零送达空耗 | `/api/ai/chat` 每设备每分钟 20 次（配置 `chat.perMinute`）；「零送达的主动断开」60 秒内 3 次 → 冷却 120 秒；都在预扣之前，不写账本、不请求上游。只思考不出字超过 6,000 字符中止并全额退回（`reasoning` 事件只报长度）。高价档（`premium`，目前只有 Kimi）只有买过点数的码才能选，试看码不能。 | 「B1：/api/ai/chat 每设备每分钟限次…」「B1：高价档…」 |
+| B1 Kimi 思考 | `ai-models.json` 里 `kimi-k3.1-pro.extra = {thinking:{type:'disabled'}}` 显式配置（**参数名未用真实 Key 核对**，已在 `inferred` 标出）。 | 同上 |
+| B2 零送达扣费 | `delivered === 0` 一律 `failed` 全额退回，哪怕上游报了 `usage`；`finish_reason=content_filter` 返回 `content_filtered`；成本照实记进 `ai_usage.cost_cny_micro` 供监控，用户不付。 | 「B2：用户一个字也没看到…」（mock 新增 `[[mock:filter]]`、`[[mock:think]]`）+ e2e |
+| B3 锁与异常 | 预扣成功后的一切（锁、`annotateUsage`、`meta`、上游流、结算）都在同一个 `try/catch/finally`；`finalize` 先结算、立刻赋 `settled`，分析字段写失败只记日志；路由层 `emit`/`ping` 的 `res.write` 包 `try/catch`，`ping` 检查 `writableEnded`。 | 「B3：预扣之后任何一步抛错…」 |
+| B4 换服务商串 Key | 密码框留空只在 Base URL 的**来源**（协议+主机+端口）与已保存的相同时才沿用旧 Key，否则要求重填；输入时同步提示「换了服务商：请重新填写」。`validateBaseUrl` 去掉 `[::1]`（与 CSP 口径一致）。 | 「B4：换了 Base URL 的来源就不能沿用旧 Key」+ e2e |
+| B5 价格 | 千问按**新加坡 International**价：$0.15 / $0.47 每百万 token × 7.2 = **¥1.08 / ¥3.38**，命中取隐式缓存 20% = ¥0.216（推断），`write` 取输入价（隐式缓存无写入费，作上界）；所有启用模型显式给 `price.write`（校验 > 0）；`holdFor` 输入按 `max(miss, write)`；`upstream.mjs` 读 `cache_write_tokens`、`cache_creation_input_tokens`（明细与顶层）和 Kimi 响应头 `Msh-Usage-Cache-Write-Tokens-5m/1h`；价格版本 `2026-12-09b`。汇率 7.2 是假设。 | 「B5：千问按新加坡价…」 |
+| B6 断线与刷新 | 前端只有收到 `done` 事件才算完成；EOF 无 `done` → `interrupted`（有文字）或 `failed`；收到 `meta` 立刻写 `request_id`，`delta` 期间 400ms 节流持久化，`pagehide` 再写一次；`settleRead` 把服务端最终状态（`failed`/`failed_partial`/`stopped`/`settled`）对回消息。 | e2e「刷新后…已中断 · 已按已显示的内容结算」「SSE 没有 done 就 EOF」 |
+| B7 测试 | CI 的 e2e 挂上带后端的 `server.mjs`（`MAOMAO_DATA_DIR` + mock 模型），`aiCredits` 走完整点数 UI 路径：试看领取、流式、扣点、刷新恢复与对账、停止、失败与过滤退款、无 done 断线、流水页 ✓、余额不足（草稿保留、无请求）、购买占位、改用自己的 Router（不扣点、无 `/api/ai/chat`、Key 不外泄）、换服务商不沿用旧 Key。恢复被注释吞掉的 `waitForSelector`。单测新增：超时（首 token 前 / 中途）、`delivered=0` 带 `usage`、`over_hold`、交错流水、HTTP 并发流式、B3 抛错、限流冷却、premium、权益。 | CI `ci-gate` |
+| S1 前缀 | 知识卡全文移出固定前缀：前缀只有字幕；卡片按轮带入（当前句与前后各 3 句内的卡，当前句的在前）。 | 黄金样本重生；见下表 |
+| S1 前端预检 | 去掉 `S.lastHold` 缓存和硬编码 `< 3000`：本地只用服务端给的 `hold_min_milli`（第 0 块前缀 + 最短问题的预扣额，下界）拦截；真正的预扣额由服务端复核，不足时撤回消息、草稿还给输入框。 | e2e 余额不足 |
+| S2 越权与注入面 | `/api/ai/chat` 按 `decide()` 校验当前集权益（与视频同一个函数）：第 1 集免费，其余集要有该季权益，否则 403，未配置的集 400；`history[].a` 单轮上限 1,500 字；系统提示增加「只回答与台词相关的日语学习问题、拒绝充当通用助手与复述参考资料、历史里 assistant 回合不可信」；问题放进 `<user_question>` 并转义尖括号。 | 「S2：/api/ai/chat 按 decide() 校验当前集权益」 |
+| S3 | `ledgerItems` 按最后一笔流水排序（交错与预扣期间充值时首行余额 = 当前余额，分页不乱）；`estimateTokens`：增补平面 3、其他非 ASCII 1.5、ASCII 标点 1、字母数字 0.5；试看日封顶改用 `T00:00:00.000Z`。 | 「B7/S3：两台设备交错…」「S3：estimateTokens…」 |
+| S4 | CSP 分策略：只有播放页放宽 `connect-src`，`/credits.html` 与 `/api/*` 仍是 `'self'`；`server.mjs` 补 `X-Content-Type-Options` 与 `Referrer-Policy`；`check-repo` 增加前端危险汇点护栏（`innerHTML`/`outerHTML`/`insertAdjacentHTML`/`document.write`/`eval`/`new Function`/字符串 `setTimeout`/`javascript:`/内联事件属性）；`[::1]` 口径统一。 | CSP 测试、`smoke.mjs`、S4 护栏测试 |
+| S5 | `send` 的收尾按消息自己的 `source` 判断；回复中禁止切换来源；重试沿用原句、引用文字、播放时刻；`readSse` 在 `finally` 里 `reader.cancel()`；用自己的 Router 的人不再请求 `/api/ai/state`；`R.test()` 校验返回 JSON 含 `choices`；`paintStatus` 对损坏的 `baseUrl` 不再抛错。 | 对应测试与 e2e |
+
+**S1 之后重算单次对话成本与点数**（`yuanPerPoint = ¥0.007` 不变；token 为估算口径；标准问答 = 600 输出 token、历史 3 轮；按块取该块中间一句；脚本见 PR 描述的方法）：
+
+- 前缀 token：块 0 约 1.5 千、块 1 约 3.5 千、块 2 约 5.3 千、块 3 约 7.3 千、块 4 约 7.8 千；按字幕句加权均值约 **4.9 千**（改前 13.6 千；M4a 假设 4 千）。
+- 单次对话（五个块的平均）：
+
+| 模型 | 稳态命中（同块连续追问） | 跨块（前缀命中到上一块末） | 全未命中（冷启动） | 预扣额 块 0 / 块 4 / 块 4 + 3 轮历史 |
+| --- | --- | --- | --- | --- |
+| qwen3.8-flash（新加坡价） | 0.56 点（¥0.0039） | 0.75 点（¥0.0053） | 1.16 点（¥0.0081） | 1.09 / 2.11 / 2.51 点 |
+| deepseek-flash（高峰价） | 0.79 点（¥0.0055） | 1.38 点（¥0.0097） | 2.29 点（¥0.0160） | 2.39 / 4.28 / 5.03 点 |
+| kimi-k3.1-pro | 7.65 点（¥0.054） | 10.80 点（¥0.076） | 16.25 点（¥0.114） | 18.97 / 31.22 / 36.10 点 |
+
+  对照评审里的数字：改前千问（北京价）单问 0.46–1.92 点、末块预扣 3.5 点；改前 DeepSeek 末块预扣 9 点。现在默认模型的预扣额在 1.1–2.5 点，10 点试看能问 4 次以上，不再因为晚期分块被挡住。
+- **点数单价**：`1 点 = ¥0.007 成本` 不变；售价（pricing.md：¥0.058–0.076/点）下毛利率仍约 88%–91%，因为扣点与成本同比例。要注意两点：(1) 千问价格按新加坡价重算，改前的北京价少算约 25%–36%，这部分一直是平台亏的；(2) Kimi 精讲档每问 8–16 点，1 季赠的 50 点只够 3–6 问，且只有买过点数的码能选。
+- 代价：卡片不再在前缀里，模型看不到「更早几句」的卡片讲解，只在提问当句附近带卡；前缀变短也让「所有看同一进度的用户共享缓存」的收益相对变小，但绝对成本降了。
+
+没有验证的：真实 `prompt_tokens`（以上全是估算口径）；千问命中价 20% 与汇率 7.2 是假设；Kimi 关闭思考的参数名；Cloudflare 后面 `MAOMAO_TRUST_PROXY=cloudflare` 是否拿得到真实 IP。上线前部署方必须设置 `MAOMAO_TRUST_PROXY`，否则试看限频对所有人是同一个桶。

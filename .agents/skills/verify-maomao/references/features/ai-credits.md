@@ -6,7 +6,7 @@
 
 - 余额：点数跟激活码走，账本是 `points_ledger`（只追加，余额 = 流水之和，触发器保证不为负）；界面一位小数（小于 0.1 点显示两位），内部整数毫点
 - 换算（全在配置 `server/ai-models.json`）：成本 = Σ 各类 token × 单价（元/百万 token，记高峰价）；`毫点 = ceil(成本元 ÷ 0.007 × 1000)`；预扣额 = 估的输入（×1.1 边际）按未命中价 + 输出上限 1,500 按输出价
-- 试看赠送：第一次提问时 `POST /api/ai/trial` 领 10 点（建内部激活码并绑定本设备、写 `maomao_device` cookie）；全站每天封顶 2,850 点、单 IP 每小时 3 次（内存计数，不写库）
+- 试看赠送：第一次提问时 `POST /api/ai/trial` 领 10 点（建内部激活码并绑定本设备、写 `maomao_device` cookie）；全站每天封顶 2,850 点、单 IP 每小时 3 次（内存计数，不写库）。**IP 默认只取 TCP 对端地址**（Unix socket 上所有人同桶）；部署方设 `MAOMAO_TRUST_PROXY=cloudflare|xff` 并且连接来自本机隧道才采信代理头，否则伪造头可绕过限频
 - 状态与提示：`#ai-balance`「余额 X 点」「预扣中」；余额低于 20 点且够一次提问时的细条（一天最多一次，可关）；余额不足提示 `#ai-notice`（按钮：购买点数 / 改用自己的 Router / 取消）
 - 购买入口：占位。点「购买点数」触发 `document` 上的 `jpl:buy` 事件（`detail.reason`：`insufficient` / `low` / `trial_cap`）；没人 `preventDefault()` 就打开占位对话框 `#buy-dialog`。M3 的购买框监听这个事件并阻止默认行为即可接入
 - 扣费流水页 `/credits.html`：一次 AI 对话合并成一行（预扣、实扣、退回、token、命中缓存、状态）；买入、赠送、退款各一行；每行带「此笔之后余额」，页面把全部变动加起来和余额核对（`#cr-check`「流水合计 = 余额 ✓」）
@@ -26,6 +26,10 @@ AI 面板顶栏的余额与「扣费流水」链接；余额不足时输入框�
 
 ## Gotchas
 
+- 上线必须设 `MAOMAO_TRUST_PROXY`（cloudflared 后面用 `cloudflare`），否则试看限频对所有人是同一个桶（宁严勿松）。测限频时要带 `MAOMAO_TRUST_PROXY` 才会看到不同 IP 头生效；不设时伪造头必须无效（有测试）。
+- 零送达一律全退：内容过滤、纯思考被截断、空回复，哪怕上游报了 `usage`——成本记在 `ai_usage.cost_cny_micro`（`status=failed`）里供监控，`ai-usage-report` 的比率只统计计费行。
+- 预扣额按 `max(未命中价, 写入价)` 计；千问价格是新加坡价（¥1.08 / ¥0.216 / ¥3.38 每百万，命中价与汇率 7.2 是假设）。
+- `ledgerItems` 按每笔最后一条流水排序；多设备交错时页面的「此笔之后余额」才与当前余额一致。
 - `ai_usage` 的 `status` 约束：`holding` 才没有 `charged_milli`；`failed` 的 `charged_milli` 是 0 而不是 NULL。
 - 清扫用 `release`（失败全退），没有单独的 `sweep` 流水类型；5 分钟（`sweepAfterSeconds`）以上的 `holding` 才会被收回。
 - 同一设备同一时刻只受理一条（内存锁）：第二条返回 `busy`，不预扣。进程重启锁自然清空，在途预扣靠清扫收回。

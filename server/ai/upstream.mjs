@@ -10,15 +10,22 @@ const nn = (v) => (Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
 
 // 各家 usage 字段不同：DeepSeek 用 prompt_cache_hit_tokens；千问/Kimi 用 prompt_tokens_details.cached_tokens；写入有 cache_write_tokens 或 cache_creation_input_tokens。
 // 返回 null = 上游没给可用的 usage（调用方改按估算结算）。
-export function normalizeUsage(u, style = 'openai') {
+export function normalizeUsage(u, style = 'openai', headerWrite = 0) {
   if (!u || !Number.isFinite(u.prompt_tokens) || !Number.isFinite(u.completion_tokens)) return null;
   const input = nn(u.prompt_tokens), out = nn(u.completion_tokens);
   const d = u.prompt_tokens_details ?? {};
   let hit = style === 'deepseek' ? nn(u.prompt_cache_hit_tokens) : nn(d.cached_tokens);
-  let write = style === 'deepseek' ? 0 : nn(d.cache_write_tokens ?? d.cache_creation_input_tokens ?? u.cache_creation_input_tokens);
+  // 缓存写入：明细里的 cache_write_tokens / cache_creation_input_tokens，或顶层同名字段，或 Kimi 的响应头（5m + 1h 之和）；取其中最大的一个来源，不叠加
+  let write = style === 'deepseek' ? 0 : Math.max(nn(d.cache_write_tokens ?? d.cache_creation_input_tokens), nn(u.cache_write_tokens), nn(u.cache_creation_input_tokens), nn(headerWrite));
   hit = Math.min(hit, input); write = Math.min(write, input - hit);
   return { input, hit, write, miss: input - hit - write, out, reasoning: nn(u.completion_tokens_details?.reasoning_tokens) };
 }
+
+// Kimi：Msh-Usage-Cache-Write-Tokens-5m / -1h 响应头（流式时 usage 里可能没有写入字段）。
+export const writeTokensFromHeaders = (headers) => {
+  const g = (k) => nn(Number(headers?.get?.(k)));
+  return g('msh-usage-cache-write-tokens-5m') + g('msh-usage-cache-write-tokens-1h');
+};
 
 // 逐块解析 SSE 文本：返回 { events: [string 数据], rest }，事件之间以空行分隔（兼容 \r\n）。
 export function splitSse(buffer) {
@@ -42,6 +49,7 @@ export async function* streamChat({ fetchImpl = globalThis.fetch, baseUrl, apiKe
   } catch { throw new UpstreamError(signal?.aborted ? 'aborted' : 'network', null, signal?.aborted ? 'aborted' : 'network error'); }
   if (!res.ok) { try { await res.body?.cancel(); } catch {} throw new UpstreamError(res.status === 429 ? 'rate_limited' : 'http', res.status, `upstream ${res.status}`); }
   const reader = res.body.getReader(), dec = new TextDecoder();
+  const headerWrite = writeTokensFromHeaders(res.headers);
   let buf = '', finished = false;
   try {
     for (;;) {
@@ -56,9 +64,11 @@ export async function* streamChat({ fetchImpl = globalThis.fetch, baseUrl, apiKe
         if (j.error) throw new UpstreamError('http', nn(j.error.code) || 500, 'upstream stream error');
         const ch = j.choices?.[0];
         const text = ch?.delta?.content;
-        if (typeof text === 'string' && text !== '') yield { type: 'delta', text };   // reasoning_content 不转发
+        if (typeof text === 'string' && text !== '') yield { type: 'delta', text };
+        const rc = ch?.delta?.reasoning_content;
+        if (typeof rc === 'string' && rc !== '') yield { type: 'reasoning', chars: rc.length };   // 思考内容不转发，只报长度，让调用方能限制「只思考不出字」的空耗
         if (ch?.finish_reason) { finished = true; yield { type: 'finish', reason: ch.finish_reason }; }
-        if (j.usage) yield { type: 'usage', usage: normalizeUsage(j.usage, usageStyle) };
+        if (j.usage) yield { type: 'usage', usage: normalizeUsage(j.usage, usageStyle, headerWrite) };
       }
     }
     if (!finished) throw new UpstreamError('protocol', null, 'stream ended early');

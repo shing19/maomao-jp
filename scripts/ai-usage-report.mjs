@@ -61,7 +61,7 @@ export async function demo({ questions = 3, points = 14, model } = {}) {
   const db = openDb(':memory:'); migrate(db);
   const write = process.stdout.write.bind(process.stdout);   // 演示里每个请求都会打一行结构化日志，吞掉，只留报表
   process.stdout.write = (c, ...a) => (/"event":"ai_/.test(String(c)) ? true : write(c, ...a));
-  const mk = () => createAiRuntime({ db, env: {}, cookieOf: () => null, setCookie: () => '', mock: createMockUpstream({ delayMs: 0, cache: true }) });
+  const mk = () => createAiRuntime({ db, env: {}, cookieOf: () => null, setCookie: () => '', mock: createMockUpstream({ delayMs: 0, cache: true }), limits: { perMinute: 1e9, zeroDeliveryAborts: { max: 1e9, windowSeconds: 60, cooldownSeconds: 1 } } });
   const arms = { designed: mk(), naive: mk() };
   const m = model ?? arms.designed.cfg.defaultModel;
   const { code } = issue(db, { seasons: [1], points: 100000 });

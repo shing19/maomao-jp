@@ -24,6 +24,7 @@ export function validateModels(cfg) {
   for (const [key, m] of Object.entries(cfg.models)) {
     if (!m.enabled) continue;
     for (const k of PRICE_KEYS) invariant(Number.isFinite(m.price?.[k]) && m.price[k] >= 0, `模型 ${key} 缺 price.${k}，拒绝启用（防止零价扣费）`);
+    invariant(m.price.write > 0, `模型 ${key} 的 price.write 必须显式给出且大于 0（没有写入费的填未命中价作上界）`);
     invariant(m.price.miss > 0 && m.price.out > 0, `模型 ${key} 的输入/输出价必须大于 0`);
     for (const f of ['baseUrl', 'keyEnv', 'upstreamModel', 'usageStyle', 'provider', 'channel']) invariant(typeof m[f] === 'string' && m[f], `模型 ${key} 缺 ${f}`);
     invariant(['openai', 'deepseek'].includes(m.usageStyle), `模型 ${key} 的 usageStyle 未知`);
@@ -48,10 +49,12 @@ export function milliFromMicro(cfg, micro) {
 export const costMilli = (cfg, model, tokens) => milliFromMicro(cfg, costMicro(model, tokens));
 
 // 预扣额：服务端自己估的输入（带安全边际）按未命中价 + 输出上限按输出价。偏高没关系，结算会退回。
+// 输入按 max(未命中价, 缓存写入价) 计：Kimi 等要单独收缓存写入费的模型，写入价可能高于未命中价，不能少预扣。
 export function holdFor(cfg, model, inputTokensEst) {
   const input = Math.ceil(inputTokensEst * cfg.hold.inputMargin);
   const out = Math.min(cfg.hold.outputTokens, model.maxOutput ?? cfg.hold.outputTokens);
-  return { input, out, milli: Math.max(1, costMilli(cfg, model, { miss: input, out })) };
+  const worst = { ...model, price: { ...model.price, miss: Math.max(model.price.miss, model.price.write) } };
+  return { input, out, milli: Math.max(1, costMilli(cfg, worst, { miss: input, out })) };
 }
 
 // 上游没给 usage（用户中断、连接异常）：输入按全额未命中，输出按已送达字符 × 系数；封顶在预扣额。

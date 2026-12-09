@@ -12,9 +12,10 @@ import { createChatService } from './service.mjs';
 import { createAiRoutes } from './routes.mjs';
 import { sweepStale } from './credits.mjs';
 
-export function createAiRuntime({ db, env = {}, cookieOf, setCookie, rootDir = root, timers = false, mock = createMockUpstream(), pingMs, timeoutMs } = {}) {
+export function createAiRuntime({ db, env = {}, config = null, cookieOf, setCookie, rootDir = root, timers = false, mock = createMockUpstream(), pingMs, timeoutMs, limits = null } = {}) {
   let cfg = loadModels(env.MAOMAO_AI_MODELS);
   if (env.MAOMAO_AI_MODEL) cfg = validateModels({ ...cfg, defaultModel: env.MAOMAO_AI_MODEL });
+  if (limits) cfg = { ...cfg, chat: { ...cfg.chat, ...limits } };   // 测试覆盖限流参数
   const real = new Set(String(env.MAOMAO_AI_REAL ?? '').split(',').map((s) => s.trim()).filter(Boolean));
   const isReal = (key) => real.has('all') || real.has(key);
 
@@ -32,7 +33,7 @@ export function createAiRuntime({ db, env = {}, cookieOf, setCookie, rootDir = r
   }
 
   const service = createChatService({ db, cfg, episodes, upstreamFor, ...(timeoutMs && { timeoutMs }) });
-  const routes = createAiRoutes({ db, cfg, service, cookieOf, setCookie, ...(pingMs && { pingMs }) });
+  const routes = createAiRoutes({ db, cfg, config, service, cookieOf, setCookie, trustProxy: env.MAOMAO_TRUST_PROXY ?? '', ...(pingMs && { pingMs }) });
   const sweep = () => sweepStale(db, cfg.sweepAfterSeconds);
   let timer = null;
   if (timers) { sweep(); timer = setInterval(() => { try { sweep(); } catch (e) { log('ai_sweep_error', { error: e?.name }); } }, 60_000); timer.unref?.(); }
