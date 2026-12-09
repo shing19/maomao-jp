@@ -17,3 +17,9 @@ node_modules/
 .DS_Store
 .env
 .env.*
+
+# Local database files (never commit)
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
