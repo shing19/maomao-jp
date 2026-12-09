@@ -17,11 +17,12 @@ import * as limiter from './ratelimit.mjs';
 const COOKIE = 'maomao_device', VID = 'maomao_vid';   // VID：未绑定时也有的浏览器标识，只用于错误次数限频
 const ORDER_RE = /^\/api\/orders\/([0-9A-HJKMNP-TV-Z]{12})(\/abandon)?$/;
 const MIN = 60_000;
+const DATA_RE = /^\/api\/data\/s([1-9]\d?)\/e(\d{2})\/(subs|cards|zh-top)\.json$/;   // 第 2 集起的字幕、知识卡：和视频同一套权益校验
 const VIDEO_RE = /^\/video\/s([1-9]\d?)\/e(\d{2})\/(h264|hevc)\.mp4$/;
 const JSON_HEAD = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
 
 export const videoPath = (dataDir, season, episode, codec) => path.join(dataDir, 'video', `s${season}`, `e${String(episode).padStart(2, '0')}`, `${codec}.mp4`);
-const cookieNamed = (req, name) => { const m = new RegExp(`(?:^|;\\s*)${name}=([A-Za-z0-9_-]{1,64})`).exec(req.headers.cookie ?? ''); return m ? m[1] : null; };
+const cookieNamed = (req, name) => { const m = new RegExp(`(?:^|;\\s*)${name}=([A-Za-z0-9_-]{1,64})(?=\\s*(?:;|$))`).exec(req.headers.cookie ?? ''); return m ? m[1] : null; };
 const cookieOf = (req) => cookieNamed(req, COOKIE);
 
 // 设备名：「Chrome · macOS」之类，只用来让用户在设备列表里认出哪台
@@ -30,10 +31,12 @@ export function deviceNameFromUa(ua = '') {
   const o = /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : '';
   return o ? `${b} · ${o}` : b;
 }
+// 按字节累计（跨包的多字节 UTF-8 不会被拆坏）；超限不断连，读完后拒绝，调用方才有机会回 413
 const readBody = (req, limit = 4096) => new Promise((resolve, reject) => {
-  let body = '';
-  req.on('data', (c) => { body += c; if (body.length > limit) { req.destroy(); reject(new Error('body too large')); } });
-  req.on('end', () => resolve(body)); req.on('error', reject);
+  const chunks = []; let n = 0, over = false;
+  req.on('data', (c) => { n += c.length; if (n > limit) over = true; else chunks.push(c); });
+  req.on('end', () => (over ? reject(Object.assign(new Error('body too large'), { code: 'E2BIG' })) : resolve(Buffer.concat(chunks).toString('utf8'))));
+  req.on('error', reject);
 });
 const readJson = async (req) => { try { const j = JSON.parse(await readBody(req)); return j !== null && typeof j === 'object' && !Array.isArray(j) ? j : null; } catch { return null; } };
 
@@ -42,7 +45,16 @@ export function createApi({ db, config, dataDir, secureCookie = false, pay = { m
   const known = (p) => p.startsWith('/api/') || p.startsWith('/pay/') || VIDEO_RE.test(p);
   const ctx = { db, config, pay, notifyUrl: `${publicUrl.replace(/\/+$/, '')}/pay/xorpay/notify`, now: clock, onAlert };
   const lim = config.limits;
-  const ipOf = (req) => (trustProxy ? String(req.headers['cf-connecting-ip'] ?? String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim()) : '') || req.socket?.remoteAddress || 'local';
+  // 隧道后面只信 CF-Connecting-IP（X-Forwarded-For 客户端可以伪造）；没设信任时用 socket 对端地址，Unix socket 上没有就都算 'local'（所以生产要设 MAOMAO_TRUST_PROXY=1）
+  const ipOf = (req) => (trustProxy ? String(req.headers['cf-connecting-ip'] ?? '') : '') || req.socket?.remoteAddress || 'local';
+  const publicOrigin = (() => { try { return new URL(publicUrl).origin; } catch { return null; } })();
+  // CSRF：浏览器发的 POST 一定带 Origin（和 Sec-Fetch-Site）；跨站的一律拒。不带 Origin 的是非浏览器客户端（curl、测试），放行——它们拿不到受害者的 cookie
+  const originOk = (req) => {
+    const site = req.headers['sec-fetch-site'], o = req.headers.origin;
+    if (site !== undefined && site !== 'same-origin' && site !== 'none') return false;
+    if (o === undefined) return true;
+    try { const u = new URL(o); return u.host === req.headers.host || u.origin === publicOrigin; } catch { return false; }
+  };
   const ipKey = (req) => limiter.keyOf('ip:' + ipOf(req));
   const limited = (res, r, extra = {}) => sendJson(res, 429, { status: 'limited', retry_after: Math.max(1, Math.ceil(r.retryAfterMs / 1000)), ...extra });
   const sendJson = (res, code, obj, extra = {}) => { res.writeHead(code, { ...JSON_HEAD, ...extra }); res.end(JSON.stringify(obj)); };
@@ -100,9 +112,12 @@ export function createApi({ db, config, dataDir, secureCookie = false, pay = { m
   async function unbindRoute(req, res) {
     const j = await readJson(req);
     if (!j) return sendJson(res, 400, { error: 'bad_request' });
-    const now = clock();
+    const now = clock(), ip = ipKey(req), fu = lim.unbindFailPerIp;
+    const l = limiter.check(db, 'unbind_fail_ip', ip, { max: fu.max, windowMs: fu.windowMinutes * MIN }, now);
+    if (l.limited) return limited(res, l);
     const r = unbindDevice(db, { deviceToken: cookieOf(req), code: j.code, rebind: config.rebind, now });
-    audit(db, { action: 'unbind', outcome: r.status, codeId: r.codeId ?? null, ipHash: ipKey(req), now });
+    if (r.status === 'invalid') limiter.record(db, 'unbind_fail_ip', ip, now);   // 只记失败：既防猜码，也防把 audit_log 写爆
+    audit(db, { action: 'unbind', outcome: r.status, codeId: r.codeId ?? null, ipHash: ip, now });
     if (r.status === 'ok') return sendJson(res, 200, { status: 'ok' }, { 'set-cookie': clearCookie() });
     if (r.status === 'limited') return limited(res, r, { reason: 'rebind' });
     sendJson(res, 400, { status: 'invalid' });   // 没绑定、码不对：同一个回答
@@ -114,12 +129,12 @@ export function createApi({ db, config, dataDir, secureCookie = false, pay = { m
     if (!j) return sendJson(res, 400, { error: 'bad_request' });
     const now = clock(), ip = ipKey(req), rp = lim.recoverPerIp;
     const l = limiter.check(db, 'recover_ip', ip, { max: rp.max, windowMs: rp.windowMinutes * MIN }, now);
-    if (l.limited) return limited(res, l);
+    if (l.limited) { audit(db, { action: 'recover', outcome: 'ip_limited', ipHash: ip, now }); return limited(res, l); }
     limiter.record(db, 'recover_ip', ip, now);   // 找回是敏感操作：每次尝试（无论对错）都计入 IP 额度
     const { set } = vidOf(req);
-    const r = recoverByOrder(db, { orderNo: j.order_no, deviceToken: cookieOf(req), deviceName: deviceNameFromUa(req.headers['user-agent']), cooldownMs: lim.recoverPerOrderCooldownHours * 3600_000, now });
-    const orderNo = typeof j.order_no === 'string' ? j.order_no.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 12) : null;
-    audit(db, { action: 'recover', outcome: r.status, orderNo: r.status === 'not_found' ? null : orderNo, codeId: r.codeId ?? null, ipHash: ip, detail: r.status === 'ok' ? { removedDevices: r.removedDevices } : null, now });
+    const r = recoverByOrder(db, { orderNo: j.order_no, deviceToken: cookieOf(req), deviceName: deviceNameFromUa(req.headers['user-agent']), cooldownMs: lim.recoverPerOrderCooldownHours * 3600_000, rebind: config.rebind, now });
+    // 审计里的订单号用规范化后的（输入的 O/I/L 已按 Crockford 规则换成 0/1），不存输入原串
+    audit(db, { action: 'recover', outcome: r.status, orderNo: r.orderNo ?? null, codeId: r.codeId ?? null, ipHash: ip, detail: r.status === 'ok' ? { removedDevices: r.removedDevices } : null, now });
     if (r.status === 'ok') return sendJson(res, 200, { status: 'ok', code: r.code, seasons: entitledSeasons(db, r.codeId) }, { 'set-cookie': [setCookie(r.deviceToken), ...set] });
     if (r.status === 'limited') return limited(res, r, { reason: 'order_cooldown' });
     sendJson(res, 404, { status: 'not_found' }, set.length ? { 'set-cookie': set } : {});   // 订单不存在、未付款、已退款：同一个回答
@@ -129,7 +144,11 @@ export function createApi({ db, config, dataDir, secureCookie = false, pay = { m
     const j = await readJson(req);
     if (!j) return sendJson(res, 400, { error: 'bad_request' });
     const reuse = j.reuse && typeof j.reuse === 'object' ? { orderNo: j.reuse.orderNo, token: j.reuse.token } : null;
+    const now = clock(), ip = ipKey(req), lo = lim.orderPerIp;
+    const l = limiter.check(db, 'order_ip', ip, { max: lo.max, windowMs: lo.windowMinutes * MIN }, now);   // 每个新建订单都会向 XorPay 下单：不限频会被拿来打爆通道、撑大 orders 表
+    if (l.limited) return limited(res, l);
     const r = await createCheckout(ctx, { plan: j.plan, season: j.season, pack: j.pack, reuse, deviceToken: cookieOf(req) });
+    if (!r.reused && r.status !== 'rejected') limiter.record(db, 'order_ip', ip, now);   // 复用已有订单与被拒的请求（没碰通道）不计额度
     if (r.status === 'unavailable') return sendJson(res, 503, { status: 'unavailable' });
     if (r.status === 'rejected') return sendJson(res, r.error === 'already_unlocked' || r.error === 'not_for_sale' ? 409 : 400, { status: 'rejected', error: r.error });
     sendJson(res, 200, r);
@@ -167,6 +186,23 @@ export function createApi({ db, config, dataDir, secureCookie = false, pay = { m
     for (let y = 0; y < 21; y++) for (let x = 0; x < 21; x++) { h = (h * 1103515245 + 12345) >>> 0; const finder = (x < 7 && y < 7) || (x > 13 && y < 7) || (x < 7 && y > 13); if (finder ? (x % 14 === 0 || y % 14 === 0 || x % 14 === 6 || y % 14 === 6 || ((x % 14) > 1 && (x % 14) < 5 && (y % 14 > 1) && (y % 14 < 5))) : (h >>> 16) & 1) cells += `<rect x="${x + 2}" y="${y + 2}" width="1" height="1"/>`; }
     res.writeHead(200, { 'content-type': 'image/svg+xml', 'cache-control': 'no-store' });
     res.end(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 25 27" width="200" height="216"><rect width="25" height="27" fill="#fff"/><g fill="#111">${cells}</g><text x="12.5" y="25.6" font-size="2.2" text-anchor="middle" fill="#b00" font-family="sans-serif">模拟二维码 · 非真实支付</text></svg>`);
+  }
+
+  // 第 2 集起的字幕与知识卡（M1 批产数据放在 $MAOMAO_DATA_DIR/data/s<季>/e<集>/{subs,cards,zh-top}.json，不进仓库、不进静态白名单）：
+  // 权益校验和视频完全一样，没有权益 403（先判权益，文件在不在不泄露）；有权益但文件还没做 404
+  function serveData(req, res, p) {
+    const [, s, e, name] = DATA_RE.exec(p);
+    const verdict = decide(db, config, { deviceToken: cookieOf(req), season: +s, episode: +e });
+    if (!verdict.allowed) {
+      const code = verdict.reason === 'not_found' ? 404 : 403;
+      res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, no-store', vary: 'Cookie' });
+      return res.end(JSON.stringify({ error: code === 404 ? 'not_found' : 'locked' }));
+    }
+    fs.readFile(path.join(dataDir, 'data', `s${+s}`, `e${e}`, `${name}.json`), (err, buf) => {
+      if (err) { res.writeHead(404, { 'cache-control': 'private, no-store', vary: 'Cookie' }); return res.end(); }
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': verdict.reason === 'free' ? 'private, max-age=3600' : 'private, no-cache', vary: 'Cookie' });
+      res.end(req.method === 'HEAD' ? undefined : buf);
+    });
   }
 
   function serveVideo(req, res, p) {
@@ -209,6 +245,11 @@ export function createApi({ db, config, dataDir, secureCookie = false, pay = { m
     if (!isApi && !isVideo) return false;
     const get = req.method === 'GET' || req.method === 'HEAD';
     try {
+      if (req.method === 'POST' && p.startsWith('/api/')) {   // 写接口：只收同源的 JSON（/pay/xorpay/notify 是通道服务器发的表单，不在此列）
+        if (!originOk(req)) return sendJson(res, 403, { error: 'bad_origin' }), true;
+        if (!/^application\/json\s*(;|$)/i.test(req.headers['content-type'] ?? '')) return sendJson(res, 415, { error: 'unsupported_media_type' }), true;
+      }
+      if (DATA_RE.test(p)) { if (!get) { res.writeHead(405, { allow: 'GET, HEAD' }); res.end(); } else serveData(req, res, p); return true; }
       if (isVideo) { if (!get) { res.writeHead(405, { allow: 'GET, HEAD' }); res.end(); } else serveVideo(req, res, p); return true; }
       if (p === '/api/health' && get) health(res);
       else if (p === '/api/catalog' && get) catalog(res);
@@ -219,7 +260,8 @@ export function createApi({ db, config, dataDir, secureCookie = false, pay = { m
       else if (p === '/api/orders' && req.method === 'POST') run(createOrderRoute(req, res), res, p);
       else if (ORDER_RE.test(p)) {
         const [, orderNo, tail] = ORDER_RE.exec(p);
-        if (!tail && get) run(pollRoute(req, res, orderNo), res, p);
+        if (!tail && req.method === 'GET') run(pollRoute(req, res, orderNo), res, p);   // 只有 GET：领取有写副作用，HEAD / 预取不能消耗一次性领取
+        else if (!tail && req.method === 'HEAD') { res.writeHead(405, { allow: 'GET' }); res.end(); }
         else if (tail && req.method === 'POST') { abandon(ctx, { orderNo, orderToken: req.headers['x-order-token'] }); sendJson(res, 200, { status: 'ok' }); }
         else sendJson(res, 404, { error: 'not_found' });
       }

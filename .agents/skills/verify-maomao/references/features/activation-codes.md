@@ -33,3 +33,8 @@
 - 激活码、订单令牌、设备令牌不进日志与审计（测试检查了 stdout 与 `audit_log`）；截图和 PR 里也不要出现真实码——开发预览的码是假数据，也不要贴。
 - 数字（3 台、30 天 3 次、60 天、5/15 分钟、20/小时、10/小时、24 小时）都是配置，待 Shing 确认，别写进代码。
 - 找回不占换绑次数，也不看设备上限：它把旧码的设备全部移除。
+- 领取可重试（评审 B5）：码与首个设备令牌由订单令牌推出，首次领取后 30 分钟内同一订单令牌再取得到**同一个码**；窗口过后、码被找回换掉后不再有明文，页面要引导找回，**不要删 `jpl.order`**（它的订单号是找回的凭据）。只有 `GET /api/orders/<订单号>` 会领取，HEAD 回 405——给这个路由加任何「只读」动词前先想想会不会触发领取。
+- 切换激活码（评审 B2）：`activate` / 领取 / 找回三条路径都经 `retireOnSwitch`，原码没额度就保留原绑定；改任何一条都要三条一起测（`paywall.test.mjs` 的 B2 用例）。
+- 权益按订单记录（评审 B1）：`entitlement_grants` 是真相，`entitlements` 是汇总（`recomputeEntitlement`）；直接改 `entitlements` 会在下次重算时被冲掉。
+- 写接口只收同源的 `application/json`（B7）：手工 `curl` 要带 `-H 'content-type: application/json'`；浏览器之外的客户端不带 Origin 会放行。
+- 第 2 集起的字幕与知识卡走 `/api/data/s<季>/e<集>/…`，权益校验同视频；数据放 `$MAOMAO_DATA_DIR/data/`，**不要**加进 `deploy/site-files.json`。

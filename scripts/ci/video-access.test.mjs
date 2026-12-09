@@ -15,19 +15,7 @@ import { issue } from '../../server/admin.mjs';
 import { generateCode } from '../../server/store.mjs';
 
 
-// 全程走 Unix socket、不碰 TCP 端口：既不会和别的进程抢端口，也能在禁止回环连接的开发机上跑。
-// base 形如 `<socket 路径>#`，shim 和 fetch 一样用 `base + 路径` 拼地址，只实现用到的那部分。
-const sockDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-sock-'));
-let sockN = 0;
-const newSock = () => path.join(sockDir, `s${sockN++}.sock`);
-const fetch = (url, { method = 'GET', headers = {}, body } = {}) => new Promise((resolve, reject) => {
-  const i = url.indexOf('#');
-  const req = http.request({ socketPath: url.slice(0, i), path: url.slice(i + 1), method, headers }, (res) => {
-    const chunks = []; res.on('data', (c) => chunks.push(c));
-    res.on('end', () => { const buf = Buffer.concat(chunks); resolve({ status: res.statusCode, headers: { get: (k) => { const v = res.headers[k.toLowerCase()]; return v === undefined ? null : Array.isArray(v) ? v.join(', ') : v; } }, arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length), json: async () => JSON.parse(buf.toString()) }); });
-  });
-  req.on('error', reject); req.end(body);
-});
+import { fetch, newSock } from './uds.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SIZE = 50_000;

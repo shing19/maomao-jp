@@ -30,7 +30,7 @@ class Browser {
   async req(method, p, { json, form, headers = {} } = {}) {
     const cookie = [...this.jar].map(([k, v]) => `${k}=${v}`).join('; ');
     const body = json !== undefined ? JSON.stringify(json) : form ? new URLSearchParams(form).toString() : undefined;
-    const r = await fetch(this.app.base + p, { method, body, headers: { 'user-agent': UA, 'cf-connecting-ip': this.ip, ...(cookie && { cookie }), ...(form && { 'content-type': 'application/x-www-form-urlencoded' }), ...headers } });
+    const r = await fetch(this.app.base + p, { method, body, headers: { 'user-agent': UA, 'cf-connecting-ip': this.ip, ...(cookie && { cookie }), ...(form ? { 'content-type': 'application/x-www-form-urlencoded' } : method === 'POST' ? { 'content-type': 'application/json' } : {}), ...headers } });
     for (const c of r.headers.getSetCookie()) { const [kv, ...attrs] = c.split('; '); const [k, v] = [kv.slice(0, kv.indexOf('=')), kv.slice(kv.indexOf('=') + 1)]; if (attrs.includes('Max-Age=0')) this.jar.delete(k); else this.jar.set(k, v); }
     const text = Buffer.from(await r.arrayBuffer()).toString();
     let j = null; try { j = JSON.parse(text); } catch { /* 不是 JSON */ }
@@ -92,9 +92,12 @@ test('【内容1 / 激活1】买单季：建单 → 回调 → 轮询领取，�
   const dump = JSON.stringify(['orders', 'codes', 'devices', 'entitlements', 'points_ledger', 'audit_log'].map((t) => app.db.prepare(`SELECT * FROM ${t}`).all()));
   assert.ok(!dump.includes(plain(p.json.code)) && !dump.includes(p.json.code) && !dump.includes(b.order?.token ?? '~'));
   assert.equal(app.db.prepare('SELECT code_hash FROM codes').get().code_hash, hashCode(plain(p.json.code)));
-  // 再轮询：已领取，不再返回明文
+  // 再轮询（窗口内）：同一个码、同一个设备令牌（B5：响应丢了可以安全重取）；窗口过后：不再有明文
   const again = await b.poll({ orderNo: c.json.orderNo, token: c.json.orderToken });
-  assert.deepEqual([again.json.status, again.json.fresh, again.json.code], ['claimed', false, null]);
+  assert.deepEqual([again.json.status, again.json.replay, again.json.code], ['claimed', true, p.json.code]);
+  app.clock.t += 31 * MIN;
+  const late = await b.poll({ orderNo: c.json.orderNo, token: c.json.orderToken });
+  assert.deepEqual([late.json.status, late.json.fresh, late.json.code, late.json.alreadyClaimed], ['claimed', false, null, true]);
 }));
 
 test('【激活1】同一订单被确认很多次（回调重发 ×5、回调后轮询、刷新、补偿查单）：只有一个码、一次权益、一笔点数', withApp({}, async (app) => {
@@ -344,16 +347,20 @@ test('【激活2】两台设备同时抢最后一个空位（并发请求）：�
   }
 }));
 
-test('【激活2】两个数据库连接（两个进程）同时抢最后一个位：BEGIN IMMEDIATE 保证恰好一个成功', async () => {
-  const { activate } = await import('../../server/store.mjs');
+test('【激活2】真并发：8 个独立进程同一时刻抢同一个码的最后一个空位，恰好 1 个成功、7 个得到设备已满，库里恰好 2 个绑定', async () => {
+  const { raceActivate } = await import('./race.mjs');
   const { issue } = await import('../../server/admin.mjs');
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'maomao-two-')), 'x.sqlite');
-  const d1 = openDb(file), d2 = openDb(file); migrate(d1);
-  const { code } = issue(d1, { seasons: [1] });
-  activate(d1, { code, deviceLimit: 2 });
-  const r = [activate(d1, { code, deviceLimit: 2 }), activate(d2, { code, deviceLimit: 2 })].map((x) => x.status).sort();
-  assert.deepEqual(r, ['full', 'ok']);
-  d1.close(); d2.close();
+  const { activate } = await import('../../server/store.mjs');
+  for (let round = 0; round < 3; round++) {   // 多跑几轮：竞态不是每次都触发
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'maomao-race-')), 'x.sqlite');
+    const db = openDb(file); migrate(db);
+    const { code } = issue(db, { seasons: [1] });
+    assert.equal(activate(db, { code, deviceLimit: 2 }).status, 'ok');
+    const res = await raceActivate({ file, code, limit: 2, n: 8 });
+    assert.deepEqual(res.map((r) => r.status).sort(), ['full', 'full', 'full', 'full', 'full', 'full', 'full', 'ok'], `第 ${round} 轮`);
+    assert.equal(n(db, 'SELECT COUNT(*) n FROM devices WHERE removed_at IS NULL'), 2);
+    db.close();
+  }
 });
 
 test('【激活2】超设备上限：第 4 台得到设备列表（无令牌）；选一台移除后激活成功，被移除的那台立刻失效', withApp({}, async (app) => {
@@ -367,8 +374,7 @@ test('【激活2】超设备上限：第 4 台得到设备列表（无令牌）�
   const victim = full.json.devices[1].id;
   const ok = await d.activate(code, { remove_device_id: victim });
   assert.equal(ok.status, 200);
-  const gone = [a, b, c].filter(async () => true);
-  const states = await Promise.all(gone.map((x) => x.video(1, 2)));
+  const states = await Promise.all([a, b, c].map((x) => x.video(1, 2)));
   assert.deepEqual(states.sort(), [206, 206, 403], '恰好被移除的那台失效');
   assert.equal(n(app.db, 'SELECT COUNT(*) n FROM devices WHERE removed_at IS NULL'), 3);
   assert.equal(await d.video(1, 2), 206);
@@ -464,11 +470,11 @@ test('60 天没用过的绑定自动释放，不计换绑；/api/me 访问会刷
   assert.equal(await a.video(1, 2), 206); assert.equal(await b.video(1, 2), 403);
 }));
 
-test('这台浏览器原来绑着别的码，再输入另一个码：原来的绑定被释放（计入原码的换绑），不会同时占两个位置', withApp({}, async (app) => {
+test('【B2】这台浏览器原来绑着别的码，再输入另一个码：原码还有换绑额度才释放（计一次），额度用完就保留原绑定——不能靠切码腾位', withApp({}, async (app) => {
   const x = await issueCode(app), y = await issueCode(app);
   const b = app.browser(); await b.activate(x.code); await b.activate(y.code);
-  assert.deepEqual(await Promise.all([n(app.db, 'SELECT COUNT(*) n FROM devices WHERE code_id = 1 AND removed_at IS NULL'), n(app.db, 'SELECT COUNT(*) n FROM devices WHERE code_id = 2 AND removed_at IS NULL')]), [0, 1]);
-  assert.equal(n(app.db, "SELECT COUNT(*) n FROM devices WHERE code_id = 1 AND removed_reason = 'self'"), 1);
+  assert.deepEqual([n(app.db, 'SELECT COUNT(*) n FROM devices WHERE code_id = 1 AND removed_at IS NULL'), n(app.db, 'SELECT COUNT(*) n FROM devices WHERE code_id = 2 AND removed_at IS NULL')], [0, 1], '额度够：释放原绑定');
+  assert.equal(n(app.db, "SELECT COUNT(*) n FROM devices WHERE code_id = 1 AND removed_reason = 'self'"), 1, '并计入原码的换绑');
 }));
 
 // ---------- 订单号找回（D12） ----------
@@ -643,3 +649,349 @@ test('server.mjs 真实入口：配了数据目录页面才启用付费墙（met
     assert.equal((await get(plain.base, '/api/catalog')).r.status, 404);
   } finally { plain.stop(); }
 });
+
+// =====================================================================================================
+// M3 评审修复（docs/review/m3-review.md B1–B8、R1–R5）的回归测试。每条在修复前都会红。
+// =====================================================================================================
+import { sweepTick, apiFromEnv } from '../../server/index.mjs';
+import { raiseAlert } from '../../server/payments/alerts.mjs';
+
+const idOf = async (x) => (await x.me()).devices.find((d) => d.current).id;
+// 把一个码绑满 3 台，再用「设备已满时移除别的设备」把换绑额度（30 天 3 次）用完；keep 是不能被移除的那台浏览器。返回仍绑定的浏览器
+async function bindAndExhaust(app, code, ipBase, keep = null) {
+  const bound = [], ids = [];
+  const add = async (x) => { bound.push(x); ids.push(await idOf(x)); };
+  if (keep) await add(keep);
+  for (let i = 0; bound.length < 3; i++) { const x = app.browser(`${ipBase}.${i + 1}`); assert.equal((await x.activate(code)).status, 200); await add(x); }
+  const keepId = keep ? ids[0] : null;
+  for (let i = 0; i < 3; i++) {
+    const nb = app.browser(`${ipBase}.${20 + i}`);
+    const full = await nb.activate(code); assert.equal(full.status, 409);
+    const victim = full.json.devices.find((d) => d.id !== keepId);
+    assert.equal((await nb.activate(code, { remove_device_id: victim.id })).status, 200);
+    const at = ids.indexOf(victim.id); bound.splice(at, 1); ids.splice(at, 1); await add(nb);
+  }
+  return bound;
+}
+const activeDevices = (app, codeId) => n(app.db, 'SELECT COUNT(*) n FROM devices WHERE code_id = ? AND removed_at IS NULL', codeId);
+const codeIdOf = (app, code) => app.db.prepare('SELECT id FROM codes WHERE code_hash = ?').get(hashCode(plain(code))).id;
+
+test('【B1】权益按订单记录：单季 + 通票，退通票不撤销单季；先退单季，通票里的同一季仍然有效；全退后才回到仅试看', withApp({ config: cfg({ passEnabled: true }) }, async (app) => {
+  const b = app.browser();
+  await b.buy(); const pass = await b.buy({ plan: 'pass' });
+  assert.equal(n(app.db, 'SELECT COUNT(*) n FROM entitlement_grants'), 4, '单季 1 行 + 通票 3 行');
+  assert.equal((await adminRefund(app.db, app.pay.channel, { orderNo: pass.orderNo })).status, 'refunded');
+  assert.deepEqual((await b.me()).seasons, [{ season: 1, status: 'active' }], '退通票：第 1 季是另一单买的，仍然有效；预付的第 2、3 季随通票撤销');
+  assert.equal(await b.video(1, 2), 206);
+  const b2 = app.browser('10.40.0.2'), s1b = await b2.buy(), pass2 = await b2.buy({ plan: 'pass' });
+  await adminRefund(app.db, app.pay.channel, { orderNo: s1b.orderNo });
+  assert.deepEqual((await b2.me()).seasons.map((x) => [x.season, x.status]), [[1, 'active'], [2, 'prepaid'], [3, 'prepaid']], '先退单季：通票里的第 1 季还在');
+  assert.equal(await b2.video(1, 2), 206);
+  await adminRefund(app.db, app.pay.channel, { orderNo: pass2.orderNo });
+  assert.equal(await b2.video(1, 2), 403, '两单都退了才回到仅试看');
+}));
+
+test('【B1】同一季重复付款（两个标签页各建一单都付了）：两笔都入账不覆盖，记审计并告警；退哪一笔都不会误撤另一笔的权益', withApp({}, async (app) => {
+  const two = async (b) => {
+    await b.buy({ plan: 'points', pack: 0 });   // 先激活，之后两张单都挂在这个码上
+    const o1 = await b.checkout({ plan: 'season', season: 1 }), t1 = { orderNo: o1.json.orderNo, token: o1.json.orderToken };
+    b.order = null; const o2 = await b.checkout({ plan: 'season', season: 1 }), t2 = { orderNo: o2.json.orderNo, token: o2.json.orderToken };
+    assert.notEqual(t1.orderNo, t2.orderNo);
+    await b.pay(t1); await b.pay(t2);
+    return [t1, t2];
+  };
+  const b = app.browser(); const [, second] = await two(b);
+  assert.equal(n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE outcome = 'duplicate_season_payment'"), 1);
+  assert.ok(activeAlerts(app.db).some((a) => a.kind === 'payment_anomaly' && a.message.includes('重复付款')));
+  await adminRefund(app.db, app.pay.channel, { orderNo: second.orderNo });
+  assert.equal(await b.video(1, 2), 206, '退第二笔：第一笔的权益还在');
+  const c = app.browser('10.41.0.1'); const [first] = await two(c);
+  await adminRefund(app.db, app.pay.channel, { orderNo: first.orderNo });
+  assert.equal(await c.video(1, 2), 206, '退第一笔：第二笔的权益还在');
+}));
+
+test('【B2】切换激活码的三条路径（输入码 / 领取订单 / 订单号找回）都走原码的换绑额度：额度用完，原绑定保留，腾不出位', withApp({}, async (app) => {
+  // 路径 1：activate。原码额度用完后，原设备去激活另一个码，原码仍然占满 3 个位
+  const A = await issueCode(app), B = await issueCode(app);
+  const boundA = await bindAndExhaust(app, A.code, '10.50.0');
+  assert.equal((await boundA[0].activate(B.code)).status, 200);
+  assert.equal(activeDevices(app, codeIdOf(app, A.code)), 3, 'activate：原绑定保留');
+  assert.equal((await app.browser('10.50.9.9').activate(A.code)).status, 409, '第 4 台仍然进不去');
+  // 路径 2：领取。浏览器 f 先建单（当时没激活）、付款，再激活到码 C 的最后一个位，C 的额度用完后 f 才去领取新码
+  const C = await issueCode(app);
+  const f = app.browser('10.51.0.1'); await f.checkout({ plan: 'season', season: 1 }); await f.pay();
+  await f.activate(C.code);
+  await bindAndExhaust(app, C.code, '10.51.1', f);
+  const cId = codeIdOf(app, C.code), before = activeDevices(app, cId);
+  const claimed = await f.poll(); assert.equal(claimed.json.fresh, true);
+  assert.equal(activeDevices(app, cId), before, 'claim：额度用完，f 在 C 上的绑定不被释放');
+  assert.equal((await app.browser('10.51.9.9').activate(C.code)).status, 409);
+  // 路径 3：找回。浏览器 g 绑在码 D 上、D 的额度用完，g 用另一个码 E 的订单号找回
+  const D = await issueCode(app);
+  const g = app.browser('10.52.0.1'); await g.activate(D.code);
+  await bindAndExhaust(app, D.code, '10.52.1', g);
+  const E = await app.browser('10.52.2.1').buy();
+  const dId = codeIdOf(app, D.code), beforeD = activeDevices(app, dId);
+  assert.equal((await g.recover(E.orderNo)).status, 200);
+  assert.equal(activeDevices(app, dId), beforeD, 'recover：额度用完，g 在 D 上的绑定不被释放');
+  assert.equal((await app.browser('10.52.9.9').activate(D.code)).status, 409);
+}));
+
+test('【B3】退款防重：网络错误 / 网关 5xx → 结果未知并锁住，再跑只会被拒、不会再发请求；通道明确拒绝才删占位可重试；--manual 收尾；两个人同时跑只发一次', withApp({}, async (app) => {
+  const calls = () => app.pay.fake.calls('/api/refund/').length;
+  const state = (no) => app.db.prepare("SELECT status FROM payment_events WHERE order_no = ? AND kind = 'refund'").get(no)?.status ?? null;
+  const a = await app.browser('10.60.0.1').buy();
+  app.pay.fake.failNetwork.add('/api/refund');
+  const r1 = await adminRefund(app.db, app.pay.channel, { orderNo: a.orderNo });
+  assert.equal(r1.status, 'unknown'); assert.equal(state(a.orderNo), 'unknown'); assert.equal(calls(), 1);
+  app.pay.fake.failNetwork.clear();
+  const r2 = await adminRefund(app.db, app.pay.channel, { orderNo: a.orderNo });
+  assert.deepEqual([r2.status, r2.lock], ['locked', 'unknown']); assert.equal(calls(), 1, '锁住：没有第二次请求');
+  assert.equal(app.db.prepare('SELECT status FROM orders WHERE order_no = ?').get(a.orderNo).status, 'claimed');
+  const r3 = await adminRefund(app.db, app.pay.channel, { orderNo: a.orderNo, manual: true });
+  assert.equal(r3.status, 'refunded'); assert.equal(state(a.orderNo), 'manual'); assert.equal(calls(), 1);
+  const b = await app.browser('10.60.0.2').buy();   // 网关 502（HTTP 非 2xx）同样是未知，不是「明确失败」
+  app.pay.fake.httpStatus.set('refund', 502);
+  assert.equal((await adminRefund(app.db, app.pay.channel, { orderNo: b.orderNo })).status, 'unknown');
+  app.pay.fake.httpStatus.clear();
+  assert.equal((await adminRefund(app.db, app.pay.channel, { orderNo: b.orderNo })).status, 'locked');
+  const c = await app.browser('10.60.0.3').buy();   // 通道明确拒绝（HTTP 200 + order_error）：删占位，带中文提示，可以重试
+  app.pay.fake.refundStatus = 'order_error';
+  const f = await adminRefund(app.db, app.pay.channel, { orderNo: c.orderNo });
+  assert.deepEqual([f.status, f.code], ['failed', 'order_error']); assert.match(f.hint, /人工退/); assert.equal(state(c.orderNo), null);
+  app.pay.fake.refundStatus = null;
+  assert.equal((await adminRefund(app.db, app.pay.channel, { orderNo: c.orderNo })).status, 'refunded'); assert.equal(state(c.orderNo), 'succeeded');
+  const d = await app.browser('10.60.0.4').buy();   // 通道已退、本站状态没写成（进程在中间退出）：再跑只补本站状态，不再发请求
+  app.db.prepare("INSERT INTO payment_events (order_no, kind, status, created_at, updated_at) VALUES (?, 'refund', 'succeeded', 'x', 'x')").run(d.orderNo);
+  const before = calls();
+  assert.equal((await adminRefund(app.db, app.pay.channel, { orderNo: d.orderNo })).status, 'refunded'); assert.equal(calls(), before);
+  const e = await app.browser('10.60.0.5').buy(); const before2 = calls();   // 两个人同时跑
+  const both = await Promise.all([adminRefund(app.db, app.pay.channel, { orderNo: e.orderNo }), adminRefund(app.db, app.pay.channel, { orderNo: e.orderNo })]);
+  assert.deepEqual(both.map((x) => x.status).sort(), ['locked', 'refunded']); assert.equal(calls(), before2 + 1, '只向 XorPay 发了一次');
+  assert.ok(n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE action = 'refund'") >= 5);
+}));
+
+test('【B4】回调里多字节 UTF-8 / 超长 / 非十六进制的签名：400 而不是 500', withApp({}, async (app) => {
+  const b = app.browser(); const c = await b.checkout({ plan: 'season', season: 1 });
+  const good = app.pay.fake.pay(c.json.orderNo);
+  for (const sign of ['中'.repeat(32), '中'.repeat(11), 'é'.repeat(32), 'g'.repeat(32), '0'.repeat(64), '\u0000'.repeat(32)]) assert.equal((await app.notify({ ...good, sign })).status, 400, JSON.stringify(sign).slice(0, 12));
+  assert.equal(n(app.db, "SELECT COUNT(*) n FROM orders WHERE status != 'created'"), 0);
+  assert.equal((await app.notify(good)).status, 200);
+}));
+
+test('【B5】HEAD / 预取不会消耗一次性领取：HEAD 回 405，订单仍是已付款待领取，之后 GET 照常领到码', withApp({}, async (app) => {
+  const b = app.browser(); const c = await b.checkout({ plan: 'season', season: 1 }); await b.pay();
+  const head = await b.req('HEAD', `/api/orders/${c.json.orderNo}`, { headers: { 'x-order-token': c.json.orderToken } });
+  assert.equal(head.status, 405);
+  assert.equal(app.db.prepare('SELECT status FROM orders').get().status, 'paid', 'HEAD 没有触发领取');
+  const got = await b.poll(); assert.equal(got.json.fresh, true); assert.ok(got.json.code);
+}));
+
+test('【B5】领取响应丢了可以安全重取：窗口内同一订单令牌得到同一个码和同一个设备令牌（两个标签页并发也一样）；窗口过后只能找回；设备被解绑后重取不再绑定；找回后不能再推出旧码', withApp({}, async (app) => {
+  const b = app.browser(); const c = await b.checkout({ plan: 'season', season: 1 }); await b.pay();
+  const [p1, p2] = await Promise.all([b.poll(), b.poll()]);   // 两个标签页并发：同一个码，只有一个设备绑定
+  assert.equal(p1.json.code, p2.json.code); assert.ok(p1.json.code);
+  assert.equal(activeDevices(app, 1), 1);
+  const lost = app.browser('10.70.0.2'); const again = await lost.poll({ orderNo: c.json.orderNo, token: c.json.orderToken });   // 「响应丢了」：没有 cookie 的上下文用同一个订单令牌再取
+  assert.deepEqual([again.json.code, again.json.replay], [p1.json.code, true]);
+  assert.equal(await lost.video(1, 2), 206, '重取时拿到同一个设备令牌 cookie，立即可看');
+  assert.equal(activeDevices(app, 1), 1, '没有多占一个设备位'); assert.equal(n(app.db, 'SELECT COUNT(*) n FROM codes'), 1);
+  assert.equal((await lost.unbind(p1.json.code)).status, 200);   // 设备被解绑后重取：给码，但不再偷偷绑定
+  const after = await app.browser('10.70.0.3').poll({ orderNo: c.json.orderNo, token: c.json.orderToken });
+  assert.equal(after.json.code, p1.json.code); assert.equal(after.headers.get('set-cookie'), null); assert.equal(activeDevices(app, 1), 0);
+  assert.equal((await app.browser('10.70.0.4').poll({ orderNo: c.json.orderNo, token: 'x'.repeat(22) })).status, 404, '订单令牌不对：拿不到');
+  app.clock.t += 31 * MIN;   // 窗口过后：不再有明文
+  const late = await app.browser('10.70.0.5').poll({ orderNo: c.json.orderNo, token: c.json.orderToken });
+  assert.deepEqual([late.json.code, late.json.alreadyClaimed, late.json.attached], [null, true, false]);
+  const x = app.browser('10.70.1.0'); const o = await x.checkout({ plan: 'season', season: 1 }); await x.pay(); const first = await x.poll();   // 找回之后（码已轮换）：窗口内也推不出旧码
+  assert.ok(first.json.code);
+  assert.equal((await app.browser('10.70.1.1').recover(o.json.orderNo)).status, 200);
+  const afterRecover = await app.browser('10.70.1.2').poll({ orderNo: o.json.orderNo, token: o.json.orderToken });
+  assert.deepEqual([afterRecover.json.code, afterRecover.json.alreadyClaimed], [null, true]);
+}));
+
+test('【B5】订单挂在已有的码上：领取结果是 attached（前端据此说「权益已加到现有码」），不是 alreadyClaimed', withApp({}, async (app) => {
+  const b = app.browser(); await b.buy();
+  const r = await b.buy({ plan: 'points', pack: 0 });
+  assert.deepEqual([r.json.attached, r.json.alreadyClaimed, r.json.code], [true, false, null]);
+}));
+
+test('【B6】告警节流与休眠：休眠检查每小时一次、同一告警 24 小时只通知一次；坏日期不崩；真实入账立刻解除休眠告警；告警有出口', async () => {
+  const app = await boot();
+  try {
+    app.pay.mode = 'xorpay';   // 让 sweepTick 做休眠检查（通道仍是假的）
+    const state = { running: false, lastDormancy: 0 }, env = { XORPAY_LAST_TXN_DATE: '2026-99-99' };
+    const lines = []; const orig = process.stdout.write.bind(process.stdout);
+    process.stdout.write = (c, ...a) => { lines.push(String(c)); return orig(c, ...a); };
+    const dormant = () => app.alerts.filter((a) => a.kind === 'xorpay_dormant').length;
+    try {
+      await sweepTick(app.api, env, state);   // 起点：第一次看到配置
+      app.clock.t += 26 * DAY;
+      await sweepTick(app.api, env, state);
+      assert.equal(dormant(), 1, '满 25 天：通知一次');
+      for (let i = 0; i < 90; i++) { app.clock.t += MIN; await sweepTick(app.api, env, state); }   // 之后 90 分钟、每分钟扫一次
+      assert.equal(dormant(), 1, '24 小时内不重复通知');
+      assert.equal(app.db.prepare("SELECT count FROM ops_alerts WHERE kind = 'xorpay_dormant'").get().count, 2, '90 分钟只检查了 1 次（每小时一次，不是 90 次），次数累加');
+      app.clock.t += 25 * 3600_000; await sweepTick(app.api, env, state);
+      assert.equal(dormant(), 2, '24 小时后再通知一次');
+      assert.ok(!lines.join('').includes('sweep_error'), '坏日期 2026-99-99 没有让定时任务崩溃');
+      assert.ok(lines.join('').includes('bad_last_txn_date'));
+    } finally { process.stdout.write = orig; }
+    assert.ok(activeAlerts(app.db).some((a) => a.kind === 'xorpay_dormant'));
+    await app.browser().buy();   // 真实入账：立刻解除
+    assert.ok(!activeAlerts(app.db).some((a) => a.kind === 'xorpay_dormant'), '有新交易：休眠告警解除');
+    assert.equal(await sweepTick(app.api, {}, { running: true, lastDormancy: 0 }), false, '重入保护');
+    const { alertOutlet } = await import('../../server/index.mjs');   // 告警出口：日志 + admin alerts 子命令
+    const seen = []; const orig2 = process.stdout.write.bind(process.stdout); process.stdout.write = (c, ...a) => { seen.push(String(c)); return orig2(c, ...a); };
+    try { alertOutlet({})({ kind: 'k', message: 'm' }); } finally { process.stdout.write = orig2; }
+    assert.match(seen.join(''), /"event":"ops_alert".*"kind":"k"/);
+    raiseAlert(app.db, 'k2', 'm2', { now: app.clock.t });
+    assert.ok((await import('../../server/admin.mjs')).alerts(app.db).some((a) => a.kind === 'k2'));
+  } finally { app.close(); }
+});
+
+test('【B7】CSRF：所有写接口只收同源的 application/json——text/plain、表单、跨站 Origin、Sec-Fetch-Site: cross-site 一律拒绝；回调不受影响', withApp({}, async (app) => {
+  const { code } = await issueCode(app);
+  const post = (p, headers, body = JSON.stringify({ code })) => fetch(app.base + p, { method: 'POST', headers: { 'cf-connecting-ip': '10.80.0.1', ...headers }, body });
+  for (const p of ['/api/activate', '/api/unbind', '/api/recover', '/api/orders']) {
+    assert.equal((await post(p, { 'content-type': 'text/plain' })).status, 415, p + ' text/plain');
+    assert.equal((await post(p, { 'content-type': 'application/x-www-form-urlencoded' }, 'a=b')).status, 415, p + ' form');
+    assert.equal((await post(p, { 'content-type': 'application/json', origin: 'https://evil.example' })).status, 403, p + ' cross origin');
+    assert.equal((await post(p, { 'content-type': 'application/json', origin: 'null' })).status, 403, p + ' null origin');
+    assert.equal((await post(p, { 'content-type': 'application/json', 'sec-fetch-site': 'cross-site' })).status, 403, p + ' cross-site');
+    assert.equal((await post(p, { 'content-type': 'application/json', 'sec-fetch-site': 'same-site' })).status, 403, p + ' same-site（同根域名的其他子站）也不行');
+  }
+  assert.equal(n(app.db, 'SELECT COUNT(*) n FROM devices'), 0, '被拒的请求没有任何副作用');
+  assert.equal(n(app.db, 'SELECT COUNT(*) n FROM orders WHERE plan != \'dev\''), 0);
+  const host = 'maomao.example';   // 同源放行：Origin 与 Host 一致，或等于 MAOMAO_PUBLIC_URL 的源；带参数的 content-type 也认
+  assert.equal((await post('/api/activate', { 'content-type': 'application/json; charset=utf-8', origin: `https://${host}`, host, 'sec-fetch-site': 'same-origin' })).status, 200);
+  assert.equal((await post('/api/activate', { 'content-type': 'application/json', origin: 'https://maomao.example', host: 'internal.local', 'cf-connecting-ip': '10.80.0.2' })).status, 200, 'Origin 等于公网地址：放行（隧道改写了 Host 的情形）');
+  assert.equal((await app.notify({ aoid: 'x' })).status, 400, '回调走到验签（缺字段 400），而不是被 CSRF 规则拒成 415 / 403');
+}));
+
+test('【B7】/api/orders 每 IP 每小时 20 个新订单（复用与被拒的不计）；/api/unbind 每 IP 每小时 20 次失败；超限回 429', withApp({}, async (app) => {
+  const x = app.browser('10.81.0.1');
+  for (let i = 0; i < 20; i++) assert.equal((await x.req('POST', '/api/orders', { json: { plan: 'points', pack: 0 } })).status, 200);
+  const l = await x.req('POST', '/api/orders', { json: { plan: 'points', pack: 0 } });
+  assert.deepEqual([l.status, l.json.status], [429, 'limited']);
+  assert.equal(n(app.db, 'SELECT COUNT(*) n FROM orders'), 20, '超限的请求没有下单、没碰 XorPay');
+  assert.equal((await app.browser('10.81.0.2').req('POST', '/api/orders', { json: { plan: 'points', pack: 0 } })).status, 200, '别的 IP 不受影响');
+  app.clock.t += 61 * MIN; assert.equal((await x.req('POST', '/api/orders', { json: { plan: 'points', pack: 0 } })).status, 200, '一小时后恢复');
+  const y = app.browser('10.81.0.3'); await y.checkout({ plan: 'season', season: 1 });
+  for (let i = 0; i < 25; i++) assert.equal((await y.checkout({ plan: 'season', season: 1 })).json.reused, true);
+  const z = app.browser('10.81.0.4'); for (let i = 0; i < 25; i++) assert.equal((await z.req('POST', '/api/orders', { json: { plan: 'season', season: 2 } })).status, 409);
+  const u = app.browser('10.81.1.1');
+  for (let i = 0; i < 20; i++) assert.equal((await u.unbind('AAAA-AAAA-AAAA-AAAA')).status, 400);
+  assert.equal((await u.unbind('AAAA-AAAA-AAAA-AAAA')).status, 429);
+  assert.ok(n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE action = 'unbind'") <= 20, 'audit_log 不会被无限写');
+}));
+
+test('【B8】找回冷却按 code_id 计：同一个码下两笔订单不能交替绕过 24 小时冷却；rate_events 里没有明文订单号；审计里是规范化订单号；IP 超限也记审计', withApp({}, async (app) => {
+  const owner = app.browser('10.82.0.1'); const o1 = await owner.buy(); const o2 = await owner.buy({ plan: 'points', pack: 0 });
+  const r1 = await app.browser('10.82.1.1').recover(` ${o1.orderNo.toLowerCase()} `);
+  assert.equal(r1.status, 200);
+  const r2 = await app.browser('10.82.1.2').recover(o2.orderNo);
+  assert.deepEqual([r2.status, r2.json.reason], [429, 'order_cooldown'], '同码另一笔订单也在冷却里');
+  const keys = JSON.stringify(app.db.prepare('SELECT * FROM rate_events').all());
+  assert.ok(!keys.includes(o1.orderNo) && !keys.includes(o2.orderNo), 'key 是哈希');
+  assert.deepEqual(app.db.prepare("SELECT order_no, outcome FROM audit_log WHERE action = 'recover' ORDER BY id").all().map((r) => ({ ...r })), [{ order_no: o1.orderNo, outcome: 'ok' }, { order_no: o2.orderNo, outcome: 'limited' }]);
+  app.clock.t += 24 * 3600_000 + 1000;
+  assert.equal((await app.browser('10.82.1.3').recover(o2.orderNo)).status, 200, '24 小时后可以再找回');
+  const spam = app.browser('10.82.9.9'); for (let i = 0; i < 10; i++) await spam.recover('ZZZZZZZZZZZZ');
+  assert.equal((await spam.recover('ZZZZZZZZZZZZ')).status, 429);
+  assert.ok(n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE outcome = 'ip_limited'") >= 1);
+}));
+
+test('【R2】回调异常：平台单号不一致 / 已被别的订单占用 / 币种不符 → 不发放、不覆盖、不 500，记审计并告警；查单 expired 落库后不再重复查', withApp({}, async (app) => {
+  const x = app.browser('10.83.0.1'), c1 = await x.checkout({ plan: 'season', season: 1 });
+  const y = app.browser('10.83.0.2'), c2 = await y.checkout({ plan: 'points', pack: 0 });
+  const rec = app.pay.fake.orders.get(c1.json.orderNo), ref1 = app.db.prepare('SELECT provider_ref FROM orders WHERE order_no = ?').get(c1.json.orderNo).provider_ref;
+  rec.aoid = 'other-aoid';
+  assert.equal((await app.notify(app.pay.fake.notifyForm(c1.json.orderNo))).status, 200);
+  assert.equal(app.db.prepare('SELECT status FROM orders WHERE order_no = ?').get(c1.json.orderNo).status, 'created');
+  assert.equal(n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE outcome = 'provider_ref_mismatch'"), 1);
+  app.db.prepare('UPDATE orders SET provider_ref = NULL WHERE order_no = ?').run(c2.json.orderNo);
+  app.pay.fake.orders.get(c2.json.orderNo).aoid = ref1;   // 另一笔订单已占用的平台单号
+  assert.equal((await app.notify(app.pay.fake.notifyForm(c2.json.orderNo))).status, 200, '不能因为 UNIQUE 冲突变成 500 让通道无限重试');
+  assert.equal(n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE outcome = 'provider_ref_conflict'"), 1);
+  app.db.prepare("UPDATE orders SET currency = 'usd' WHERE order_no = ?").run(c1.json.orderNo);
+  rec.aoid = ref1;
+  assert.equal((await app.notify(app.pay.fake.notifyForm(c1.json.orderNo))).status, 200);
+  assert.equal(n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE outcome = 'currency_mismatch'"), 1);
+  assert.equal(n(app.db, "SELECT COUNT(*) n FROM orders WHERE status != 'created'"), 0);
+  assert.ok(activeAlerts(app.db).some((a) => a.kind === 'payment_anomaly'));
+  const z = app.browser('10.83.0.3'), c3 = await z.checkout({ plan: 'points', pack: 1 });   // 查单 expired：落库，之后不再查
+  app.pay.fake.queryOverride.set(c3.json.orderNo, 'expire');
+  assert.equal((await z.poll()).json.status, 'pending');
+  assert.ok(app.db.prepare('SELECT expired_at FROM orders WHERE order_no = ?').get(c3.json.orderNo).expired_at);
+  const queries = () => app.pay.fake.calls('/api/query2/').filter((r) => r.query.order_id === c3.json.orderNo).length, q = queries();
+  for (let i = 0; i < 3; i++) { app.clock.t += 61 * MIN; await app.api.sweep(); }
+  assert.equal(queries(), q, '过期的单不再被反复查');
+  assert.equal((await z.checkout({ plan: 'points', pack: 1 })).json.reused, false, '过期的单不再复用');
+}));
+
+test('【R3】部署防呆：https 公网地址时 cookie 默认带 Secure（显式 =0 才关）；xorpay + Unix socket 没设 MAOMAO_TRUST_PROXY 启动即报错；只认 CF-Connecting-IP，不认可伪造的 X-Forwarded-For', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maomao-r3-'));
+  const cookieOfNew = async (env) => {
+    const a = apiFromEnv({ MAOMAO_DATA_DIR: dir, MAOMAO_PAYMENT: 'mock', ...env });
+    const { srv, base } = await listen((q, s) => { if (!a.handle(q, s)) { s.writeHead(404); s.end(); } });
+    try { const { issue } = await import('../../server/admin.mjs'); const { code } = issue(a.db, { seasons: [1] }); return (await fetch(base + '/api/activate', { method: 'POST', body: JSON.stringify({ code }) })).headers.get('set-cookie') ?? ''; }
+    finally { srv.close(); a.db.close(); }
+  };
+  assert.match(await cookieOfNew({ MAOMAO_PUBLIC_URL: 'https://maomao.example' }), /Secure/);
+  assert.doesNotMatch(await cookieOfNew({ MAOMAO_PUBLIC_URL: 'https://maomao.example', MAOMAO_COOKIE_SECURE: '0' }), /Secure/);
+  assert.doesNotMatch(await cookieOfNew({ MAOMAO_PUBLIC_URL: 'http://127.0.0.1:1' }), /Secure/);
+  const xp = { MAOMAO_DATA_DIR: dir, MAOMAO_PAYMENT: 'xorpay', XORPAY_AID: 'a', XORPAY_APP_SECRET: 's', MAOMAO_SOCKET: '/tmp/x.sock' };
+  assert.throws(() => apiFromEnv(xp), /MAOMAO_TRUST_PROXY/);
+  apiFromEnv({ ...xp, MAOMAO_TRUST_PROXY: '1' }).db.close();
+  const app = await boot();
+  try {
+    let last;
+    for (let i = 0; i < 21; i++) last = await app.browser('x').req('POST', '/api/activate', { json: { code: 'AAAA-AAAA-AAAA-AAAA' }, headers: { 'cf-connecting-ip': '', 'x-forwarded-for': `9.9.9.${i}`, cookie: `maomao_vid=v${i}` } });
+    assert.equal(last.status, 429, '没有 CF-Connecting-IP 时不会拿 X-Forwarded-For 当 IP');
+  } finally { app.close(); }
+});
+
+test('【R4】订单复用条件：放弃的单、目标码与当前激活状态不一致的单都不复用', withApp({}, async (app) => {
+  const b = app.browser('10.84.0.1'); const first = await b.checkout({ plan: 'points', pack: 0 });
+  await b.req('POST', `/api/orders/${first.json.orderNo}/abandon`, { headers: { 'x-order-token': first.json.orderToken } });
+  const second = await b.checkout({ plan: 'points', pack: 0 });
+  assert.deepEqual([second.json.reused, second.json.orderNo === first.json.orderNo], [false, false], '放弃的单不复用');
+  const { code } = await issueCode(app);   // 先建单（没激活），之后激活了码，再点付款：不能复用没有目标码的旧单（会多发一个新码而不是累加）
+  const c = app.browser('10.84.0.2'); const pre = await c.checkout({ plan: 'points', pack: 1 });
+  await c.activate(code);
+  const post = await c.checkout({ plan: 'points', pack: 1 });
+  assert.deepEqual([post.json.reused, post.json.orderNo === pre.json.orderNo], [false, false]);
+  await c.pay(); const p = await c.poll(); assert.deepEqual([p.json.attached, p.json.code], [true, null], '新单累加到已有的码上');
+}));
+
+test('【R5】输入解析：超限请求体回 413 而不是断连；cookie 名称按结尾锚定（令牌后面带垃圾字符不认）', withApp({}, async (app) => {
+  assert.equal((await app.browser().req('POST', '/pay/xorpay/notify', { form: { a: 'x'.repeat(9000) } })).status, 413);
+  const b = app.browser('10.85.0.1'); const { code } = await issueCode(app); await b.activate(code);
+  assert.equal(await b.video(1, 2), 206);
+  const tok = b.device;
+  for (const bad of [`${tok}!`, `${tok}.x`, `${tok}%00`]) assert.equal((await app.browser('10.85.0.2').req('GET', ep(1, 2), { headers: { cookie: `maomao_device=${bad}`, range: 'bytes=0-9' } })).status, 403, bad);
+  assert.equal((await app.browser('10.85.0.3').req('GET', ep(1, 2), { headers: { cookie: `x=1; maomao_device=${tok}; y=2`, range: 'bytes=0-9' } })).status, 206);
+  assert.equal((await app.browser('10.85.0.4').req('POST', '/api/activate', { json: { code: '中'.repeat(2000) } })).status, 400, '6000 字节：超限');
+}));
+
+test('【R5 / 内容1】第 2 集起的字幕与知识卡和视频同一套权益校验：没权益 403（文件在不在都一样），有权益 200，文件还没做 404，第 1 集免费，未上线的季 404；未授权的 hevc 同样 403', withApp({}, async (app) => {
+  const put = (s, e, name, body) => { const f = path.join(app.dir, 'data', `s${s}`, `e${String(e).padStart(2, '0')}`, `${name}.json`); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(body)); };
+  put(1, 2, 'subs', [{ id: 's0' }]); put(1, 2, 'cards', { cards: [{ id: 'c0' }] }); put(1, 1, 'subs', [{ id: 'free' }]);
+  const url = (s, e, name) => `/api/data/s${s}/e${String(e).padStart(2, '0')}/${name}.json`;
+  const nobody = app.browser('10.86.0.1');
+  for (const name of ['subs', 'cards', 'zh-top']) assert.equal((await nobody.req('GET', url(1, 2, name))).status, 403, `没权益 ${name}`);
+  assert.equal((await nobody.req('GET', url(1, 3, 'subs'))).status, 403, '文件不存在也是 403：不泄露哪集有数据');
+  assert.equal((await nobody.req('GET', url(1, 1, 'subs'))).status, 200, '第 1 集免费');
+  assert.equal((await nobody.req('GET', url(2, 2, 'subs'))).status, 404, '未上线的季');
+  assert.equal((await nobody.req('GET', '/api/data/s1/e02/..%2Fe01%2Fsubs.json')).status, 404, '路径穿越不匹配路由');
+  assert.equal((await nobody.req('GET', ep(1, 2).replace('h264', 'hevc'), { headers: { range: 'bytes=0-9' } })).status, 403, '未授权的 hevc 同样 403');
+  const owner = app.browser('10.86.0.2'); const bought = await owner.buy();
+  const ok = await owner.req('GET', url(1, 2, 'subs')); assert.deepEqual([ok.status, ok.json], [200, [{ id: 's0' }]]);
+  assert.match(ok.headers.get('cache-control'), /private/);
+  assert.equal((await owner.req('GET', url(1, 2, 'cards'))).json.cards[0].id, 'c0');
+  assert.equal((await owner.req('GET', url(1, 2, 'zh-top'))).status, 404, '有权益但文件还没做');
+  assert.equal((await owner.req('POST', url(1, 2, 'subs'), { json: {} })).status, 405);
+  await adminRefund(app.db, app.pay.channel, { orderNo: bought.orderNo });
+  assert.equal((await owner.req('GET', url(1, 2, 'subs'))).status, 403, '退款后立刻 403');
+}));

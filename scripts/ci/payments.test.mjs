@@ -180,3 +180,67 @@ test('告警：余额不足累加次数、解除后再来是新一行；休眠 2
   assert.equal(checkDormancy(db, { now: t0, dormantDays: 0 }), null);
   assert.ok(got.includes(BALANCE_KIND) && ANOMALY_KIND === 'payment_anomaly');
 });
+
+// ---------- M3 评审修复（B3 / B4 / B6 / R5） ----------
+test('【B4】verifyNotify：多字节 UTF-8、超长、非十六进制的签名一律抛 InvalidNotification（不是 RangeError）', () => {
+  const { ch, fake } = setup();
+  fake.orders.set('ABCDEFGHJKMN', { keyed: 'k', aoid: 'aoid1', price: '18.00', more: '', paid: false, refunded: 0 });
+  const good = fake.notifyForm('ABCDEFGHJKMN');
+  for (const sign of ['中'.repeat(32), '中'.repeat(11), 'é'.repeat(32), 'g'.repeat(32), '0'.repeat(64), '\u0000'.repeat(32), '　'.repeat(32)]) {
+    assert.throws(() => ch.verifyNotify({ form: { ...good, sign } }), (e) => e instanceof InvalidNotification && e.code === 'sign_error' && e.status === 400, JSON.stringify(sign).slice(0, 14));
+  }
+  assert.equal(ch.verifyNotify({ form: good }).kind, PAID);
+});
+
+test('【B3】非 2xx 的网关应答（5xx / 4xx，哪怕正文是 JSON）一律按 NETWORK（结果未知）处理——退款因此会被锁住，不会被当成明确失败重试；下单与查单同理', async () => {
+  const { ch, fake } = setup();
+  const c = await ch.createPayment(req()); fake.pay('ABCDEFGHJKMN');
+  for (const st of [500, 502, 503, 404, 429]) {
+    fake.httpStatus.set('refund', st); fake.httpStatus.set('query2', st); fake.httpStatus.set('pay', st);
+    await rejects(ch.refund(c.providerRef, 100), NETWORK, `http_${st}`);
+    await rejects(ch.queryOrder('ABCDEFGHJKMN'), NETWORK, `http_${st}`);
+    await rejects(ch.createPayment(req({ orderNo: 'N' + st })), NETWORK, `http_${st}`);
+  }
+  fake.httpStatus.clear();
+  assert.equal((await ch.refund(c.providerRef, 100)).ok, true);
+  const { REFUND_HINTS } = await import('../../server/payments/xorpay.mjs');
+  assert.match(REFUND_HINTS.order_error, /人工退/);
+});
+
+test('【R5】通道参数加固：qr 必须是 https 链接；expires_in 非法时用请求值；aid / 平台单号进 URL 路径要编码；未启用的通道不发 query / refund；退款只收人民币', async () => {
+  const { ch, fake } = setup();
+  const orig = fake.route.bind(fake);
+  fake.route = (...a) => { const r = orig(...a); return r.info?.qr ? { ...r, info: { qr: 'javascript:alert(1)' } } : r; };
+  await rejects(ch.createPayment(req({ orderNo: 'BADQRBADQRBA' })), REJECTED, 'bad_qr');
+  fake.route = (...a) => { const r = orig(...a); return r.info?.qr ? { ...r, expires_in: 'abc' } : r; };
+  const ok = await ch.createPayment(req({ orderNo: 'EXPEXPEXPEXP' }));
+  assert.equal(ok.expiresAt, 1_000_000 + 7200 * 1000);
+  const weird = new XorPayAlipay({ aid: 'a/b c', appSecret: 's', fetchImpl: async (u) => { weird.url = u; return { ok: true, json: async () => ({ status: 'not_exist' }) }; } });
+  await weird.queryOrder('X'); assert.match(weird.url, /\/api\/query2\/a%2Fb%20c\?/);
+  const off = new XorPayAlipay({ aid: '', appSecret: '' });
+  await rejects(off.queryOrder('X'), UNAVAILABLE); await rejects(off.refund('ref', 100), UNAVAILABLE);
+  await rejects(ch.refund('ref', 100, 'usd'), REJECTED, 'currency');
+  await rejects(ch.refund('', 100), REJECTED, 'no_provider_ref');
+});
+
+test('【B6】同一未解除告警 24 小时只通知一次（期间只累加次数）；解除后再来重新通知；通知时间可配', () => {
+  const db = openDb(':memory:'); migrate(db);
+  const got = []; const onAlert = (a) => got.push(a.kind);
+  const t0 = Date.parse('2026-12-09T00:00:00Z');
+  assert.equal(raiseAlert(db, 'k', 'm', { now: t0, onAlert }), true);
+  for (let i = 1; i <= 100; i++) assert.equal(raiseAlert(db, 'k', 'm', { now: t0 + i * 60_000, onAlert }), false, `第 ${i} 分钟`);
+  assert.equal(got.length, 1);
+  assert.equal(db.prepare("SELECT count FROM ops_alerts WHERE kind = 'k'").get().count, 101);
+  assert.equal(raiseAlert(db, 'k', 'm', { now: t0 + 24 * 3600_000, onAlert }), true, '满 24 小时再通知');
+  assert.equal(got.length, 2);
+  resolveAlert(db, 'k', t0 + 25 * 3600_000);
+  assert.equal(raiseAlert(db, 'k', 'm', { now: t0 + 25 * 3600_000 + 1000, onAlert }), true, '解除后再来是新告警');
+  assert.equal(raiseAlert(db, 'k', 'm', { now: t0 + 25 * 3600_000 + 2000, onAlert, notifyEveryMs: 1000 }), true, '节流时长可配');
+});
+
+test('【B6】坏的 XORPAY_LAST_TXN_DATE（2026-99-99、2026-02-30、乱码）被忽略，不抛 RangeError；合法日期照常生效', () => {
+  const db = openDb(':memory:'); migrate(db);
+  const t0 = Date.parse('2026-12-09T00:00:00Z');
+  for (const bad of ['2026-99-99', '2026-02-30', 'abc', '2026-13-01', '0000-00-00']) assert.doesNotThrow(() => checkDormancy(db, { now: t0, dormantDays: 25, lastTxnDate: bad }), bad);
+  assert.equal(checkDormancy(db, { now: t0 + 30 * 86400_000, dormantDays: 25, lastTxnDate: '2026-12-30' }), 'ok', '合法日期：之后 25 天内算有交易');
+});

@@ -66,13 +66,23 @@
       "max": 10,
       "windowMinutes": 60
     },
-    "recoverPerOrderCooldownHours": 24
+    "recoverPerOrderCooldownHours": 24,
+    "orderPerIp": {
+      "max": 20,
+      "windowMinutes": 60
+    },
+    "unbindFailPerIp": {
+      "max": 20,
+      "windowMinutes": 60
+    }
   },
   "payment": {
     "orderExpireSeconds": 7200,
     "queryMinIntervalSeconds": 5,
     "lateWindowDays": 7,
     "sweepEveryMinutes": 1,
-    "dormantDays": 25
-  }
+    "dormantDays": 25,
+    "dormancyCheckEveryMinutes": 60
+  },
+  "claimReplayMinutes": 30
 }

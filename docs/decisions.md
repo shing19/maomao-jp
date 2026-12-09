@@ -12,7 +12,7 @@
 
 ### D2 · 设备与换绑数字（待确认）
 
-- 决定：同时绑定设备上限 3；移除已绑设备每码滚动 30 天最多 3 次；60 天未使用的绑定自动释放；输入码同设备连续错 5 次冷却 15 分钟、同 IP 20 次/小时；订单号找回同 IP 10 次/小时，同订单号每天错 5 次锁 24 小时。
+- 决定：同时绑定设备上限 3；移除已绑设备每码滚动 30 天最多 3 次；60 天未使用的绑定自动释放；输入码同设备连续错 5 次冷却 15 分钟、同 IP 20 次/小时；订单号找回同 IP 10 次/小时，同订单号每天错 5 次锁 24 小时（M3 实现时改为每个激活码成功找回冷却 24 小时，见 D12、D14）。
 - 理由：覆盖手机加电脑加平板；点数余额三台共用，借人使用要自己垫点数；清缓存会留下幽灵设备，需要自动释放与自助移除。
 - 证据：各数字的理由列在 activation-and-devices.md「待 Shing 确认的数字」；iOS Safari 脚本写入存储的 7 天清理规则见 [WebKit Tracking Prevention](https://webkit.org/tracking-prevention/)，实现时须真机验证。
 
@@ -101,3 +101,17 @@
 - **前端**：先用现有样式，不做视觉改动。第 1 季第 1 集是页面原来的视频（`/video/01.mp4`），其余集走 `/video/s<季>/e<集>/h264.mp4`；只有第 1 集有字幕与知识卡，其余集时间轴提示「还在制作中」。HEVC 优先尚未接入分集（M1 批产数据到位后再做）。二维码：真实通道用 XorPay 的 `/qr?data=` 图（由访客浏览器加载，文档规定）；mock 通道画一个明确标「模拟」的示意图，不是可扫的二维码。
 - **没做**：退款的前端入口与「同一季重复付款第二笔自动退款」（只有运维命令 `admin.mjs refund`）；微信通道；Cloudflare Access 对 `/pay/xorpay/notify` 的 Bypass 与出站放行（上线动作，见 docs/payments.md）。
 - 证据：`npm test` 146 条（M0 的 104 条 + 通道 12 条 + 付费墙 30 条）远端通过；远端预览加无头 Chrome 走完整流程的结果见 PR 描述。
+
+### D14 · M3 评审修复（docs/review/m3-review.md，PR #20 的 B1–B8 与 R1–R5）
+
+- **B1 权益按订单记录**：新表 `entitlement_grants(order_id, code_id, season, status)`，一个订单带来的每个季一行；`entitlements` 退成汇总（有未退款的 active grant 即 active，否则 prepaid，否则 refunded）。退一单只撤销这一单的 grant。同一季重复付款：两笔都入账，写 `duplicate_season_payment` 审计并告警，人工退其中一笔，退哪笔都不误撤另一笔。迁移 003 从旧的 `entitlements.order_id` 回填。
+- **B2 切换激活码**：`activate` / `claimOrder` / `recoverByOrder` 三条路径统一走 `retireOnSwitch`：原码还有换绑额度才释放原绑定（计一次），额度用完保留。取舍：不选「永远不释放」，因为额度够时用户换码自助腾位是合理的、且受额度约束。
+- **B3 退款防重**：`payment_events(order_no, kind='refund')` 持久化占位：requested / unknown / succeeded / manual。网络错误、网关非 2xx（`xorpay.mjs` 检查 `res.ok`，按 NETWORK 处理）→ unknown，锁住，再跑只会被拒，核对 XorPay 后台后用 `--manual` 收尾；HTTP 200 且 status 不是 ok 才算「明确失败」，删占位可重试；succeeded 但本站没写成：再跑只补本站状态；占位与检查在同一个 `BEGIN IMMEDIATE` 里，两个人同时跑只发一次请求。移植了 Python 版的 `REFUND_HINTS`（尤其 `order_error`）。
+- **B4 回调验签**：先转 UTF-8 Buffer 比字节长度、校验 32 位十六进制，再 `timingSafeEqual`；畸形签名回 400 不是 500。
+- **B5 领取**：(1) 只有 `GET` 会领取，HEAD 回 405；(2) **一次性明文码的可重取设计**：库里仍然没有明文也没有服务端密钥——码和首个设备令牌由订单令牌（浏览器独有，库里只有哈希）经 HMAC-SHA256 推出，首次领取后 `claimReplayMinutes`（默认 30，配置）内同一个订单令牌重试得到同一个码、同一个设备令牌，所以响应丢了、两个标签页并发都安全；窗口过后、或码已被找回换掉（`rotated_at`），不再推出，只能找回。这是对 D12「任何时候都不显示旧明文码」的一处**有边界的例外**：只对持有订单令牌的人、只在领取后 30 分钟内；替代方案「服务端暂存明文或密文」会违背 D12 的出发点。(3) 领取结果区分 `attached`（权益加在已有码上）与 `alreadyClaimed`（码已被领走）；前端只在服务端明确 404 时才删 `jpl.order`，`alreadyClaimed` 时保留订单号并引导用订单号找回，断网 / 网关错误什么都不删。
+- **B6 告警**：同一未解除告警 24 小时才通知一次（`ops_alerts.notified_at`），休眠检查每小时一次（`sweepTick`），坏日期忽略（并校验是合法日历日），回调与补单入账成功立即解除休眠告警。告警出口：默认写一行 stdout 日志 `ops_alert`（含正文），`node server/admin.mjs alerts` 查看未解除的告警；**占位**：设 `MAOMAO_ALERT_WEBHOOK`（https URL，收 JSON `{kind, message}`）会再 POST 过去——上线前要决定接 Orca / Telegram / 邮件网关，并让宿主维护人放行该域名 tcp 443 出站（服务账户默认不能出站），没放行时 POST 失败只记日志。
+- **B7 写接口加固**：所有 `POST /api/*` 要求 `Content-Type: application/json`（否则 415）与同源 `Origin`（带 Origin 时必须与 `Host` 或 `MAOMAO_PUBLIC_URL` 同源，`Sec-Fetch-Site` 只能 same-origin / none，否则 403）；不带 Origin 的是非浏览器客户端，放行。`/pay/xorpay/notify` 豁免。`/api/orders` 每 IP 每小时 20 个新订单（复用与被拒不计），`/api/unbind` 每 IP 每小时 20 次失败。`server.mjs` 加 `X-Content-Type-Options`、`Referrer-Policy`、CSP（`img-src` 放行 `https://xorpay.com` 以加载二维码图）。**同步到 `deploy/server.mjs` 的 CSP 时要加同一条 `img-src`**。
+- **B8 找回**：24 小时冷却按 `code_id` 计（`rate_events.key` 是哈希）；审计里存规范化订单号；IP 超限也记审计（`ip_limited`）。
+- **R1 测试**：真并发测试改成 8 个独立进程同一时刻抢位（`scripts/ci/race.mjs`，去掉事务会红）；前端 `public/paywall.js` 有浏览器回归 `scripts/ci/e2e-paywall.mjs`（CI 已加步骤）；补了 `admin refund` 全部分支、回调与补单交错、未授权 `hevc`、B1–B8 各一条先红后绿的用例。
+- **R2** `orders.currency` 与币种核对；回调 `provider_ref` 不一致 / 已被占用不再覆盖或 500（审计并告警，回 200）；查单 `expired` 落库（`orders.expired_at`）不再重复查；`sweepPending` 逐笔重读订单，定时器加 `running` 重入锁。**R3** `MAOMAO_PUBLIC_URL` 是 https 时 cookie 默认 `Secure`（显式 `MAOMAO_COOKIE_SECURE=0` 才关）；只信 `CF-Connecting-IP`，不信 `X-Forwarded-For`；`MAOMAO_PAYMENT=xorpay` 且监听 Unix socket 没设 `MAOMAO_TRUST_PROXY=1` 启动即报错。**R4** 前端 `api()` 的 `json` 永远是对象（断网 / 网关 HTML 不再 TypeError），付款链接只接受 `https:`（服务端 `createPayment` 也拒绝非 https 的 qr），订单复用要求未放弃、未过期、目标码一致，下载 URL 延迟释放。**R5** `readBody` 按字节累计、超限回 413；`cookieNamed` 锚定结尾；`xorpay.mjs` 校验 `expires_in`、路径参数编码、`queryOrder` / `refund` 检查通道启用与币种；**第 2 集起的字幕与知识卡走 `GET /api/data/s<季>/e<集>/{subs,cards,zh-top}.json`，权益校验与视频一致**（数据放 `$MAOMAO_DATA_DIR/data/s<季>/e<集>/`，不进仓库、不进 `deploy/site-files.json`）；两处文档漂移已修。
+- **证据**：`npm test` 全过（见 PR #18 评论里的数字与每项对应的测试名）；远端预览加无头 Chrome 的 `e2e-paywall.mjs` 21/21。

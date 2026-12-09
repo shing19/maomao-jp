@@ -10,12 +10,22 @@ import { log } from '../../deploy/runtime.mjs';
 export const BALANCE_KIND = 'xorpay_balance', DORMANT_KIND = 'xorpay_dormant', ANOMALY_KIND = 'payment_anomaly';
 const iso = (ms) => new Date(ms).toISOString();
 
-export function raiseAlert(db, kind, message, { now = Date.now(), onAlert } = {}) {
+// B6：同一未解除的告警默认 24 小时才对外通知一次（日志 + onAlert），期间只累加次数，不刷屏
+const NOTIFY_EVERY_MS = 24 * 3600_000;
+export function raiseAlert(db, kind, message, { now = Date.now(), onAlert, notifyEveryMs = NOTIFY_EVERY_MS } = {}) {
   const r = db.prepare('SELECT * FROM ops_alerts WHERE kind = ?').get(kind);
-  if (r && r.resolved_at === null) db.prepare('UPDATE ops_alerts SET message = ?, last_at = ?, count = count + 1 WHERE kind = ?').run(message, iso(now), kind);
-  else db.prepare('INSERT OR REPLACE INTO ops_alerts (kind, message, first_at, last_at, count, resolved_at) VALUES (?, ?, ?, ?, 1, NULL)').run(kind, message, iso(now), iso(now));
-  log('alert', { kind });   // 正文可能含订单号，日志里只留类型；全文在 ops_alerts 表里
+  let due;
+  if (r && r.resolved_at === null) {
+    due = !r.notified_at || now - Date.parse(r.notified_at) >= notifyEveryMs;
+    db.prepare('UPDATE ops_alerts SET message = ?, last_at = ?, count = count + 1, notified_at = ? WHERE kind = ?').run(message, iso(now), due ? iso(now) : r.notified_at, kind);
+  } else {
+    due = true;
+    db.prepare('INSERT OR REPLACE INTO ops_alerts (kind, message, first_at, last_at, count, notified_at, resolved_at) VALUES (?, ?, ?, ?, 1, ?, NULL)').run(kind, message, iso(now), iso(now), iso(now));
+  }
+  if (!due) return false;
+  log('alert', { kind });   // 日志里只留类型；全文在 ops_alerts 表里（node server/admin.mjs alerts 查看）
   onAlert?.({ kind, message });
+  return true;
 }
 export const resolveAlert = (db, kind, now = Date.now()) => db.prepare('UPDATE ops_alerts SET resolved_at = ? WHERE kind = ? AND resolved_at IS NULL').run(iso(now), kind).changes === 1;
 export const activeAlerts = (db) => db.prepare('SELECT * FROM ops_alerts WHERE resolved_at IS NULL ORDER BY first_at').all();
@@ -28,7 +38,9 @@ export function lastTxnAt(db, { now = Date.now(), lastTxnDate = '' } = {}) {
   const cands = [Number(db.prepare("SELECT value FROM ops_state WHERE key = 'xorpay_first_seen'").get().value)];
   const r = db.prepare("SELECT MAX(paid_at) AS t FROM orders WHERE provider = 'xorpay_alipay' AND paid_at IS NOT NULL").get();
   if (r?.t) cands.push(Date.parse(r.t));
-  if (/^\d{4}-\d{2}-\d{2}$/.test(lastTxnDate)) cands.push(Date.parse(lastTxnDate + 'T00:00:00Z'));
+  const ts = /^\d{4}-\d{2}-\d{2}$/.test(lastTxnDate) ? Date.parse(lastTxnDate + 'T00:00:00Z') : NaN;
+  if (Number.isFinite(ts) && new Date(ts).toISOString().startsWith(lastTxnDate)) cands.push(ts);   // 2026-99-99 这类坏日期忽略，不让定时任务崩溃（原 Python 版用 strptime 校验）
+  else if (lastTxnDate) log('bad_last_txn_date', {});
   return Math.max(...cands);
 }
 

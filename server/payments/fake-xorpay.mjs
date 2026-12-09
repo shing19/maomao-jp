@@ -19,6 +19,7 @@ export class FakeXorPay {
     this.queryOverride = new Map();   // order_id → 强制的查单 status
     this.refundStatus = null;     // 强制退款结果
     this.failNetwork = new Set(); // 这些路径前缀抛网络错误
+    this.httpStatus = new Map();  // 接口名（pay / query2 / refund）→ 非 2xx 状态码，模拟网关 5xx
     this.n = 0;
   }
 
@@ -30,7 +31,8 @@ export class FakeXorPay {
     const query = Object.fromEntries(u.searchParams);
     this.requests.push({ method, path: u.pathname, form, query });
     for (const p of this.failNetwork) if (u.pathname.startsWith(p)) throw new TypeError('fetch failed');
-    return { json: async () => this.route(method, u.pathname, form, query) };
+    if (this.httpStatus.has(u.pathname.split('/')[2])) { const st = this.httpStatus.get(u.pathname.split('/')[2]); return { ok: false, status: st, json: async () => ({ status: 'gateway_error' }) }; }
+    return { ok: true, status: 200, json: async () => this.route(method, u.pathname, form, query) };
   };
 
   route(method, path, form, query) {

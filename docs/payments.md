@@ -23,7 +23,9 @@ M3 把 stopmo-stickers 的 `app/payments/`（Python）移植成 Node 零依赖�
 | `XORPAY_AID`、`XORPAY_APP_SECRET` | `xorpay` 必填，缺了启动就报错。**只放远端 `~/dev/maomao/.env.*`，chmod 600，不进仓库、不进日志、不发到聊天里** |
 | `XORPAY_API_BASE` | 可选，默认 `https://xorpay.com` |
 | `MAOMAO_PUBLIC_URL` | 公网地址，用来拼每单的 `notify_url`（`<地址>/pay/xorpay/notify`） |
-| `MAOMAO_TRUST_PROXY=1` | 在 Cloudflare 隧道后面时信任 `CF-Connecting-IP` 取客户端 IP（限频用）；Unix socket 上没有对端地址，不设就都算同一个 IP |
+| `MAOMAO_TRUST_PROXY=1` | 在 Cloudflare 隧道后面时信任 `CF-Connecting-IP` 取客户端 IP（限频用；**只认这一个头**，`X-Forwarded-For` 可伪造）。Unix socket 上没有对端地址，不设就全站共用一个 IP——所以 `MAOMAO_PAYMENT=xorpay` 且监听 Unix socket 时不设会启动报错 |
+| `MAOMAO_COOKIE_SECURE` | `MAOMAO_PUBLIC_URL` 是 `https://` 时默认开（cookie 带 `Secure`），显式设 `0` 才关；http 地址默认关 |
+| `MAOMAO_ALERT_WEBHOOK` | **占位**：https URL，告警（24 小时节流后）会 POST `{kind, message}` 过去。没设就只有日志 `ops_alert` 和 `node server/admin.mjs alerts`。要用需先决定接哪里（Orca / Telegram / 邮件网关），并让宿主维护人放行该域名 tcp 443 出站 |
 | `XORPAY_LAST_TXN_DATE` | 可选 `YYYY-MM-DD`，休眠告警的起点（之前已有交易时用） |
 
 开发预览：`~/dev/maomao/.env.m3` 里 `MAOMAO_PAYMENT=mock`；页面付款框里会多一个「模拟支付成功（开发预览）」按钮，走的是和真实回调完全相同的验签与入账代码。
@@ -51,5 +53,7 @@ GET  /api/orders/<订单号>               页面每 2 秒轮询（带订单令�
 ## 已知限制
 
 - 没有真实密钥，真实通道从未联调过；`xorpay.mjs` 的行为只对照官方文档与 stopmo 的实测经验，由假 XorPay 的测试保证。第一单真钱要留意：`info.qr` 的形态、`expires_in`/`expire_in` 字段名、回调 `pay_price` 的小数位。
-- 退款只有运维命令，没有用户入口；同一季两个标签页同时付款，第二笔不会自动退款（会按已解锁处理，需要人工退）。
-- XorPay 没有幂等键，`refund` 网络错误视为结果未知，不自动重发。
+- 退款只有运维命令，没有用户入口；同一季两个标签页同时付款，第二笔不会自动退款（两笔都入账、记审计并告警，人工退其中一笔，退哪笔都不会误撤另一笔的权益）。
+- 退款有持久化防重锁：`node server/admin.mjs refund --order <订单号>`；结果未知（网络错误 / 网关非 2xx）会锁住，核对 XorPay 后台后用 `--manual` 收尾；`node server/admin.mjs alerts` 看未解除的告警。
+- XorPay 没有幂等键，`refund` 网络错误或网关非 2xx 视为结果未知，锁住，不自动重发。
+- `deploy/server.mjs`（公网包）上线时要把 CSP 的 `img-src` 加上 `https://xorpay.com`（付款二维码图由访客浏览器从那里加载），本机 `server.mjs` 已经加了。

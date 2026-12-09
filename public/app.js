@@ -47,7 +47,7 @@ function build(subs, cards) {
 function layoutPins() { const d = v.duration; if (!d) return; st.items.filter((i) => i.kind === 'card').forEach((c, n) => { st.pins[n].style.left = (c.start / d * 100) + '%'; }); }
 // 播放定位：start <= t 的最后一条字幕即“当前”；知识卡在窗口内高亮
 // 日文紧贴烧录中文上方：中文最高字形的上沿来自离线量取（scripts/measure-zh.mjs），按画面高度的比例定位，随播放器缩放。
-let ZH = {};
+let ZH = {}, ZH1 = {}, epToken = 0;
 const ZH_DEFAULT = 0.913, ZH_GAP = 0.6; // 无中文的句子按单行中文的位置留位；间距为画面高度的百分比
 function placeOverlay(s) {
   const z = ZH[+s.id.slice(1) + 1], top = z ? z.top : ZH_DEFAULT;
@@ -129,7 +129,7 @@ document.addEventListener('keydown', (e) => {
 ['timeupdate', 'seeked', 'play', 'pause', 'loadedmetadata'].forEach((n) => v.addEventListener(n, () => { if (n === 'loadedmetadata') layoutPins(); sync(); }));
 (function raf() { if (!v.paused) sync(); requestAnimationFrame(raf); })();
 Promise.all([fetch('/data/subs.json').then((r) => r.json()), fetch('/data/cards.json').then((r) => r.json()), fetch('/data/zh-top.json').then((r) => r.json()).catch(() => ({}))]).then(([subs, c, zh]) => {
-  ZH = zh;
+  ZH = zh; ZH1 = zh;
   st.subs = subs; st.cards = c.cards; build(subs, c.cards); setFilter(st.filter); v.playbackRate = +store.get('rate', '1'); $('#rate').value = String(store.get('rate', '1')); layoutPins(); sync();
 });
 // 切集（paywall.js 调用）：只有第 1 季第 1 集有字幕与知识卡；其余集先只播视频，时间轴留空并说明
@@ -142,8 +142,17 @@ function setEpisode(season, ep, src, total) {
   document.querySelector('.brand p').textContent = `药屋少女的呢喃 · 第 ${ep} 集`;
   document.querySelector('.panel-head h2').textContent = '本集时间轴';
   lastSub = -2; overlay.textContent = '';
-  if (first && st.subs.length) build(st.subs, st.cards); else { build([], []); $('#count').textContent = first ? '' : '这一集的字幕与知识卡还在制作中'; }
-  setFilter(st.filter); sync();
+  const tok = ++epToken;
+  if (first) { ZH = ZH1; if (st.subs.length) build(st.subs, st.cards); setFilter(st.filter); sync(); return; }
+  // 第 2 集起：字幕与知识卡走带权益校验的接口（和视频同一套规则）；还没做出来（404）就先只播视频
+  build([], []); ZH = {}; $('#count').textContent = '正在加载字幕与知识卡…'; setFilter(st.filter); sync();
+  const base = `/api/data/s${season}/e${String(ep).padStart(2, '0')}`;
+  const get = (n) => fetch(`${base}/${n}.json`, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  Promise.all([get('subs'), get('cards'), get('zh-top')]).then(([subs2, cards2, zh2]) => {
+    if (tok !== epToken) return;   // 已经切到别的集了
+    if (!subs2 || !cards2) { $('#count').textContent = '这一集的字幕与知识卡还在制作中'; return; }
+    ZH = zh2 ?? {}; build(subs2, cards2.cards ?? cards2); setFilter(st.filter); sync();
+  });
 }
 window.__jpl = { v, st, setEpisode };
 

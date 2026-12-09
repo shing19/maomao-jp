@@ -9,6 +9,7 @@
   const MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
   const ls = { get(k) { try { return JSON.parse(localStorage.getItem('jpl.' + k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem('jpl.' + k, JSON.stringify(v)); } catch { /* 无痕模式等：忽略，页面照常工作 */ } }, del(k) { try { localStorage.removeItem('jpl.' + k); } catch { /* 同上 */ } } };
   const h = (tag, attrs, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v); } for (const c of kids.flat()) if (c != null && c !== false) e.append(c); return e; };
+  const httpsUrl = (u) => (/^https:\/\//i.test(String(u ?? '')) ? u : null);   // 付款链接只接受 https（localStorage 里的订单可能被篡改）
   const yuan = (c) => '¥' + (c % 100 ? (c / 100).toFixed(2) : c / 100);
   const NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
   const seasonName = (n) => `第${NUM[n - 1] ?? n}季`;
@@ -17,9 +18,9 @@
   async function api(method, path, body, headers) {
     try {
       const r = await fetch(path, { method, headers: { ...(body !== undefined && { 'content-type': 'application/json' }), ...headers }, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin' });
-      let json = null; try { json = await r.json(); } catch { /* 非 JSON */ }
+      let json = {}; try { json = (await r.json()) ?? {}; } catch { /* 网关的 HTML 错误页等：当作空对象，调用方只看 status */ }
       return { status: r.status, json };
-    } catch { return { status: 0, json: null }; }
+    } catch { return { status: 0, json: {} }; }   // 断网：status 0，json 永远是对象，不会 TypeError
   }
   const st = { cat: null, me: { activated: false, seasons: [] }, season: 1, cur: { season: 1, ep: 1 }, pending: null, poll: null };
   if (document.querySelector('meta[name=jpl-paywall]')?.content !== 'on') return;
@@ -117,9 +118,11 @@
   async function startPay(plan) {
     show('正在创建订单…', msg('请稍候'));
     const r = await api('POST', '/api/orders', { ...plan, reuse: ls.get('order') ? { orderNo: ls.get('order').orderNo, token: ls.get('order').token } : undefined });
-    if (r.status === 503) return show('支付暂时不可用', msg('请稍后再试，或联系我们。', 'warn'), links(linkBtn('返回', () => openBuy(st.pending))));
+    if (r.status === 0) return show('网络不通', msg('没能连上服务器，请检查网络后重试。', 'warn'), links(linkBtn('返回', () => openBuy(st.pending))));
+  if (r.status === 429) return show('操作太频繁', msg(`请 ${wait(r.json)}后再试。`, 'warn'));
+  if (r.status === 503) return show('支付暂时不可用', msg('请稍后再试，或联系我们。', 'warn'), links(linkBtn('返回', () => openBuy(st.pending))));
     if (r.status === 409) { await refreshMe(); return show('无法购买', msg(r.json.error === 'already_unlocked' ? '这一季已经解锁了。' : '这个方案暂时不能购买。', 'warn')); }
-    if (r.status !== 200) return show('出错了', msg('创建订单失败，请重试。', 'warn'));
+    if (r.status !== 200 || !r.json.orderNo) return show('出错了', msg('创建订单失败，请重试。', 'warn'));
     ls.set('order', { orderNo: r.json.orderNo, token: r.json.orderToken, plan: plan.plan, want: st.pending, amountCents: r.json.amountCents, qr: r.json.qr, qrImage: r.json.qrImage, h5: r.json.h5, at: Date.now() });
     viewPay(ls.get('order'), false);
   }
@@ -127,23 +130,38 @@
     const mock = st.cat.payment.mock;
     const body = [h('p', { class: 'pw-amount' }, yuan(o.amountCents)), h('p', { class: 'pw-orderno' }, '订单号 ', h('code', { id: 'pw-orderno' }, o.orderNo), '（请记下，丢了激活码可以用它找回）')];
     if (!confirming) {
-      if (MOBILE) body.push(h('a', { class: 'btn primary pw-pay', id: 'pay-app', href: o.h5?.direct ?? o.qr, target: '_blank', rel: 'noopener' }, '打开支付宝付款'), h('p', { class: 'pw-note' }, '拉不起支付宝？', h('a', { href: o.h5?.scheme ?? '#' }, '试试这个链接')));
-      else body.push(h('img', { class: 'pw-qr', id: 'pw-qr', alt: '支付宝付款二维码', src: o.qrImage ?? '', width: 200 }), h('p', { class: 'pw-note' }, '请用支付宝扫码付款'));
+      const direct = httpsUrl(o.h5?.direct ?? o.qr), scheme = direct && /^alipays:\/\//.test(o.h5?.scheme ?? '') ? o.h5.scheme : null;
+      if (!direct) body.push(msg('付款链接无效，请取消后重新下单。', 'warn'));
+      else if (MOBILE) body.push(h('a', { class: 'btn primary pw-pay', id: 'pay-app', href: direct, target: '_blank', rel: 'noopener' }, '打开支付宝付款'), scheme ? h('p', { class: 'pw-note' }, '拉不起支付宝？', h('a', { href: scheme }, '试试这个链接')) : null);
+      else body.push(h('img', { class: 'pw-qr', id: 'pw-qr', alt: '支付宝付款二维码', src: /^(https:\/\/|\/api\/dev\/qr\/)/.test(o.qrImage ?? '') ? o.qrImage : '', width: 200 }), h('p', { class: 'pw-note' }, '请用支付宝扫码付款'));
     }
     body.push(h('p', { class: 'pw-note', id: 'pw-status', role: 'status' }, confirming ? '正在确认付款…' : '等待付款…'));
     if (mock) body.push(h('button', { type: 'button', class: 'btn', id: 'mock-pay', onclick: async () => { await api('POST', '/api/dev/mock-pay', { order_no: o.orderNo }); tick(); } }, '模拟支付成功（开发预览）'));
-    body.push(links(linkBtn('取消付款', async () => { await api('POST', `/api/orders/${o.orderNo}/abandon`, undefined, { 'x-order-token': o.token }); ls.del('order'); openBuy(st.pending); }, 'pay-cancel'), linkBtn('丢了码？用订单号找回', openRecover)));
+    body.push(links(linkBtn('取消付款', async () => { await api('POST', `/api/orders/${o.orderNo}/abandon`, {}, { 'x-order-token': o.token }); ls.del('order'); openBuy(st.pending); }, 'pay-cancel'), linkBtn('丢了码？用订单号找回', openRecover)));
     show(confirming ? '支付确认中' : '付款', ...body);
     const started = Date.now();
     async function tick() {
       const r = await api('GET', `/api/orders/${o.orderNo}`, undefined, { 'x-order-token': o.token });
       if (!dlg.open || !$('#pw-status')) return;
-      if (r.status === 404) { ls.del('order'); return openBuy(st.pending); }
-      if (r.json.status === 'claimed') { ls.del('order'); clearInterval(st.poll); await refreshMe(); return viewIssued({ code: r.json.code, orderNo: o.orderNo, source: 'pay' }); }
-      if (r.json.status === 'refunded') { ls.del('order'); return show('订单已退款', msg('这个订单已经退款。')); }
+      if (r.status === 404) { ls.del('order'); return openBuy(st.pending); }   // 服务端明确说没有这个订单（令牌不对）：才丢弃本地记录
+      if (r.status !== 200) { if (Date.now() - started > 10 * 60_000) return viewStuck(o); return; }   // 断网 / 网关错误：什么都不删，下一轮再试
+      const j = r.json;
+      if (j.status === 'claimed') { clearInterval(st.poll); await refreshMe(); return viewClaimed(j, o); }
+      if (j.status === 'refunded') { ls.del('order'); return show('订单已退款', msg('这个订单已经退款。')); }
       if (Date.now() - started > 10 * 60_000) return viewStuck(o);
     }
     st.poll = setInterval(tick, 2000); tick();
+  }
+  // 领取结果：有码 → 发码页；权益加在已有的码上；或者码已经被领走（响应丢了、另一个标签页先领了）
+  function viewClaimed(j, o) {
+    if (j.code) { ls.del('order'); return viewIssued({ code: j.code, orderNo: o.orderNo, source: 'pay' }); }
+    if (j.attached) { ls.del('order'); return viewIssued({ code: null, orderNo: o.orderNo, source: 'pay' }); }
+    // alreadyClaimed：不删订单号（它是找回的唯一凭据）。本浏览器有码副本就直接展示，没有就引导用订单号找回
+    const mirror = ls.get('code');
+    ls.set('order', { ...o, done: true });
+    if (mirror) { ls.del('order'); return viewIssued({ code: mirror, orderNo: o.orderNo, source: 'pay' }); }
+    show('付款成功，但这个浏览器没有拿到激活码', msg('这个订单的激活码已经领取过了（可能在另一个标签页或窗口里，或者上一次的页面没显示出来就关了）。服务器不保存激活码原文，请用订单号找回：会作废旧码、签发新码并绑定本设备。', 'warn'),
+      h('p', { class: 'pw-orderno' }, '订单号 ', h('code', { id: 'pw-orderno' }, o.orderNo)), h('button', { type: 'button', class: 'btn primary', id: 'pw-go-recover', onclick: openRecover }, '用订单号找回'));
   }
   function viewStuck(o) {
     show('付款还没有确认', msg('付款可能已经成功，请不要重复付款。我们还在后台继续核对。', 'warn'), h('p', { class: 'pw-orderno' }, '订单号 ', h('code', {}, o.orderNo)),
@@ -159,7 +177,7 @@
       try { await navigator.clipboard.writeText(code); out.copied = true; note.textContent = '已复制'; out.onCopy?.(); }
       catch { const r = document.createRange(); r.selectNodeContents(text); const s = getSelection(); s.removeAllRanges(); s.addRange(r); note.textContent = '复制失败：已选中激活码，请手动复制或抄下，并勾选「我已抄下」'; }
     } }, '复制');
-    const dl = h('button', { type: 'button', class: 'btn', id: 'pw-dl', onclick: () => { const a = h('a', { href: URL.createObjectURL(new Blob([`猫猫陪你学日语 激活码\n${code}\n换设备时输入它；请当密码保管。\n`], { type: 'text/plain' })), download: 'maomao-activation-code.txt' }); a.click(); URL.revokeObjectURL(a.href); } }, '下载文本');
+    const dl = h('button', { type: 'button', class: 'btn', id: 'pw-dl', onclick: () => { const a = h('a', { href: URL.createObjectURL(new Blob([`猫猫陪你学日语 激活码\n${code}\n换设备时输入它；请当密码保管。\n`], { type: 'text/plain' })), download: 'maomao-activation-code.txt' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1500); } }, '下载文本');
     out.el = h('div', { class: 'pw-codebox' }, text, h('div', { class: 'pw-row' }, btn, dl, note));
     return out;
   }
@@ -185,7 +203,7 @@
       if (r.status === 200) { ls.set('code', normalize(code)); await refreshMe(); const pend = st.pending; st.pending = null; close(); if (pend) pick(pend.season, pend.ep); return; }
       if (r.status === 409) return viewFull(code, r.json);
       if (r.status === 429) return (status.textContent = r.json.reason === 'rebind' ? `近 ${st.cat.rebind.windowDays} 天换绑已达 ${st.cat.rebind.max} 次，${wait(r.json)}后可再换。` : `尝试过多，请 ${wait(r.json)}后再试。`);
-      status.textContent = '激活码无效，请检查后重试。';
+      status.textContent = r.status === 0 || r.status >= 500 ? '网络不通或服务暂时不可用，请稍后重试。' : r.status === 403 || r.status === 415 ? '请求被拒绝，请刷新页面后重试。' : '激活码无效，请检查后重试。';
     };
     show('输入激活码', h('form', { onsubmit: (ev) => { ev.preventDefault(); submit(); } }, input, status, h('button', { type: 'submit', class: 'btn primary', id: 'pw-activate' }, '激活')),
       links(linkBtn('丢了码？用订单号找回', openRecover, 'to-recover'), linkBtn('还没有码？购买', () => openBuy(st.pending))));
@@ -195,14 +213,14 @@
 
   function viewFull(code, j) {
     let pick1 = null;
-    const list = h('div', { class: 'pw-devs', role: 'radiogroup', 'aria-label': '选择要移除的设备' }, j.devices.map((d) => h('label', { class: 'pw-dev' }, h('input', { type: 'radio', name: 'dev', value: d.id, onchange: () => { pick1 = d.id; go.disabled = false; } }), h('span', {}, h('b', {}, d.name || '未命名设备'), h('small', {}, `绑定于 ${d.bound_at.slice(0, 10)} · 最近使用 ${d.last_used_at.slice(0, 10)}`)))));
+    const list = h('div', { class: 'pw-devs', role: 'radiogroup', 'aria-label': '选择要移除的设备' }, (j.devices ?? []).map((d) => h('label', { class: 'pw-dev' }, h('input', { type: 'radio', name: 'dev', value: d.id, onchange: () => { pick1 = d.id; go.disabled = false; } }), h('span', {}, h('b', {}, d.name || '未命名设备'), h('small', {}, `绑定于 ${d.bound_at.slice(0, 10)} · 最近使用 ${d.last_used_at.slice(0, 10)}`)))));
     const err = h('p', { class: 'pw-note warn', role: 'alert' });
     const go = h('button', { type: 'button', class: 'btn primary', id: 'pw-remove', disabled: true, onclick: async () => {
       const r = await api('POST', '/api/activate', { code, remove_device_id: pick1 });
       if (r.status === 200) { ls.set('code', normalize(code)); await refreshMe(); const pend = st.pending; st.pending = null; close(); if (pend) pick(pend.season, pend.ep); return; }
       err.textContent = r.status === 429 ? `近 ${st.cat.rebind.windowDays} 天换绑已达 ${st.cat.rebind.max} 次，${wait(r.json)}后可再换。` : '没能移除，请重试。';
     } }, '移除所选设备，并在本设备激活');
-    show('设备已满', msg(`这个激活码最多同时绑定 ${st.cat.deviceLimit} 台设备。选一台移除后再激活（近 ${j.rebind.windowDays} 天已换绑 ${j.rebind.used}/${j.rebind.max} 次）。`), list, err, go, links(linkBtn('丢了码？用订单号找回', openRecover)));
+    show('设备已满', msg(`这个激活码最多同时绑定 ${st.cat.deviceLimit} 台设备。选一台移除后再激活（近 ${j.rebind?.windowDays ?? st.cat.rebind.windowDays} 天已换绑 ${j.rebind?.used ?? '?'}/${j.rebind?.max ?? st.cat.rebind.max} 次）。`), list, err, go, links(linkBtn('丢了码？用订单号找回', openRecover)));
   }
 
   // ---------- 订单号找回 ----------
@@ -214,7 +232,7 @@
         ev.preventDefault();
         const r = await api('POST', '/api/recover', { order_no: input.value });
         if (r.status === 200) { await refreshMe(); return viewIssued({ code: r.json.code, source: 'recover' }); }
-        err.textContent = r.status === 429 ? `尝试过多，请 ${wait(r.json)}后再试。` : '没找到这个订单，请核对后重试。';
+        err.textContent = r.status === 429 ? `尝试过多，请 ${wait(r.json)}后再试。` : r.status === 0 || r.status >= 500 ? '网络不通或服务暂时不可用，请稍后重试。' : r.status === 404 ? '没找到这个订单，请核对后重试。' : '请求被拒绝，请刷新页面后重试。';
       } }, input, err, h('button', { type: 'submit', class: 'btn primary', id: 'pw-recover' }, '找回')),
       links(linkBtn('有激活码？输入', openEnter)));
   }
@@ -249,7 +267,7 @@
       const code = mirror ?? input.value.trim();
       const r = await api('POST', '/api/unbind', { code });
       if (r.status === 200) { ls.del('code'); await refreshMe(); return show('已解绑', msg('本设备回到试看状态。用保存的激活码可以随时在任何设备重新激活。'), h('button', { type: 'button', class: 'btn primary', onclick: close }, '好')); }
-      err.textContent = r.status === 429 ? `近 ${st.cat.rebind.windowDays} 天换绑已达 ${st.cat.rebind.max} 次，${wait(r.json)}后可再换。` : '激活码不对，没有解绑。';
+      err.textContent = r.status === 429 ? `近 ${st.cat.rebind.windowDays} 天换绑已达 ${st.cat.rebind.max} 次，${wait(r.json)}后可再换。` : r.status === 0 || r.status >= 500 ? '网络不通或服务暂时不可用，没有解绑，请稍后重试。' : '激活码不对，没有解绑。';
     };
     show('解绑本设备', msg('解绑后本设备回到试看状态，激活码本身仍然有效。服务器不保存激活码原文，所以请先复制保存它——没有它就无法在新设备上激活。'),
       box.el ?? h('div', {}, msg('本浏览器没有保存激活码的副本，请粘贴你保存的激活码来确认：'), input),
@@ -267,7 +285,7 @@
     $('#pw-foot-enter').onclick = () => (st.me.activated ? openAccount() : openEnter());
     $('#pw-foot-recover').onclick = openRecover;
     const o = ls.get('order');   // 刷新或从支付宝跳回：继续同一个订单，不会另建
-    if (o?.orderNo && Date.now() - o.at < 24 * 3600_000) { st.pending = o.want ?? null; viewPay(o, true); } else ls.del('order');
+    if (o?.orderNo && !o.done && Date.now() - o.at < 24 * 3600_000) { st.pending = o.want ?? null; viewPay(o, true); } else ls.del('order');
   }
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dlg.open) close(); });
   boot();

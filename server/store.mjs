@@ -2,6 +2,7 @@
 // 状态机以 docs/state-charts/ 为准；价目、设备上限等数字来自 server/config.json，不写死在这里。
 import crypto from 'node:crypto';
 import { invariant } from '../deploy/runtime.mjs';
+import { keyOf } from './ratelimit.mjs';
 
 // Crockford Base32：去掉 I L O U，32 个字符，16 位约 80 位熵
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -67,6 +68,21 @@ export function settleUsage(db, usageId, { status, chargedMilli = 0, inputMissTo
 const iso = (ms) => new Date(ms).toISOString();
 const pendingHash = () => sha256('pending:' + crypto.randomUUID());   // 还没领取的码：哈希谁也猜不到原文，领取时换成真码的哈希
 
+// B5：领取要能安全重试（响应丢失、两个标签页同时轮询）。明文码不存库，所以让码和设备令牌都由「订单令牌」确定性地推出来：
+// 只有持有订单令牌（128 位，库里只有哈希）的浏览器能重算出同一个码；服务端不保存令牌也不保存任何密钥。
+// 为了不变成「永远能重看」，重取只在首次领取后的 claimReplayMinutes 内有效，之后只能走订单号找回（D12）。
+export function deriveClaim(orderToken, orderNo) {
+  const mac = (tag) => crypto.createHmac('sha256', orderToken).update(`maomao:${tag}:${orderNo}`).digest();
+  return { code: Array.from(mac('code').subarray(0, 16), (b) => ALPHABET[b & 31]).join('').replace(/(.{4})(?=.)/g, '$1-'), deviceToken: mac('device').subarray(0, 16).toString('base64url') };
+}
+
+// B2：浏览器带着别的码的绑定去激活 / 领取 / 找回另一个码时，原来的绑定只在原码还有换绑额度时才释放（并计一次换绑）；
+// 额度用完就保留原绑定（和用户清了 cookie 一样占着位，走满额移除 / 60 天自动释放），不能靠「切到另一个码」白白腾出位置。
+function retireOnSwitch(db, live, rebind, now) {
+  if (live && rebindUsage(db, live.code_id, rebind, now).left > 0) db.prepare("UPDATE devices SET removed_at = ?, removed_reason = 'self' WHERE id = ?").run(iso(now), live.id);
+}
+const liveDevice = (db, deviceToken) => (deviceToken ? db.prepare('SELECT id, code_id FROM devices WHERE token_hash = ? AND removed_at IS NULL').get(hashToken(deviceToken)) ?? null : null);
+
 export function createOrder(db, { plan, amountCents, provider = 'mock', planRef = null, grants = null, targetCodeId = null, expiresAt = null, now = Date.now() }) {
   const orderNo = newOrderNo(), token = newToken();
   const id = Number(db.prepare('INSERT INTO orders (order_no, plan, amount_cents, provider, token_hash, plan_ref, grants_json, target_code_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
@@ -90,12 +106,24 @@ function fulfillTx(db, o, { providerRef, grants, deferCode, now }) {
       .run(deferCode ? pendingHash() : hashCode(normalizeCode(code)), o.id, deferCode ? null : iso(now)).lastInsertRowid);
   }
   db.prepare('UPDATE orders SET status = \'paid\', code_id = ?, provider_ref = COALESCE(?, provider_ref), paid_at = ? WHERE id = ?').run(codeId, providerRef, iso(now), o.id);
-  for (const s of grants.seasons ?? []) {
-    db.prepare("INSERT INTO entitlements (code_id, season, status, order_id) VALUES (?, ?, ?, ?) ON CONFLICT (code_id, season) DO UPDATE SET status = CASE WHEN entitlements.status = 'active' THEN 'active' ELSE excluded.status END, order_id = excluded.order_id, updated_at = ?")
-      .run(codeId, s.season, s.status, o.id, iso(now));
+  const duplicateSeasons = [];
+  for (const g of grants.seasons ?? []) {
+    if (g.status === 'active' && db.prepare("SELECT 1 FROM entitlement_grants WHERE code_id = ? AND season = ? AND status = 'active'").get(codeId, g.season)) duplicateSeasons.push(g.season);   // 同一季重复付款：都记下，由人工退其中一笔
+    db.prepare('INSERT INTO entitlement_grants (order_id, code_id, season, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)').run(o.id, codeId, g.season, g.status, iso(now), iso(now));
+    recomputeEntitlement(db, codeId, g.season, now);
   }
   if (grants.pointsMilli > 0) appendLedger(db, { codeId, kind: 'purchase', deltaMilli: grants.pointsMilli, orderId: o.id, idemKey: `order:${o.id}:purchase` });
-  return { duplicate: false, orderId: o.id, codeId, code };
+  return { duplicate: false, orderId: o.id, codeId, code, duplicateSeasons };
+}
+
+// B1：权益按订单记录（entitlement_grants），entitlements 是汇总：有未退款的 active grant 即 active，否则有 prepaid 即 prepaid，否则 refunded。
+// 退一单只撤销这一单的 grant，别的订单带来的同一季不受影响。
+export function recomputeEntitlement(db, codeId, season, now = Date.now()) {
+  const g = db.prepare("SELECT status, MIN(order_id) AS order_id FROM entitlement_grants WHERE code_id = ? AND season = ? AND status IN ('active', 'prepaid') GROUP BY status").all(codeId, season);
+  const best = g.find((x) => x.status === 'active') ?? g.find((x) => x.status === 'prepaid');
+  const status = best?.status ?? 'refunded';
+  db.prepare('INSERT INTO entitlements (code_id, season, status, order_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (code_id, season) DO UPDATE SET status = excluded.status, order_id = excluded.order_id, updated_at = excluded.updated_at')
+    .run(codeId, season, status, best?.order_id ?? null, iso(now), iso(now));
 }
 
 // 付款确认（回调、补偿查单、迟到付款走同一个入口）：以订单号幂等。
@@ -113,38 +141,51 @@ export function fulfillOrder(db, { orderNo, amountCents, providerRef = null, gra
 
 // 支付通道回调 / 补偿查单用：权益内容取自建单时的快照（grants_json），不信回调里的任何东西，只信金额与订单号。
 // 返回 { status: 'paid' | 'duplicate' | 'unknown_order' | 'amount_mismatch' | 'late_expired' | 'refunded' }
-export function settleOrder(db, { orderNo, amountCents, providerRef = null, lateWindowDays = 7, now = Date.now() }) {
+export function settleOrder(db, { orderNo, amountCents, currency = null, providerRef = null, lateWindowDays = 7, now = Date.now() }) {
   return tx(db, () => {
     const o = orderByNo(db, orderNo);
     if (!o) return { status: 'unknown_order' };
     if (o.amount_cents !== amountCents) return { status: 'amount_mismatch', expected: o.amount_cents, got: amountCents };
+    if (currency !== null && currency !== o.currency) return { status: 'currency_mismatch', expected: o.currency, got: currency };
     if (o.status !== 'created') return { status: 'duplicate', orderId: o.id, codeId: o.code_id };
+    if (providerRef !== null) {   // 回调的平台单号与建单时记的不一致、或已被另一个订单占用：不发放，记异常，不覆盖（UNIQUE 冲突会变成 500，让通道无限重试）
+      if (o.provider_ref !== null && o.provider_ref !== providerRef) return { status: 'provider_ref_mismatch', expected: o.provider_ref, got: providerRef };
+      if (db.prepare('SELECT 1 FROM orders WHERE provider_ref = ? AND id != ?').get(providerRef, o.id)) return { status: 'provider_ref_conflict' };
+    }
     if (o.abandoned_at !== null && now - Date.parse(o.created_at) > lateWindowDays * 86400_000) return { status: 'late_expired', orderId: o.id };   // 图二：放弃的订单只保留 7 天
     const grants = o.grants_json ? JSON.parse(o.grants_json) : { seasons: [], pointsMilli: 0 };
     const r = fulfillTx(db, o, { providerRef, grants, deferCode: true, now });
-    return { status: 'paid', orderId: r.orderId, codeId: r.codeId };
+    return { status: 'paid', orderId: r.orderId, codeId: r.codeId, duplicateSeasons: r.duplicateSeasons };
   });
 }
 
-// 领取：只有持有订单令牌的浏览器能领。第一次领取生成真码（明文只在这个响应里出现一次）、绑定当前浏览器；
-// 订单挂在已有码上时没有新码，只是标记已领取。重复领取幂等，不再返回明文（要找回走订单号）。
-export function claimOrder(db, { orderNo, orderToken, deviceToken = null, deviceName = '', now = Date.now() }) {
+// 领取：只有持有订单令牌的浏览器能领。第一次领取生成真码（由订单令牌推出，见 deriveClaim）、绑定当前浏览器；
+// 首次领取后 replayWindowMs 内用同一个订单令牌重试，得到同一个码和同一个设备令牌（响应丢了不会丢码）；
+// 窗口过后、或订单挂在已有码上时没有明文：alreadyClaimed / attached 两种情况分开告诉前端。
+export function claimOrder(db, { orderNo, orderToken, deviceToken = null, deviceName = '', rebind = DEFAULT_REBIND, replayWindowMs = 30 * 60_000, now = Date.now() }) {
   return tx(db, () => {
     const o = orderWithToken(db, orderNo, orderToken);
     if (!o) return { status: 'not_found' };
     if (o.status === 'created') return { status: 'pending', order: o };
     if (o.status === 'refunded') return { status: 'refunded', order: o };
     const c = db.prepare('SELECT * FROM codes WHERE id = ?').get(o.code_id);
+    const mine = deriveClaim(orderToken, o.order_no);
     if (o.status === 'paid' && c.claimed_at === null) {
-      const code = generateCode(), fresh = newToken();
-      db.prepare('UPDATE codes SET code_hash = ?, claimed_at = ? WHERE id = ?').run(hashCode(normalizeCode(code)), iso(now), c.id);
-      const deviceId = Number(db.prepare('INSERT INTO devices (code_id, token_hash, name, bound_at, last_used_at) VALUES (?, ?, ?, ?, ?)').run(c.id, hashToken(fresh), deviceName, iso(now), iso(now)).lastInsertRowid);
+      db.prepare('UPDATE codes SET code_hash = ?, claimed_at = ? WHERE id = ?').run(hashCode(normalizeCode(mine.code)), iso(now), c.id);
+      retireOnSwitch(db, liveDevice(db, deviceToken), rebind, now);
+      const deviceId = Number(db.prepare('INSERT INTO devices (code_id, token_hash, name, bound_at, last_used_at) VALUES (?, ?, ?, ?, ?)').run(c.id, hashToken(mine.deviceToken), deviceName, iso(now), iso(now)).lastInsertRowid);
       db.prepare("UPDATE orders SET status = 'claimed', claimed_at = ? WHERE id = ?").run(iso(now), o.id);
-      if (deviceToken) db.prepare("UPDATE devices SET removed_at = ?, removed_reason = 'self' WHERE token_hash = ? AND removed_at IS NULL").run(iso(now), hashToken(deviceToken));   // 这台浏览器原来绑在别的码上
-      return { status: 'claimed', fresh: true, code, deviceToken: fresh, deviceId, codeId: c.id, order: o };
+      return { status: 'claimed', fresh: true, replay: false, code: mine.code, deviceToken: mine.deviceToken, deviceId, codeId: c.id, order: o };
     }
     if (o.status === 'paid') db.prepare("UPDATE orders SET status = 'claimed', claimed_at = ? WHERE id = ?").run(iso(now), o.id);
-    return { status: 'claimed', fresh: false, code: null, codeId: c.id, order: o };
+    if (c.created_by_order_id === o.id) {   // 这个订单签发的码
+      if (c.rotated_at === null && o.claimed_at && now - Date.parse(o.claimed_at) <= replayWindowMs && c.code_hash === hashCode(normalizeCode(mine.code))) {
+        const dev = db.prepare('SELECT removed_at FROM devices WHERE token_hash = ?').get(hashToken(mine.deviceToken));
+        return { status: 'claimed', fresh: true, replay: true, code: mine.code, deviceToken: dev && dev.removed_at === null ? mine.deviceToken : null, codeId: c.id, order: o };
+      }
+      return { status: 'claimed', fresh: false, alreadyClaimed: true, attached: false, code: null, codeId: c.id, order: o };
+    }
+    return { status: 'claimed', fresh: false, alreadyClaimed: false, attached: true, code: null, codeId: c.id, order: o };   // 权益加在已有的激活码上，没有新码
   });
 }
 
@@ -163,7 +204,8 @@ export function refundOrder(db, { orderNo, now = Date.now() }) {
     if (o.status === 'refunded') return { duplicate: true };
     invariant(o.status === 'paid' || o.status === 'claimed', '只有已付款的订单能退款');
     db.prepare("UPDATE orders SET status = 'refunded', refunded_at = ? WHERE id = ?").run(iso(now), o.id);
-    db.prepare("UPDATE entitlements SET status = 'refunded', updated_at = ? WHERE order_id = ? AND status IN ('active', 'prepaid')").run(iso(now), o.id);
+    db.prepare("UPDATE entitlement_grants SET status = 'refunded', updated_at = ? WHERE order_id = ? AND status IN ('active', 'prepaid')").run(iso(now), o.id);
+    for (const g of db.prepare('SELECT DISTINCT code_id, season FROM entitlement_grants WHERE order_id = ?').all(o.id)) recomputeEntitlement(db, g.code_id, g.season, now);   // 只撤销本单的 grant，别的订单带来的同一季仍然有效
     const bought = db.prepare("SELECT COALESCE(SUM(delta_milli), 0) AS n FROM points_ledger WHERE order_id = ? AND kind = 'purchase'").get(o.id).n;
     const take = Math.min(bought, balanceMilli(db, o.code_id));
     if (take > 0) appendLedger(db, { codeId: o.code_id, kind: 'refund', deltaMilli: -take, orderId: o.id, idemKey: `order:${o.id}:refund` });
@@ -209,8 +251,7 @@ export function activate(db, { code, deviceToken = null, deviceName = '', device
       if (u.left === 0) return { status: 'limited', reason: 'rebind', retryAfterMs: u.retryAfterMs, devices: active, rebind: u };
       db.prepare("UPDATE devices SET removed_at = ?, removed_reason = 'kicked' WHERE id = ?").run(iso(now), victim.id);
     }
-    // 这台浏览器原来绑在别的码上：先把那条绑定移除（计入原来那个码的换绑），再用新令牌绑到这个码
-    if (live) db.prepare("UPDATE devices SET removed_at = ?, removed_reason = 'self' WHERE id = ?").run(iso(now), live.id);
+    retireOnSwitch(db, live, rebind, now);
     const token = newToken();
     const deviceId = Number(db.prepare('INSERT INTO devices (code_id, token_hash, name, bound_at, last_used_at) VALUES (?, ?, ?, ?, ?)').run(c.id, hashToken(token), deviceName, iso(now), iso(now)).lastInsertRowid);
     return { status: 'ok', deviceToken: token, codeId: c.id, deviceId };
@@ -234,7 +275,7 @@ export function unbindDevice(db, { deviceToken, code, rebind = DEFAULT_REBIND, n
 
 // 订单号找回（D11/D12）：校验订单已付款且未退款 → 就地把这个码换成新码（旧码立刻作废），旧码绑定的所有设备移除（不计换绑），
 // 新码绑定当前浏览器。每个订单 24 小时成功一次。订单不存在、未付款、已退款一律回答 not_found（同一个回答）。
-export function recoverByOrder(db, { orderNo, deviceToken = null, deviceName = '', cooldownMs = 24 * 3600_000, now = Date.now() }) {
+export function recoverByOrder(db, { orderNo, deviceToken = null, deviceName = '', cooldownMs = 24 * 3600_000, rebind = DEFAULT_REBIND, now = Date.now() }) {
   const norm = normalizeCode(orderNo, 12);
   if (!norm) return { status: 'not_found' };
   return tx(db, () => {
@@ -242,18 +283,18 @@ export function recoverByOrder(db, { orderNo, deviceToken = null, deviceName = '
     if (!o || !['paid', 'claimed'].includes(o.status) || o.code_id === null) return { status: 'not_found' };
     const c = db.prepare("SELECT id, claimed_at FROM codes WHERE id = ? AND status = 'active'").get(o.code_id);
     if (!c) return { status: 'not_found' };
-    const last = db.prepare("SELECT MAX(at) AS at FROM rate_events WHERE scope = 'recover_ok' AND key = ?").get(norm).at;
-    if (last !== null && now - last < cooldownMs) return { status: 'limited', reason: 'order_cooldown', retryAfterMs: last + cooldownMs - now, codeId: c.id };
+    // B8：冷却按 code_id 计（同一个码下有多笔订单时不能交替绕过），key 是哈希
+    const coolKey = keyOf('recover_code:' + c.id);
+    const last = db.prepare("SELECT MAX(at) AS at FROM rate_events WHERE scope = 'recover_ok' AND key = ?").get(coolKey).at;
+    if (last !== null && now - last < cooldownMs) return { status: 'limited', reason: 'order_cooldown', retryAfterMs: last + cooldownMs - now, codeId: c.id, orderNo: o.order_no };
     const code = generateCode(), token = newToken();
     db.prepare('UPDATE codes SET code_hash = ?, claimed_at = COALESCE(claimed_at, ?), rotated_at = ? WHERE id = ?').run(hashCode(normalizeCode(code)), iso(now), iso(now), c.id);
     const old = db.prepare("UPDATE devices SET removed_at = ?, removed_reason = 'recovery' WHERE code_id = ? AND removed_at IS NULL").run(iso(now), c.id).changes;
     db.prepare("UPDATE orders SET status = 'claimed', claimed_at = ? WHERE id = ? AND status = 'paid'").run(iso(now), o.id);
-    // 这台浏览器原来绑在别的码上：移除那条绑定（计入原码的换绑）
-    const mine = deviceToken ? db.prepare('SELECT id FROM devices WHERE token_hash = ? AND removed_at IS NULL').get(hashToken(deviceToken)) : null;
-    if (mine) db.prepare("UPDATE devices SET removed_at = ?, removed_reason = 'self' WHERE id = ?").run(iso(now), mine.id);
+    retireOnSwitch(db, liveDevice(db, deviceToken), rebind, now);   // 这台浏览器原来绑在别的码上（旧码的设备刚被全部移除时这里是空操作）
     const deviceId = Number(db.prepare('INSERT INTO devices (code_id, token_hash, name, bound_at, last_used_at) VALUES (?, ?, ?, ?, ?)').run(c.id, hashToken(token), deviceName, iso(now), iso(now)).lastInsertRowid);
-    db.prepare("INSERT INTO rate_events (scope, key, at) VALUES ('recover_ok', ?, ?)").run(norm, now);
-    return { status: 'ok', code, deviceToken: token, deviceId, codeId: c.id, orderId: o.id, removedDevices: old };
+    db.prepare("INSERT INTO rate_events (scope, key, at) VALUES ('recover_ok', ?, ?)").run(coolKey, now);
+    return { status: 'ok', code, deviceToken: token, deviceId, codeId: c.id, orderId: o.id, orderNo: o.order_no, removedDevices: old };
   });
 }
 

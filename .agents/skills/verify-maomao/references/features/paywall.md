@@ -30,3 +30,5 @@
 - 页面刷新或从支付宝跳回，要继续同一个订单（`localStorage` 的 `jpl.order`），不能另建；改 `startPay` 时保留 `reuse`。
 - `app.js` 里全局键盘处理要避开弹窗（`dialog[open]`），否则在输入激活码时按空格会触发播放。
 - `deploy/site-files.json` 必须包含 `paywall.js`（本机与公开站共用白名单，`unit.test.mjs` 会检查）。
+- 页面有 CSP（`script-src 'self'`）：Playwright 的 `waitForFunction` 会因 eval 被拦，浏览器测试里用 `page.evaluate` 轮询（见 `e2e-paywall.mjs` 的 `until`）。
+- 浏览器回归 `scripts/ci/e2e-paywall.mjs` 覆盖：即将推出无购买按钮、页头 / 页脚 / 购买框三处「输入激活码」、刷新恢复订单、解绑前按钮灰、领取响应丢失、码被领走时保留订单号、断网 / 网关错误页不抛错。

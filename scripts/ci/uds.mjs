@@ -11,6 +11,8 @@ export const newSock = () => path.join(sockDir, `p${process.pid}-${sockN++}.sock
 
 export const fetch = (url, { method = 'GET', headers = {}, body } = {}) => new Promise((resolve, reject) => {
   const i = url.indexOf('#');
+  // 写接口只收 application/json（CSRF 防护）：测试里带 body 的 POST 默认就是 JSON，要发表单的自己带 content-type
+  if (method === 'POST' && !Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) headers = { ...headers, 'content-type': 'application/json' };
   const req = http.request({ socketPath: url.slice(0, i), path: url.slice(i + 1), method, headers }, (res) => {
     const chunks = []; res.on('data', (c) => chunks.push(c));
     res.on('end', () => {

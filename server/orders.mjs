@@ -3,7 +3,7 @@
 import { log } from '../deploy/runtime.mjs';
 import { quote } from './plans.mjs';
 import { ChannelError, InvalidNotification, BALANCE, PAID } from './payments/channel.mjs';
-import { ANOMALY_KIND, BALANCE_KIND, raiseAlert, resolveAlert } from './payments/alerts.mjs';
+import { ANOMALY_KIND, BALANCE_KIND, DORMANT_KIND, raiseAlert, resolveAlert } from './payments/alerts.mjs';
 import { abandonOrder, audit, claimOrder, createOrder, deviceSession, orderByNo, orderWithToken, settleOrder } from './store.mjs';
 
 const iso = (ms) => new Date(ms).toISOString();
@@ -22,7 +22,8 @@ export async function createCheckout(ctx, { plan, season, pack, reuse = null, de
   if (!q.ok) return { status: 'rejected', error: q.error };
   if (reuse?.orderNo) {
     const o = orderWithToken(db, reuse.orderNo, reuse.token);
-    if (o && o.status === 'created' && o.plan === q.plan && (o.plan_ref ?? '') === q.planRef && o.amount_cents === q.amountCents && o.pay_qr && Date.parse(o.expires_at) > now + MINUTE) {
+    // 复用条件：未放弃、未过期、方案一致，且目标码与现在这个浏览器的激活状态一致（先建单、后激活旧码再点付款，不能复用没有目标码的旧单——会多发一个新码）
+    if (o && o.status === 'created' && o.abandoned_at === null && o.expired_at === null && o.target_code_id === (session?.codeId ?? null) && o.plan === q.plan && (o.plan_ref ?? '') === q.planRef && o.amount_cents === q.amountCents && o.pay_qr && Date.parse(o.expires_at) > now + MINUTE) {
       return { status: 'ok', reused: true, ...view(ctx, o), orderToken: reuse.token };
     }
   }
@@ -51,6 +52,23 @@ function view(ctx, o) {
   };
 }
 
+// 入账结果的统一后处理（回调与补单共用）：审计、异常告警、入账成功时解除休眠告警
+function afterSettle(ctx, orderNo, r, action, extra = {}) {
+  const { db } = ctx, now = ctx.now();
+  if (r.status === 'paid') {
+    audit(db, { action, outcome: 'paid', orderNo, now });
+    resolveAlert(db, DORMANT_KIND, now);   // 有新交易：休眠告警自动解除
+    if (r.duplicateSeasons?.length) {   // 同一季重复付款：两笔都留着，不覆盖首笔；人工退其中一笔（退哪一笔都不会误撤另一笔的权益，B1）
+      audit(db, { action, outcome: 'duplicate_season_payment', orderNo, detail: { seasons: r.duplicateSeasons }, now });
+      raiseAlert(db, ANOMALY_KIND, `同一季重复付款：订单 ${orderNo} 重复购买了第 ${r.duplicateSeasons.join('、')} 季，需要人工退这一笔。`, { now, onAlert: ctx.onAlert });
+    }
+  } else if (r.status === 'duplicate') audit(db, { action, outcome: 'duplicate', orderNo, now });
+  else {
+    audit(db, { action, outcome: r.status, orderNo, detail: { ...extra, got: r.got ?? null, expected: r.expected ?? null }, now });
+    raiseAlert(db, ANOMALY_KIND, `支付异常：${r.status}（订单 ${orderNo}）。验签通过但没有入账，需要人工核对。`, { now, onAlert: ctx.onAlert });
+  }
+}
+
 // ---------- 支付回调 ----------
 // 返回 { status, body }：给通道的 HTTP 应答。验签失败 400、未配置 503、处理出错（事务已回滚）500 让通道稍后重试；
 // 其余一律 200 success——重复回调、未知订单、金额不符都不能让通道无限重试（异常记审计并告警，由人处理）。
@@ -65,13 +83,8 @@ export function handleNotify(ctx, { body = Buffer.alloc(0), headers = {}, form }
   }
   const ack = pay.channel.notifyAck();
   if (n.kind !== PAID) return ack;
-  const r = settleOrder(db, { orderNo: n.orderNo, amountCents: n.amountMinor, providerRef: n.providerRef, lateWindowDays: ctx.config.payment.lateWindowDays, now });
-  if (r.status === 'paid') audit(db, { action: 'notify', outcome: 'paid', orderNo: n.orderNo, now });
-  else if (r.status === 'duplicate') audit(db, { action: 'notify', outcome: 'duplicate', orderNo: n.orderNo, now });
-  else {
-    audit(db, { action: 'notify', outcome: r.status, orderNo: n.orderNo, detail: { providerRef: n.providerRef, got: r.got ?? null, expected: r.expected ?? null }, now });
-    raiseAlert(db, ANOMALY_KIND, `支付回调异常：${r.status}（订单 ${n.orderNo}，平台单号 ${n.providerRef}）。验签通过但没有入账，需要人工核对。`, { now, onAlert: ctx.onAlert });
-  }
+  const r = settleOrder(db, { orderNo: n.orderNo, amountCents: n.amountMinor, currency: n.currency, providerRef: n.providerRef, lateWindowDays: ctx.config.payment.lateWindowDays, now });
+  afterSettle(ctx, n.orderNo, r, 'notify', { providerRef: n.providerRef });
   return ack;
 }
 
@@ -85,18 +98,21 @@ export async function queryNow(ctx, o) {
   try { r = await pay.channel.queryOrder(o.order_no, o.provider_ref); }
   catch (e) { if (e instanceof ChannelError) { log('query_failed', { kind: e.kind }); return { status: 'unknown' }; } throw e; }
   if (r.status === 'fee_error') raiseAlert(db, BALANCE_KIND, '查单返回 fee_error：XorPay 余额不足，请充值。', { now, onAlert: ctx.onAlert });
+  if (r.status === 'expired') { db.prepare('UPDATE orders SET expired_at = ? WHERE id = ? AND expired_at IS NULL').run(iso(now), o.id); return { status: 'expired' }; }   // 落库：之后不再反复查这笔
   if (r.status !== 'paid') return { status: r.status };
   // 查单不带金额：XorPay 的下单参数不可改（改了会 order_exist），所以以我们自己记录的金额入账
-  const s = settleOrder(db, { orderNo: o.order_no, amountCents: o.amount_cents, providerRef: o.provider_ref, lateWindowDays: ctx.config.payment.lateWindowDays, now });
-  audit(db, { action: 'query', outcome: s.status, orderNo: o.order_no, now });
+  const s = settleOrder(db, { orderNo: o.order_no, amountCents: o.amount_cents, providerRef: null, lateWindowDays: ctx.config.payment.lateWindowDays, now });
+  afterSettle(ctx, o.order_no, s, 'query');
   return { status: s.status === 'paid' || s.status === 'duplicate' ? 'paid' : s.status };
 }
 
 export async function sweepPending(ctx) {
   const { db } = ctx, now = ctx.now();
-  const rows = db.prepare("SELECT * FROM orders WHERE status = 'created' AND pay_qr IS NOT NULL AND created_at > ? ORDER BY created_at LIMIT 50").all(iso(now - 24 * 3600_000));
+  const rows = db.prepare("SELECT order_no FROM orders WHERE status = 'created' AND pay_qr IS NOT NULL AND expired_at IS NULL AND created_at > ? ORDER BY created_at LIMIT 50").all(iso(now - 24 * 3600_000));
   let checked = 0;
-  for (const o of rows) {
+  for (const { order_no } of rows) {
+    const o = orderByNo(db, order_no);   // 逐笔重读：前面的网络请求期间这笔可能已被回调入账
+    if (!o || o.status !== 'created') continue;
     const age = now - Date.parse(o.created_at), every = age < 30 * MINUTE ? MINUTE : 60 * MINUTE;
     if (o.last_query_at && now - Date.parse(o.last_query_at) < every) continue;
     await queryNow(ctx, o); checked++;
@@ -116,10 +132,10 @@ export async function pollOrder(ctx, { orderNo, orderToken, deviceToken = null, 
     o = orderByNo(db, o.order_no);
   }
   if (o.status === 'created') return { status: 'pending', expired: Date.parse(o.expires_at) < now, abandoned: o.abandoned_at !== null };
-  const c = claimOrder(db, { orderNo, orderToken, deviceToken, deviceName, now });
+  const c = claimOrder(db, { orderNo, orderToken, deviceToken, deviceName, rebind: ctx.config.rebind, replayWindowMs: ctx.config.claimReplayMinutes * MINUTE, now });
   if (c.status === 'refunded') return { status: 'refunded' };
   if (c.status !== 'claimed') return { status: c.status };
-  return { status: 'claimed', fresh: c.fresh, code: c.code, deviceToken: c.deviceToken ?? null, codeId: c.codeId, plan: o.plan, amountCents: o.amount_cents };
+  return { status: 'claimed', fresh: c.fresh, replay: c.replay ?? false, attached: c.attached ?? false, alreadyClaimed: c.alreadyClaimed ?? false, code: c.code, deviceToken: c.deviceToken ?? null, codeId: c.codeId, plan: o.plan, amountCents: o.amount_cents };
 }
 
 export const abandon = (ctx, { orderNo, orderToken }) => abandonOrder(ctx.db, { orderNo, orderToken, now: ctx.now() });
