@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import { AlipayF2F, DEFAULT_GATEWAY } from './alipay_f2f.mjs';
 import { StripeCheckout } from './stripe_checkout.mjs';
 import { mockAlipay } from './fake-alipay.mjs';
-import { mockStripe } from './fake-stripe.mjs';
+import { FakeStripe, mockStripe } from './fake-stripe.mjs';
 
 const ALIASES = { alipay: 'alipay_f2f', alipay_f2f: 'alipay_f2f', stripe: 'stripe_checkout', stripe_checkout: 'stripe_checkout' };
 
@@ -30,7 +30,7 @@ export function paymentFromEnv(env = process.env, { now = Date.now } = {}) {
   const empty = { mode: 'off', channels: new Map(), fakes: null, channel: null, fake: null };
   if (raw === '' || raw === 'off') return empty;
   if (raw === 'mock') {
-    const a = mockAlipay(), s = mockStripe(undefined, { now });
+    const a = mockAlipay(), s = mockStripe(new FakeStripe({ now }), { now });   // 假 Stripe 签 webhook 用的时钟必须和通道验时间窗的是同一个
     a.channel.nowFn = now;
     const channels = new Map([[a.channel.name, a.channel], [s.channel.name, s.channel]]);
     return { mode: 'mock', channels, fakes: { [a.channel.name]: a.fake, [s.channel.name]: s.fake }, channel: a.channel, fake: a.fake };
