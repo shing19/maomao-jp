@@ -52,9 +52,9 @@ if (process.argv[1]?.endsWith('build-cards.mjs')) {
   const pk = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 's:0', '-show_packets', '-show_entries', 'packet=pts_time,duration_time', '-of', 'json', mkv], { maxBuffer: 1 << 26 })).packets;
   const { deck, miss } = mergeCards(orig, fs.readFileSync(dir + 'data/new-cards.txt', 'utf8'), subs, pk);
   const { cards } = deck;
-  const { errors } = checkData(subs, deck, JSON.parse(fs.readFileSync(dir + 'data/zh-top.json', 'utf8'))); // 写入前过同一份数据契约，不合格不覆盖
+  const { errors } = checkData(subs, deck, JSON.parse(fs.readFileSync(dir + 'data/zh-top.json', 'utf8')), { requireLevel: false }); // 级别标签由 label-cards.mjs 随后添加； 写入前过同一份数据契约，不合格不覆盖
   if (errors.length) { console.error(errors.map((e) => '✗ ' + e.split('：')[0].replace(/\(.*?\)/g, '')).join('\n') + `\n未写入 cards.json（${errors.length} 处）`); process.exit(1); } // 只打印位置与规则，不打印字幕/卡片原文
-  fs.writeFileSync(dir + 'data/cards.json', JSON.stringify(deck, null, 2));
+  fs.writeFileSync(dir + 'data/cards.json', JSON.stringify(deck, null, 2)); // 注意：重建会丢掉 level 字段，随后必须跑 node scripts/label-cards.mjs
   console.log('cards', cards.length, 'v1', cards.filter((c) => c.origin === 'v1').length, 'v2', cards.filter((c) => c.origin === 'v2').length);
   console.log('phrase-not-in-source cues:', JSON.stringify(miss.map(([cue]) => cue))); // 只报 cue，不转储原文
 }

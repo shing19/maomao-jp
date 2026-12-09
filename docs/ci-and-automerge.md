@@ -9,11 +9,12 @@
 | 语法与静态检查 | `scripts/ci/check-repo.mjs` | 所有跟踪的 `.js/.mjs/.cjs` 跑 `node --check`；`.py` 跑 `py_compile`；禁止提交视频（mp4/mkv/mov/webm/avi/m4v/ts 等）与超过 2 MB 的文件；扫描本机绝对路径（macOS/Linux/Windows 用户目录）和常见 token/私钥特征（GitHub、`sk-` 类 API key、AWS、Google、Slack、PEM 私钥） |
 | 数据完整性 | `scripts/ci/check-data.mjs` | `subs.json`：id 连续、时间有效且有序、片段格式、`plain` 与 `lines` 一致；`cards.json`：字段与类型、id 唯一且等于 `episode-cue`、时间区间、`lines` 与解释行数、`cue` 指向存在的字幕且 `source_line`/起点与之吻合；`zh-top.json`：键是有效 cue、`top < bottom ≤ 1` |
 | 黄金样本 / 性质 / 数据契约 | `scripts/ci/{property,contract}.test.mjs` | 性质：`parseRange` 与独立 RFC 9110 参考实现在 2 万个随机 header 上对拍，`segs` 在 1 万个随机行上保持「去掉注音后原文不丢不重」；契约：`app.js` 读取的每个字段缺失 / 类型错误、每条校验规则的反例，`checkData` 都必须拒绝（变异得分：`check-data` 33%→99%，`range.mjs` 82%→94%）；卡片黄金样本的 ffprobe 输入冻结在 `scripts/ci/fixtures/ep01-card-packets.json` |
+| 级别标签 / 第 2–24 集样本 | `scripts/ci/check-season.mjs`、`scripts/ci/{jlpt,season}.test.mjs`，`check-data` 的级别闸门 | 每张卡必须有合法 `level`、`level_basis`、非空 `level_ref`；**词表一致性闸门**：`vocab` 的级别必须在 `vocab.tsv` 里、`grammar` 必须等于映射里的级别、`model` 与词表冲突必须有 `level_deviate_reason`；`data/season1/*.cards.json` 的结构、与 rows 一致、**不得含 `source_line`**、视频偏移元数据合法；三条写作静态检查（汉字后括注读音、标题与第 1 行教点一致→报错；重复教点与连续出卡→告警）；`episodeCards` 用第 1 集真实数据对拍；偏移测量用合成音频验证 |
 | 单元测试 | `scripts/ci/unit.test.mjs`（`node --test`） | `compileSubs(ep01.ja.ass)` 逐字段等于 `data/subs.json`（黄金样本）；`deploy/range.mjs` 的 Range 解析（不可满足 416，语法无效按 RFC 忽略）；`build-cards.mjs` 的纯逻辑能逐字段复现 `data/cards.json`，同 cue 第二张卡报错；`deploy/site-files.json` 每项存在、`public/` 无清单外跟踪文件、`index.html`/`app.js` 引用的资源都在清单里 |
 | 构建与核心冒烟 | `scripts/ci/smoke.mjs` | `deploy/build.py` 构建（含 `--h264-only`）并检查产物恰好等于站点清单与播放器改写；在产物上启动 `deploy/server.mjs`，用几 KB 假 mp4 验证清单内每个文件、Range 206（正文按偏移比对）/416、语法无效 Range 忽略回 200、HEAD 忽略 Range、404、405、CSP 头；启动根目录 `server.mjs` 验证清单内每个文件、视频 Range、越界 416、语法无效回 200、畸形请求目标 400 且服务不崩、路径穿越 404 |
 | 运行时护栏 | `scripts/ci/runtime.test.mjs` | `deploy/runtime.mjs`：空串与拼进来的 `"undefined"`/`"null"`/`"NaN"` 不得进入视频路径、socket、知识卡标题/解释；`PORT` 设置了就必须是 1..65535；`compileSubs`/`mergeCards` 遇到坏时间戳或 ffprobe 的 `N/A` 直接报错（以前 `JSON.stringify(NaN)` 会静默写成 `null`）；两个服务配置非法时立即退出 |
 | HTTP 录制回放 | `scripts/ci/replay.mjs` + `scripts/ci/fixtures/http-replay.json` | 28 条真实浏览器（Chrome/Safari 探测、拖动、HEAD）、扫描器（路径穿越、`/.env`、残缺编码）、代理（空/超长 Range）请求按原样字节回放到公网包、本机服务、视频缺失的本机服务；比对状态码、`Content-Range`、正文切片，回放后服务必须存活、结构化日志可解析且不带查询串，并用 `doctor` 从日志定位视频缺失。`--case <名字>` 单条复现；`--record <url>` 只读录制线上响应写回 `live` 字段并列出漂移 |
-| 浏览器回归 | `scripts/ci/e2e.mjs` | ffmpeg 现生成 25 分钟灰屏 H.264，用系统 Google Chrome 分别打开本机 `server.mjs` 和 `build.py` 产物上的 `deploy/server.mjs`：两个播放按钮状态同步、空格/点画面播放暂停、更多菜单开关与回焦、倍速及刷新保留、点卡跳播、`#jpl-now` 对外契约（含在页面里执行伴读扩展 `snapshot()` 的消费方副本 `scripts/ci/contracts/jpl-now-consumer.js`）、无 console 错误（含 CSP 拦截） |
+| 浏览器回归 | `scripts/ci/e2e.mjs` | ffmpeg 现生成 25 分钟灰屏 H.264，用系统 Google Chrome 分别打开本机 `server.mjs` 和 `build.py` 产物上的 `deploy/server.mjs`：两个播放按钮状态同步、空格/点画面播放暂停、更多菜单开关与回焦、倍速及刷新保留、级别徽章 / 筛选 / 折叠 / 视频偏移、点卡跳播、`#jpl-now` 对外契约（含在页面里执行伴读扩展 `snapshot()` 的消费方副本 `scripts/ci/contracts/jpl-now-consumer.js`）、无 console 错误（含 CSP 拦截） |
 
 本机跑同一套：`npm run ci`；浏览器回归另需 `npm i --no-save playwright-core@1.65.2` 后 `npm run e2e`（需要 ffmpeg 与 Google Chrome，`E2E_CHANNEL=chromium` 可改用 Playwright 自带浏览器）。
 
@@ -31,6 +32,34 @@
 - **L2：必须 Shing 确认，不得开自动合并。** 涉及公网部署（Hostinger、`deploy/` 的上线行为、域名/隧道）、付费 API（模型、TTS、存储等会产生费用或需要密钥的调用）、重大交互设计（播放器、字幕、知识卡的主要交互或视觉改版）。PR 描述写明 `L2`，等 Shing 明确同意后再手动合并。
 
 拿不准就按 L2 处理。
+
+## 开发 PR 的直接合并规则（Shing 已授权）
+
+授权日期 2026-12-09；来源：Shing 经 10x PM 主聊天的原话「可以的，你直接合，不需要问过我。」
+
+**适用范围**：开发 PR（功能、修复、测试、文档、抽检报告等）。满足下面全部条件，负责合并的 agent 可以直接合进 `main`，不必再问 Shing：
+
+1. `ci-gate` 全绿，且 `gh pr view <n> --json mergeable,statusCheckRollup` 显示可合并。
+2. 经过**独立复核**：复核者必须是**另一家厂商的模型**（例如 Claude 写的由 Gemini / Codex 等复核）。同厂商开新会话复核只算降级复核，**不满足**本条件。复核结论要留在 PR 或关联的抽检报告 PR 里。
+3. **必须修问题清零**：复核提出的「必须修」项都已修完；PR 之后又有实质改动（如改变支付方案）的，改动部分需重新复核。
+
+**两个例外，必须先问 Shing，即使上面条件都满足**：
+
+- 把新功能部署到公网正式站点；
+- 接通真实收款。
+
+合并本身不等于部署：合进 `main` 不会上线，上线仍按 L2 流程等 Shing 同意。
+
+**2026-12-09 补充决定：这批 PR 跳过跨厂商复核。** Shing 经 10x PM 主聊天决定，#10、#16、#17、#18、#19、#22 及之后的集成分支不再要求上面第 2 条的跨厂商复核。这批 PR 的合并条件改为：`ci-gate` 全绿，且已知必须修的评审问题清零（#20、#21 列出的阻塞项已在 #18、#19 修完并复检）。上面的两个例外不变：部署到公网正式站点、接通真实收款之前仍必须先问 Shing。这条只适用于上述 PR 与其集成分支，之后新开的 PR 仍按第 1–3 条。
+
+**合并顺序与方式**：
+
+- 按依赖顺序合并：被依赖的 PR 先合，抽检报告紧随其被检查的 PR。
+- 每合一个，都要用 `gh run list --branch main` 找到这次合并触发的 CI，`gh run watch` 等它结束；`main` 上全绿才合下一个。`main` 变红就停止，先报告，不继续合。
+- 合并方式用 merge commit：`gh pr merge <n> --merge`，**不要 squash**。这批 PR 是叠着的，squash 会改写提交，让后面的 PR 冲突。合并后若后一个 PR 因此冲突，在它的分支上 rebase 或合并 `main`，只解决冲突、不改内容，推送并等 CI 全绿再合。
+- 本节只约束开发 PR 的直接合并；上一节 L0 的 `--auto --squash` 仅适用于互不叠加的独立小改动。
+
+**被替代的旧 PR**：被新设计替代而要关闭的 PR，关闭前必须在该 PR 里留言写明原因（被哪个 PR / 哪个设计替代、为什么），再关闭。
 
 ## 仓库设置（本仓库已开）
 
