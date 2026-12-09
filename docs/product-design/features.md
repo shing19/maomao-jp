@@ -1,6 +1,6 @@
 # 整站功能清单
 
-状态：**设计提案**（2026-12-09，PR #22）。视觉按 [`../visual-spec.md`](../visual-spec.md)（B 药草手帖，扁平按钮）。
+状态：**设计通过并已实现**（设计提案 2026-12-09，PR #22；Shing 通过后由 M5-a 按此重做前端，与设计稿的出入见 [`../decisions.md`](../decisions.md) 的 M5a 一节）。视觉按 [`../visual-spec.md`](../visual-spec.md)（B 药草手帖，扁平按钮）。
 可点原型：`https://maomao-preview.shing19.cc/design/`（真实第 1 集字幕与知识卡；视频是彩条占位；支付、AI、激活码都是 mock）。
 
 ## 读法

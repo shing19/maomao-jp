@@ -1,6 +1,6 @@
 # 现有功能 → 新方案对照
 
-状态：**设计提案**（2026-12-09，PR #22）。逐项对照 main 上现网站（`public/`）和 verify-maomao Feature Map（`.agents/skills/verify-maomao/references/features/`）的每个 Sub-feature；PR #12/#14 的级别功能在 timeline-cards 里一并列出。**一项不漏**；「变化」栏：保留 / 移动 / 合并 / 去掉，后三者都写理由。
+状态：**设计通过并已实现**（设计提案 2026-12-09，PR #22；Shing 通过后由 M5-a 按此重做前端，与设计稿的出入见 [`../decisions.md`](../decisions.md) 的 M5a 一节）。逐项对照 main 上现网站（`public/`）和 verify-maomao Feature Map（`.agents/skills/verify-maomao/references/features/`）的每个 Sub-feature；PR #12/#14 的级别功能在 timeline-cards 里一并列出。**一项不漏**；「变化」栏：保留 / 移动 / 合并 / 去掉，后三者都写理由。
 编号对应 [features.md](features.md)；新位置在 [wireframes.md](wireframes.md)，可点验证在 `https://maomao-preview.shing19.cc/design/`。
 
 结论先说：**除了 Shing 决定去掉的 H.264 回退（E26a，由新增的 HEVC 提示卡兜底）外，没有去掉任何现有功能。** 有 6 项换了位置或排法（顶栏开关、知识卡与字幕的关系、当前句条、进度轨、控制条音量、猫猫头像），2 项在手机上精简（静音/音量、全屏按钮重复），理由都在表里。
@@ -62,7 +62,7 @@
 | 编号 | 现有功能 | 新方案 | 变化 | 理由 |
 | --- | --- | --- | --- | --- |
 | E26a | 公开站匿名看第 1 集；HEVC 优先 / H.264 回退；Range 直出 | 匿名看第 1 集与 Range 不变；第 2 集起走权益校验（#17/#18）；**去掉 H.264 回退，每集只有 HEVC（CRF 28）**；浏览器不支持时播放页显示提示卡（N19、图 5） | 部分去掉（Shing 决定） | 只存一份视频，省存储与带宽、少维护一套编码；代价是不支持 HEVC 的浏览器看不了视频，由检测 + 提示卡 + 字幕照常可用兜底。免费集仍是 `max-age=3600`，付费集 `private, no-cache`；**实现时要同步改 Feature Map public-deploy.md 里 HEVC/H.264 的描述与「回退」验证步骤** |
-| E26b | 显式路由、CSP（`script-src 'self'`）、`deploy/site-files.json` 清单 | 不变；新页面脚本（`paywall.js` 等）按各自 PR 进清单 | 保留 | — |
+| E26b | 显式路由、CSP（`script-src 'self'`）、`deploy/site-files.json` 清单 | 不变；新页面脚本（`pay.js`、`ai.js` 等）按各自 PR 进清单 | 保留 | — |
 | E26c | `deploy/build.py` 打包改写 `<video>`（两个 `<source>`）与下载链接 | 改成只写一个 HEVC `<source>`，下载链接指向它；脚本的「播放器标记恰好出现一次」检查保留 | 改写 | 配合 E26a；`--h264-only` 之类的回退参数一并去掉 |
 | E27a | `npm run subs`：ASS → `subs.json`（`{b,r}` 注音片段） | 不变 | 保留 | — |
 | E27b | `build-cards.mjs`：v1 26 张原样 + `new-cards.txt`，id `S01E01-{cue}`；#12/#14 加 `level` 字段与第 2–24 集批产 | 不变；设计稿用 #12 分支的带 `level` 的 `cards.json` | 保留 | — |

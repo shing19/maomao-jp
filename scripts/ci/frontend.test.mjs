@@ -93,7 +93,7 @@ test('产品名：仓库里没有残留旧名「猫猫陪你学日语」（历�
 
 test('价格与点数不写死：public/ 的脚本里没有 ¥ 数字、没有「赠 N 点」「N 点」这类字面量（读 /api/catalog 与 /api/ai/state）', () => {
   const bad = [];
-  for (const f of fs.readdirSync(path.join(root, 'public')).filter((x) => /\.js$/.test(x) && !['qrcode.js', 'paywall.js', 'ai-chat.js', 'hevc-gate.js', 'credits.js'].includes(x))) {
+  for (const f of fs.readdirSync(path.join(root, 'public')).filter((x) => /\.js$/.test(x) && x !== 'qrcode.js')) {
     const src = read('public/' + f).split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
     for (const m of src.matchAll(/[¥￥]\s*\d|[赠送]\s*\d+\s*点|['"`]\s*\d+\s*点/g)) bad.push(`${f}: ${m[0]}`);
   }

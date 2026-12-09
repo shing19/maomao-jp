@@ -1,7 +1,7 @@
 # 视觉规范 · 药草手帖（扁平按钮版）
 
 状态：**定稿**（2026-12-09，Shing 在 A/B/C/D 四个预览里选了 B，并要求按钮「朴素一点，不要很重的边框和阴影」）。
-本规范由方向说明 [`design/directions/yakusou.md`](../design/directions/yakusou.md)（PR #9）、三方评审 [`design/critique.md`](../design/critique.md)（PR #11）和扁平按钮改动（PR #22）合成。参考实现：[`design/previews/design/app.css`](../design/previews/design/app.css)（完整功能原型）与 [`design/previews/b/index.html`](../design/previews/b/index.html)（组件展示页）。公网预览：`https://maomao-preview.shing19.cc/design/`、`/b/`。
+本规范由方向说明 [`design/directions/yakusou.md`](../design/directions/yakusou.md)（PR #9）、三方评审 [`design/critique.md`](../design/critique.md)（PR #11）和扁平按钮改动（PR #22）合成。正式实现：[`public/app.css`](../public/app.css)（M5-a）。参考实现：[`design/previews/design/app.css`](../design/previews/design/app.css)（完整功能原型）与 [`design/previews/b/index.html`](../design/previews/b/index.html)（组件展示页）。公网预览：`https://maomao-preview.shing19.cc/design/`、`/b/`。
 
 ## 1. 北极星
 

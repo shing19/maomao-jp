@@ -5,7 +5,7 @@
 ## Sub-features
 
 - 通道开关：`MAOMAO_PAYMENT=off`（默认）/ `mock` / `alipay_f2f,stripe_checkout`；`off` 时建单 503、回调路径不存在、没有模拟付款入口；真实通道缺密钥启动即报错；`xorpay` 报「已移除」
-- 支付方式（结账框 `#pw-methods`，单选 `input[name=method]`，默认 `alipay_f2f`，选择记在 `localStorage` 的 `jpl.method`）：`/api/catalog` 的 `payment.methods` 给出可选方式、各自扣款币种；`POST /api/orders` 带 `method`（缺省默认支付宝，未知 / 未启用 400 `bad_method`）；同一方案换方式会新建订单，同方式刷新复用
+- 支付方式（结账框 `#pw-methods`，两个 `.opt[data-method][role=radio]` 按钮（`aria-checked`），默认 `alipay_f2f`，选择记在 `localStorage` 的 `jpl.method`）：`/api/catalog` 的 `payment.methods` 给出可选方式、各自扣款币种；`POST /api/orders` 带 `method`（缺省默认支付宝，未知 / 未启用 400 `bad_method`）；同一方案换方式会新建订单，同方式刷新复用
 - 支付宝：PC 页面里自己画二维码 `#pw-qr`（`public/qrcode.js`，svg）；手机浏览器 `#pay-app`（跳转 `qr_code` 链接拉起 App）与 `alipays://` 备用链接；订单号 `#pw-orderno`；mock 下有 `#mock-pay`
 - Stripe：建单返回 `redirectUrl`，页面跳转到托管付款页（mock 是本站 `/api/dev/stripe/<订单号>`，页面里 `#stripe-pay` / `#stripe-cancel`）；付完跳回 `/?pay=return`（取消 `/?pay=cancel`），页面按 `jpl.order` 继续轮询同一个订单；跳转前的结账框有「没有自动跳转？点这里」`#stripe-go`
 - 回调：`POST /pay/alipay/notify`（RSA2 验签 → `app_id` / `seller_id` / 金额核对 → 纯文本 `success`）、`POST /pay/stripe/webhook`（`Stripe-Signature` 验原始字节、5 分钟时间窗 → 金额与币种核对 → 200）；验签失败 400；验签通过但金额 / 币种不符、未知订单、通道对不上、放弃超过 7 天：不发放，记审计、告警，仍回成功；重复回调只入账一次
