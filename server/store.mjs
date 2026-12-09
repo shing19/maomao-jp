@@ -70,7 +70,9 @@ const pendingHash = () => sha256('pending:' + crypto.randomUUID());   // 还没�
 
 // B5：领取要能安全重试（响应丢失、两个标签页同时轮询）。明文码不存库，所以让码和设备令牌都由「订单令牌」确定性地推出来：
 // 只有持有订单令牌（128 位，库里只有哈希）的浏览器能重算出同一个码；服务端不保存令牌也不保存任何密钥。
-// 为了不变成「永远能重看」，重取只在首次领取后的 claimReplayMinutes 内有效，之后只能走订单号找回（D12）。
+// 重要前提：claimReplayMinutes（默认 30 分钟）只是**服务端的拒绝策略，不是密码学边界**——码 = HMAC(订单令牌, 订单号)，持有令牌的人随时能离线推出同一个码，
+// 并用 /api/activate 激活。所以订单令牌在找回换码（rotated_at）之前就等价于激活码：前端领取成功后立即删 jpl.order，令牌只走 X-Order-Token 请求头、不进 URL 与日志。
+// 想把窗口变成真边界，要在 HMAC 里掺服务端 pepper（代价：服务端要保管密钥，见 docs/decisions.md D14），留给 Shing 决定。
 export function deriveClaim(orderToken, orderNo) {
   const mac = (tag) => crypto.createHmac('sha256', orderToken).update(`maomao:${tag}:${orderNo}`).digest();
   return { code: Array.from(mac('code').subarray(0, 16), (b) => ALPHABET[b & 31]).join('').replace(/(.{4})(?=.)/g, '$1-'), deviceToken: mac('device').subarray(0, 16).toString('base64url') };
@@ -181,7 +183,9 @@ export function claimOrder(db, { orderNo, orderToken, deviceToken = null, device
     if (c.created_by_order_id === o.id) {   // 这个订单签发的码
       if (c.rotated_at === null && o.claimed_at && now - Date.parse(o.claimed_at) <= replayWindowMs && c.code_hash === hashCode(normalizeCode(mine.code))) {
         const dev = db.prepare('SELECT removed_at FROM devices WHERE token_hash = ?').get(hashToken(mine.deviceToken));
-        return { status: 'claimed', fresh: true, replay: true, code: mine.code, deviceToken: dev && dev.removed_at === null ? mine.deviceToken : null, codeId: c.id, order: o };
+        const cur = liveDevice(db, deviceToken);   // 请求已带着别的码的有效设备 cookie（用户刚换了码）：重取只给码，不把 cookie 悄悄切回首个设备（复检 P3-3）
+        const switched = cur && cur.code_id !== c.id;
+        return { status: 'claimed', fresh: true, replay: true, code: mine.code, deviceToken: dev && dev.removed_at === null && !switched ? mine.deviceToken : null, codeId: c.id, order: o };
       }
       return { status: 'claimed', fresh: false, alreadyClaimed: true, attached: false, code: null, codeId: c.id, order: o };
     }

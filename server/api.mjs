@@ -103,7 +103,7 @@ export function createApi({ db, config, dataDir, secureCookie = false, pay = { m
       return sendJson(res, 200, { status: 'ok', seasons: entitledSeasons(db, r.codeId) }, { 'set-cookie': [setCookie(r.deviceToken), ...set] });
     }
     if (r.status === 'full') return sendJson(res, 409, { status: 'full', devices: r.devices.map((d) => ({ id: d.id, name: d.name, bound_at: d.bound_at, last_used_at: d.last_used_at })), rebind: r.rebind }, set.length ? { 'set-cookie': set } : {});
-    if (r.status === 'limited') { audit(db, { action: 'activate', outcome: 'rebind_limited', codeId: null, ipHash: ip, now }); return limited(res, r, { reason: 'rebind' }); }
+    if (r.status === 'limited') { limiter.record(db, 'act_fail_dev', devKey, now); limiter.record(db, 'act_fail_ip', ip, now); audit(db, { action: 'activate', outcome: 'rebind_limited', codeId: null, ipHash: ip, now }); return limited(res, r, { reason: 'rebind' }); }   // 计入失败额度：超限后不再写审计（复检 P3-2）
     limiter.record(db, 'act_fail_dev', devKey, now); limiter.record(db, 'act_fail_ip', ip, now);
     audit(db, { action: 'activate', outcome: 'invalid', ipHash: ip, now });
     sendJson(res, 400, { status: 'invalid' }, set.length ? { 'set-cookie': set } : {});   // 码不存在、已失效、格式错误：同一个回答，不泄露码是否存在
@@ -116,7 +116,7 @@ export function createApi({ db, config, dataDir, secureCookie = false, pay = { m
     const l = limiter.check(db, 'unbind_fail_ip', ip, { max: fu.max, windowMs: fu.windowMinutes * MIN }, now);
     if (l.limited) return limited(res, l);
     const r = unbindDevice(db, { deviceToken: cookieOf(req), code: j.code, rebind: config.rebind, now });
-    if (r.status === 'invalid') limiter.record(db, 'unbind_fail_ip', ip, now);   // 只记失败：既防猜码，也防把 audit_log 写爆
+    if (r.status === 'invalid' || r.status === 'limited') limiter.record(db, 'unbind_fail_ip', ip, now);   // 失败与换绑额度用完都计入：既防猜码，也防把 audit_log 写爆（复检 P3-2）
     audit(db, { action: 'unbind', outcome: r.status, codeId: r.codeId ?? null, ipHash: ip, now });
     if (r.status === 'ok') return sendJson(res, 200, { status: 'ok' }, { 'set-cookie': clearCookie() });
     if (r.status === 'limited') return limited(res, r, { reason: 'rebind' });
@@ -145,10 +145,14 @@ export function createApi({ db, config, dataDir, secureCookie = false, pay = { m
     if (!j) return sendJson(res, 400, { error: 'bad_request' });
     const reuse = j.reuse && typeof j.reuse === 'object' ? { orderNo: j.reuse.orderNo, token: j.reuse.token } : null;
     const now = clock(), ip = ipKey(req), lo = lim.orderPerIp;
-    const l = limiter.check(db, 'order_ip', ip, { max: lo.max, windowMs: lo.windowMinutes * MIN }, now);   // 每个新建订单都会向 XorPay 下单：不限频会被拿来打爆通道、撑大 orders 表
-    if (l.limited) return limited(res, l);
-    const r = await createCheckout(ctx, { plan: j.plan, season: j.season, pack: j.pack, reuse, deviceToken: cookieOf(req) });
-    if (!r.reused && r.status !== 'rejected') limiter.record(db, 'order_ip', ip, now);   // 复用已有订单与被拒的请求（没碰通道）不计额度
+    // 每个新建订单都会向 XorPay 下单：不限频会被拿来打爆通道、撑大 orders 表。先同步预占一笔额度（检查与写入之间没有 await），
+    // 否则通道有延迟时并发请求全部通过检查（复检 N1）；最终没碰通道（复用已有订单 / 被拒 / 出异常）的再退回
+    const g = limiter.reserve(db, 'order_ip', ip, { max: lo.max, windowMs: lo.windowMinutes * MIN }, now);
+    if (g.limited) return limited(res, g);
+    let r;
+    try { r = await createCheckout(ctx, { plan: j.plan, season: j.season, pack: j.pack, reuse, deviceToken: cookieOf(req) }); }
+    catch (e) { limiter.release(db, g.id); throw e; }
+    if (r.reused || r.status === 'rejected') limiter.release(db, g.id);
     if (r.status === 'unavailable') return sendJson(res, 503, { status: 'unavailable' });
     if (r.status === 'rejected') return sendJson(res, r.error === 'already_unlocked' || r.error === 'not_for_sale' ? 409 : 400, { status: 'rejected', error: r.error });
     sendJson(res, 200, r);

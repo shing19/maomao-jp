@@ -34,7 +34,7 @@
 - 生产不要设 `MAOMAO_PAYMENT=mock`：它带「模拟付款成功」接口，任何人都能给自己发码。
 - 通票（`passEnabled`）默认关；预收未上线内容的合规问题 Shing 或法务确认前不要打开。
 - 休眠告警只在 `MAOMAO_PAYMENT=xorpay` 时检查（mock 订单的 `provider` 是 `mock`，不算真实交易）。
-- 退款有持久化锁（评审 B3）：`payment_events`；结果未知时（网络错误、网关非 2xx）必须先去 XorPay 后台 / 支付宝 App 核对再 `--manual`，别删表里的行绕过去。
+- 退款有持久化锁（评审 B3）：`payment_events`；结果未知时（网络错误、网关非 2xx、除 `order_error` / `price_error` / `sign_error` 之外的失败码）必须先去 XorPay 后台 / 支付宝 App 核对再 `--manual`，别删表里的行绕过去。
 - 非 2xx 的应答（哪怕正文是 JSON）一律按「结果未知」处理，不能当成明确失败。
 - 告警 24 小时才通知一次，休眠检查每小时一次；`node server/admin.mjs alerts` 看未解除的；`MAOMAO_ALERT_WEBHOOK` 只是占位，没配出站放行前不会真发出去。
 - 付款链接只接受 https（服务端 `createPayment` 与前端各校验一次）；改通道时别放宽。

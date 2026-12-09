@@ -54,6 +54,6 @@ GET  /api/orders/<订单号>               页面每 2 秒轮询（带订单令�
 
 - 没有真实密钥，真实通道从未联调过；`xorpay.mjs` 的行为只对照官方文档与 stopmo 的实测经验，由假 XorPay 的测试保证。第一单真钱要留意：`info.qr` 的形态、`expires_in`/`expire_in` 字段名、回调 `pay_price` 的小数位。
 - 退款只有运维命令，没有用户入口；同一季两个标签页同时付款，第二笔不会自动退款（两笔都入账、记审计并告警，人工退其中一笔，退哪笔都不会误撤另一笔的权益）。
-- 退款有持久化防重锁：`node server/admin.mjs refund --order <订单号>`；结果未知（网络错误 / 网关非 2xx）会锁住，核对 XorPay 后台后用 `--manual` 收尾；`node server/admin.mjs alerts` 看未解除的告警。
+- 退款有持久化防重锁：`node server/admin.mjs refund --order <订单号>`；结果未知（网络错误 / 网关非 2xx / 除 `order_error`、`price_error`、`sign_error` 外的失败码）会锁住，核对 XorPay 后台后用 `--manual` 收尾；`node server/admin.mjs alerts` 看未解除的告警（订单号只显示后 4 位），`node server/admin.mjs audit --suffix XXXX` 按后 4 位查完整订单号。
 - XorPay 没有幂等键，`refund` 网络错误或网关非 2xx 视为结果未知，锁住，不自动重发。
-- `deploy/server.mjs`（公网包）上线时要把 CSP 的 `img-src` 加上 `https://xorpay.com`（付款二维码图由访客浏览器从那里加载），本机 `server.mjs` 已经加了。
+- 付款二维码图由访客浏览器从 `https://xorpay.com` 加载：本机 `server.mjs` 与公网包 `deploy/server.mjs` 的 CSP `img-src` 都已放行。

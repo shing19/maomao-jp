@@ -995,3 +995,81 @@ test('【R5 / 内容1】第 2 集起的字幕与知识卡和视频同一套权�
   await adminRefund(app.db, app.pay.channel, { orderNo: bought.orderNo });
   assert.equal((await owner.req('GET', url(1, 2, 'subs'))).status, 403, '退款后立刻 403');
 }));
+
+// =====================================================================================================
+// 复检（N1 与 P3-2…P3-5）的回归测试
+// =====================================================================================================
+import { auditByOrderSuffix } from '../../server/admin.mjs';
+
+test('【N1】/api/orders 限频是原子预占：通道有延迟时并发 40 个只有 20 个能下单，通道只收到 20 次；复用 / 被拒 / 通道出错的请求退回额度', withApp({}, async (app) => {
+  const orig = app.pay.channel.createPayment.bind(app.pay.channel);
+  app.pay.channel.createPayment = async (r) => { await new Promise((ok) => setTimeout(ok, 100)); return orig(r); };
+  const rs = await Promise.all(Array.from({ length: 40 }, () => app.browser('10.90.0.1').req('POST', '/api/orders', { json: { plan: 'points', pack: 0 } })));
+  assert.deepEqual([rs.filter((r) => r.status === 200).length, rs.filter((r) => r.status === 429).length], [20, 20]);
+  assert.equal(app.pay.fake.calls('/api/pay/').length, 20, '向 XorPay 只下了 20 单');
+  assert.equal(n(app.db, 'SELECT COUNT(*) n FROM orders'), 20);
+  // 并发的「被拒」请求不占额度：另一个 IP 并发 30 个已上线之外的季，之后仍能下 20 单
+  const rj = await Promise.all(Array.from({ length: 30 }, () => app.browser('10.90.0.2').req('POST', '/api/orders', { json: { plan: 'season', season: 2 } })));
+  assert.ok(rj.every((r) => r.status === 409));
+  const ok2 = await Promise.all(Array.from({ length: 20 }, () => app.browser('10.90.0.2').req('POST', '/api/orders', { json: { plan: 'points', pack: 0 } })));
+  assert.ok(ok2.every((r) => r.status === 200), '被拒的请求退回了额度');
+  // 通道抛未预期异常（500）也退回
+  const bad = app.browser('10.90.0.3');
+  app.pay.channel.createPayment = async () => { throw new Error('boom'); };
+  for (let i = 0; i < 5; i++) assert.equal((await bad.req('POST', '/api/orders', { json: { plan: 'points', pack: 0 } })).status, 500);
+  app.pay.channel.createPayment = orig;
+  const after = await Promise.all(Array.from({ length: 20 }, () => bad.req('POST', '/api/orders', { json: { plan: 'points', pack: 0 } })));
+  assert.ok(after.every((r) => r.status === 200), '出错的请求退回了额度');
+}));
+
+test('【P3-2】换绑额度用完后反复刷 unbind / 激活：计入失败额度，超限后不再写审计（审计表不会被写大）', withApp({}, async (app) => {
+  const A = await issueCode(app);
+  const bound = await bindAndExhaust(app, A.code, '10.91.0');
+  const before = n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE action IN ('unbind', 'activate')");
+  let last;
+  for (let i = 0; i < 40; i++) last = await bound[0].unbind(A.code);
+  assert.equal(last.status, 429);
+  const unbinds = n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE action = 'unbind'");
+  assert.ok(unbinds <= 21, `unbind 审计 ${unbinds} 行`);
+  const nb = app.browser('10.91.5.5'); const full = await nb.activate(A.code); assert.equal(full.status, 409);
+  for (let i = 0; i < 40; i++) await nb.activate(A.code, { remove_device_id: full.json.devices[0].id });
+  assert.ok(n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE outcome = 'rebind_limited'") <= 21);
+  assert.ok(n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE action IN ('unbind', 'activate')") - before < 60);
+}));
+
+test('【P3-3】窗口内旧标签页重取订单：只给码，不把已经换成别的码的浏览器 cookie 悄悄切回首个设备', withApp({}, async (app) => {
+  const b = app.browser('10.92.0.1'); const c = await b.checkout({ plan: 'season', season: 1 }); await b.pay();
+  assert.equal((await b.poll()).json.fresh, true);
+  const Y = await issueCode(app);
+  assert.equal((await b.activate(Y.code)).status, 200);
+  const cookieY = b.device;
+  const stale = await b.poll({ orderNo: c.json.orderNo, token: c.json.orderToken });
+  assert.equal(stale.json.replay, true); assert.ok(stale.json.code);
+  assert.equal(stale.headers.get('set-cookie'), null, '没有下发设备 cookie');
+  assert.equal(b.device, cookieY); assert.equal(await b.video(1, 2), 206);
+}));
+
+test('【P3-4】告警正文只含订单号后 4 位；完整订单号在审计日志里，可按后 4 位查', withApp({}, async (app) => {
+  const b = app.browser('10.93.0.1'); await b.buy({ plan: 'points', pack: 0 });
+  const o1 = await b.checkout({ plan: 'season', season: 1 }); const t1 = { orderNo: o1.json.orderNo, token: o1.json.orderToken };
+  b.order = null; const o2 = await b.checkout({ plan: 'season', season: 1 });
+  await b.pay(t1); await b.pay({ orderNo: o2.json.orderNo, token: o2.json.orderToken });
+  const a = activeAlerts(app.db).find((x) => x.kind === 'payment_anomaly');
+  assert.ok(a.message.includes(o2.json.orderNo.slice(-4)) && !a.message.includes(o2.json.orderNo));
+  assert.ok(!app.alerts.some((x) => x.message.includes(o2.json.orderNo)), 'onAlert（日志 / webhook）里也没有完整订单号');
+  assert.ok(auditByOrderSuffix(app.db, o2.json.orderNo.slice(-4).toLowerCase()).some((r) => r.order_no === o2.json.orderNo));
+}));
+
+test('【P3-5】退款：只有 order_error / price_error / sign_error 算明确失败可重试；其他失败码（alipay_api_error 等）与网络错误一样锁住', withApp({}, async (app) => {
+  const calls = () => app.pay.fake.calls('/api/refund/').length;
+  for (const [code, locked] of [['alipay_api_error', true], ['weird_status', true], ['price_error', false], ['sign_error', false]]) {
+    const o = await app.browser(`10.94.0.${code.length}`).buy();
+    app.pay.fake.refundStatus = code;
+    const before = calls(), r = await adminRefund(app.db, app.pay.channel, { orderNo: o.orderNo });
+    assert.equal(r.status, locked ? 'unknown' : 'failed', code);
+    app.pay.fake.refundStatus = null;
+    const again = await adminRefund(app.db, app.pay.channel, { orderNo: o.orderNo });
+    if (locked) { assert.equal(again.status, 'locked', code); assert.equal(calls(), before + 1, '锁住后不再发请求'); }
+    else assert.equal(again.status, 'refunded', code);
+  }
+}));

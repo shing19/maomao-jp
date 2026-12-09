@@ -53,6 +53,8 @@ function view(ctx, o) {
 }
 
 // 入账结果的统一后处理（回调与补单共用）：审计、异常告警、入账成功时解除休眠告警
+// 告警正文只放订单号后 4 位：订单号是找回的凭据，告警会进日志和 webhook（复检 P3-4）；完整订单号在 audit_log 里（admin.mjs audit --suffix XXXX）
+const tail4 = (no) => `…${String(no).slice(-4)}`;
 function afterSettle(ctx, orderNo, r, action, extra = {}) {
   const { db } = ctx, now = ctx.now();
   if (r.status === 'paid') {
@@ -60,12 +62,12 @@ function afterSettle(ctx, orderNo, r, action, extra = {}) {
     resolveAlert(db, DORMANT_KIND, now);   // 有新交易：休眠告警自动解除
     if (r.duplicateSeasons?.length) {   // 同一季重复付款：两笔都留着，不覆盖首笔；人工退其中一笔（退哪一笔都不会误撤另一笔的权益，B1）
       audit(db, { action, outcome: 'duplicate_season_payment', orderNo, detail: { seasons: r.duplicateSeasons }, now });
-      raiseAlert(db, ANOMALY_KIND, `同一季重复付款：订单 ${orderNo} 重复购买了第 ${r.duplicateSeasons.join('、')} 季，需要人工退这一笔。`, { now, onAlert: ctx.onAlert });
+      raiseAlert(db, ANOMALY_KIND, `同一季重复付款：订单 ${tail4(orderNo)} 重复购买了第 ${r.duplicateSeasons.join('、')} 季，需要人工退这一笔。`, { now, onAlert: ctx.onAlert });
     }
   } else if (r.status === 'duplicate') audit(db, { action, outcome: 'duplicate', orderNo, now });
   else {
     audit(db, { action, outcome: r.status, orderNo, detail: { ...extra, got: r.got ?? null, expected: r.expected ?? null }, now });
-    raiseAlert(db, ANOMALY_KIND, `支付异常：${r.status}（订单 ${orderNo}）。验签通过但没有入账，需要人工核对。`, { now, onAlert: ctx.onAlert });
+    raiseAlert(db, ANOMALY_KIND, `支付异常：${r.status}（订单 ${tail4(orderNo)}）。验签通过但没有入账，需要人工核对。`, { now, onAlert: ctx.onAlert });
   }
 }
 
