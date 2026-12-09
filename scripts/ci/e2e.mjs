@@ -17,11 +17,14 @@ const check = (name, cond, detail = '') => results.push(`${cond ? 'PASS' : 'FAIL
 let nextPort = 20000 + Math.floor(Math.random() * 20000);
 async function start(script, env, args = []) {
   const port = nextPort++; // 两个入口端口不同，避免第二个服务没起来时请求落到第一个
-  const child = spawn(process.execPath, [...args, script], { env: { ...process.env, PORT: String(port), ...env }, stdio: 'ignore' });
+  // 子进程的输出留一小段尾巴：启动失败（端口被占、护栏报错）时要能在日志里看到原因，同时必须读走管道，否则输出写满会把子进程卡住
+  const child = spawn(process.execPath, [...args, script], { env: { ...process.env, PORT: String(port), ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let tail = '';
+  for (const out of [child.stdout, child.stderr]) out.on('data', (c) => { tail = (tail + c).slice(-4000); });
   children.push(child);
   const base = `http://127.0.0.1:${port}`;
   for (let i = 0; i < 50; i++) {
-    if (child.exitCode !== null) throw new Error(`${script} 提前退出`);
+    if (child.exitCode !== null || child.signalCode !== null) throw new Error(`${script} 提前退出（PORT=${port}，退出码 ${child.exitCode}，信号 ${child.signalCode}）\n--- 子进程输出（最后 4000 字符）---\n${tail.trim() || '（无输出）'}`);
     try { await fetch(base + '/'); return base; } catch { await new Promise((r) => setTimeout(r, 100)); }
   }
   throw new Error(`${script} 未就绪`);
