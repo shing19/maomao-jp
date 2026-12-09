@@ -20,6 +20,9 @@
 | `toggleFs`、`#player:fullscreen` 样式、`idle`/`ctl-on`、`zimu-fullscreen.js` | [fullscreen](fullscreen.md) |
 | `deploy/`、`server.mjs`、视频编码、公开站 | [public-deploy](public-deploy.md) |
 | `scripts/`、`data/*.ass`、`data/new-cards.txt`、`data/*.json` 重建 | [data-pipeline](data-pipeline.md) |
+| `server/`（API、迁移、存储）、`/api/*`、`MAOMAO_DATA_DIR`、`scripts/ci/backend.test.mjs` | [api-health](api-health.md) |
+| `/video/s<季>/e<集>/…`、付费集权限、`/api/activate`、`scripts/ci/video-access.test.mjs` | [video-access](video-access.md) |
+| `docs/remote-dev.md`、`scripts/dev-preview.sh`、`scripts/gen-testbars.sh`、远端 Hostinger 开发与预览 | [remote-dev](remote-dev.md) |
 
 ## 功能区
 
@@ -29,7 +32,10 @@
 - [fullscreen](fullscreen.md)：播放器容器全屏、控制条与指针自动隐藏、「一字幕」扩展空浮层兼容。
 - [public-deploy](public-deploy.md)：公开站打包、显式路由、HEVC 优先与 H.264 回退、Range 直出。
 - [data-pipeline](data-pipeline.md)：ASS→字幕、知识卡合并、烧录中文位置离线量取。
+- [api-health](api-health.md)：`/api/health`、SQLite 迁移与表结构、点数流水只追加、余额等于流水之和、运维发码命令。
+- [video-access](video-access.md)：每季第 1 集免费、付费集 403 / 有权益才给、Range 保留、设备 cookie 会话与 `/api/activate`。
+- [remote-dev](remote-dev.md)：Hostinger 远端开发环境（用户态 Node、git over ssh、tmux、Unix socket 预览、网络限制）。
 
 ## 全量回归顺序
 
-subtitles-ruby → timeline-cards → playback-controls → fullscreen → public-deploy（只在发布时）→ data-pipeline（只在重建数据时）。
+subtitles-ruby → timeline-cards → playback-controls → fullscreen → public-deploy（只在发布时）→ data-pipeline（只在重建数据时）；改后端时再加 api-health → video-access（改远端环境时加 remote-dev）。
