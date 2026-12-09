@@ -1,5 +1,6 @@
 {
   "_note": "价目与阈值全部是配置，不写死在代码里。status=proposed 的数字是 docs/pricing.md、docs/state-charts/ 的推荐值，待 Shing 确认，确认后改这里并更新 docs/decisions.md。",
+  "productName": "猫猫教室",
   "status": "proposed",
   "deviceLimit": 3,
   "seasons": [

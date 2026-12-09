@@ -27,10 +27,9 @@ try {
   const built = fs.readdirSync(path.join(dest, 'site'), { recursive: true, withFileTypes: true }).filter((d) => d.isFile()).length;
   ok(built === siteFiles.length, `构建产物 site/ 应恰好 ${siteFiles.length} 个文件，实际 ${built}`);
   const html = fs.readFileSync(path.join(dest, 'site/index.html'), 'utf8');
-  ok(html.includes('src="/video/hevc.mp4"') && html.includes('hvc1.1.6.L120.90') && !html.includes('h264'), '构建后 index.html 只应有一个 HEVC <source>（带完整 codecs 串），不应再有 h264');
-  ok(html.includes('src="hevc-gate.js"'), '构建后 index.html 应载入 hevc-gate.js（不支持 HEVC 的提示卡）');
-  ok(!html.includes('src="/video/01.mp4"'), '构建后 index.html 不应再引用 /video/01.mp4');
-  ok(fs.readFileSync(path.join(dest, 'site/app.js'), 'utf8').includes('#c-dl").href = v.currentSrc'), '构建后 app.js 应追加下载链接跟随 currentSrc');
+  ok(html.includes('<video id="v" preload="none"') && !html.includes('<source') && !html.includes('h264'), '构建后 index.html 的 <video> 不带 src 和 <source>（HEVC 检测通过后由 player.js 设置），也没有 h264');
+  ok(fs.readFileSync(path.join(dest, 'site/player.js'), 'utf8').includes('hvc1.1.6.L120.90'), '构建后 player.js 应带 HEVC 检测（hvc1 / hev1 codecs 串）');
+  ok(fs.readFileSync(path.join(dest, 'site/watch.js'), 'utf8').includes("'/video/01.mp4'"), '第 1 话的视频地址是 /video/01.mp4（公网是 hevc.mp4 的别名）');
 
   // 2) deploy/server.mjs on the build output, with fake media
   fs.mkdirSync(path.join(dest, 'media'));
@@ -77,7 +76,7 @@ try {
   fs.writeFileSync(video, fakeVideo);
   base = await start(path.join(root, 'server.mjs'), { VIDEO: video });
   r = await fetch(base + '/ep01');
-  ok(r.status === 200 && (await r.text()).includes('src="/video/01.mp4"'), '本机 /ep01 应返回播放器页面');
+  ok(r.status === 200 && (await r.text()).includes('<video id="v"'), '本机 /ep01 应返回播放器页面');
   for (const p of siteFiles) { r = await fetch(base + '/' + p); ok(r.status === 200, `本机 /${p} 应 200`); await r.arrayBuffer(); }
   r = await fetch(base + '/ep01'); await r.arrayBuffer();
   ok(csp(r.headers.get('content-security-policy'))['connect-src'] === wantConnect && r.headers.get('x-content-type-options') === 'nosniff' && r.headers.get('referrer-policy') === 'same-origin', '本机播放页：放宽的 connect-src，且带 nosniff 与 Referrer-Policy（与公网一致）');

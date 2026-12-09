@@ -400,3 +400,16 @@
 - **决定**：产品名用「猫猫教室」，取代现网的「猫猫陪你学日语」。设计稿（原型与 `/b/` 的界面文案、页面标题、品牌位）、`docs/visual-spec.md`、`docs/product-design/` 全部统一；原型里产品名是一个常量（`design/previews/design/app.js` 的 `PRODUCT`），改名只改一处。
 - **理由**：Shing 拍板；与项目名（#609「猫猫教室」）一致，也更短，适合顶栏品牌位和手机上的窄屏。
 - **证据**：`docs/product-design/mapping.md` E22；实现正式站时要同步改 `public/index.html` 的标题、`<h1>` 与副标题。
+
+## 2026-12-09 · M5-a 前端按定稿设计重做（猫猫教室 #609；状态：已实施，待合并）
+
+产品设计（PR #22）通过后，`public/` 的前端整体按 `docs/visual-spec.md`、`docs/product-design/` 和可点原型重做，接上 main 上已有的后端接口。
+
+- **M5a-D1 · 产品名一个配置项（Shing 定名「猫猫教室」）**：前端读 `public/config.js` 的 `window.MAOMAO.productName`（品牌位、`<title>`、对话框文案、激活码下载文件都读它）；服务端读 `server/config.json` 的 `productName`（订单商品名，`loadConfig` 缺了就启动报错）。两处各一个出处，`scripts/ci/frontend.test.mjs` 校验值相同、`index.html` 的静态 `<title>` 也相同、仓库里除历史记录与测试向量外没有旧名「猫猫陪你学日语」。README、`docs/product-plan.md`、`server.mjs` 与出题提示词里的旧名已一并改掉；`docs/decisions.md` 里的历史记录和 `scripts/ci/fixtures/` 的签名测试向量保持原样（改了会让向量失效）。
+- **M5a-D2 · 拖进度条后字幕列表恢复跟随（Shing 定，2026-12-09）**：拖进度条、点进度轨（含标记）、上一句 / 下一句 / 重听，和点字幕行一样算「用户选了新位置」：立即恢复跟随并定位到当前句（离得近才平滑，远的直接定位，免得动画拖一两秒）。手动滚动（滚轮 / 触摸 / 方向键 / 翻页键 / 拖滚动条）才暂停 5 秒，程序自己的滚动不算。写进 `state-charts.md` 图 2。
+- **M5a-D3 · AI 输入框打字时引用冻结（Shing 定，2026-12-09）**：输入框出现第一个字起，「跟随播放」的引用句冻结不变；发送或清空输入框后恢复跟随。已固定、不引用不受影响。写进 `state-charts.md` 图 3。
+- **M5a-D4 · 价格、点数换算全读配置**：页面里不写死任何价格或点数。季价、赠送点数、点数档位来自 `/api/catalog`（即 `server/config.json`，Shing 还没定价，仍是 `status: proposed` 的试行价，购买框里标「试行价」）；余额与「送 N 点」来自 `/api/ai/state`。没有后端的公开站不显示价格、不显示购买入口。`e2e-paywall.mjs` 断言页面价格等于 `/api/catalog` 的值。
+- **M5a-D5 · 视频只有 hevc.mp4，检测在脚本里**：`<video>` 初始没有 `src`、`preload=none`；进入播放页先检测 HEVC（`canPlayType` 与 `MediaSource.isTypeSupported` 任一认 `hvc1` / `hev1`），不支持就显示提示卡、对视频文件没有任何请求，支持才设置 `src`。第 1 话地址仍是 `/video/01.mp4`（本机指向 `VIDEO`，公网包是 `hevc.mp4` 的别名），第 2 话起 `/video/s1/e02/hevc.mp4`。因此 `deploy/build.py` 不再改写 `index.html`、不再追加脚本（旧的 `<source>` 改写与 `hevc-gate.js` 随之失效）。
+- **M5a-D6 · 前端实现约束**：ES 模块（`type=module`），无构建步骤；一律用 DOM 构造（`ui.js` 的 `h()`）与 `textContent`，不用 `innerHTML`（`check-repo` 禁止，Router 的 Key 在 localStorage）；页面 CSP 不允许内联脚本，所以主题初始化在独立的 `theme-init.js`；存储键仍是 `jpl.*`（沿用旧键：`jpl.ruby`、`jpl.follow`、`jpl.filter`、`jpl.level`、`jpl.fold`、`jpl.rate`、`jpl.order`、`jpl.code`、`jpl.method`、`jpl.router`、`jpl.chat.*`），新增 `jpl.theme`；`jpl.fold` 旧值 `none/n4/n3` 自动迁到 `off/n5n4/n5n4n3`。
+- **后端小改动及理由**：只有 `server/config.json` 加 `productName`、`loadConfig` 校验、`server/plans.mjs` 订单商品名读它（见 M5a-D1）。接口（`/api/catalog`、`/api/me`、激活、订单、支付方式、AI SSE、点数流水）全部沿用，没有另造。
+- **与设计稿有出入的地方**：①画面字幕沿用现网的描边样式（不用原型的深色底板）并保留 `placeOverlay` 贴着烧录中文上方，原型的占位彩条没有烧录中文所以不复现；②全屏时控制条在画面下方 68px 黑边、3 秒自动隐藏，非全屏时控制条常显；③知识卡与字幕行同在列表里，「知识卡」筛选 = 只保留有卡的字幕行（mapping.md 第八节第 1 点，按设计稿的建议实现，待 Shing 最终确认）；④手机不显示进度轨标记（第八节第 2 点，同上）。

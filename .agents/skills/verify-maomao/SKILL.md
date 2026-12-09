@@ -1,12 +1,12 @@
 ---
 name: verify-maomao
-description: "验收「猫猫陪你学日语」学习站（本机 127.0.0.1:4517 与公开站 maomao.shing19.cc）的行为。改动播放器、字幕注音、时间轴知识卡、控制条快捷键、全屏、数据脚本或公开部署后，用它决定要驱动哪些路径、拿什么当证据，并逐条排查 Gotchas。"
+description: "验收「猫猫教室」学习站（本机 127.0.0.1:4517 与公开站 maomao.shing19.cc）的行为。改动播放器、字幕注音、时间轴知识卡、控制条快捷键、全屏、数据脚本或公开部署后，用它决定要驱动哪些路径、拿什么当证据，并逐条排查 Gotchas。"
 disable-model-invocation: true
 ---
 
 # Verify Maomao
 
-「猫猫陪你学日语」是单页静态站：`public/index.html` + `public/app.js` + `public/zimu-fullscreen.js`，数据在 `data/*.json`。本机由 `server.mjs` 提供，公开站由 `deploy/build.py` 打包、`deploy/server.mjs` 提供。
+「猫猫教室」是单页站（哈希路由，ES 模块，无构建步骤）：`public/index.html` + `public/app.js`（路由、首页）+ `watch.js` / `player.js` / `timeline.js`（播放页）+ `pay.js`（付费墙）+ `settings.js` 等，数据在 `data/*.json`。产品名读 `public/config.js`。本机由 `server.mjs` 提供，公开站由 `deploy/build.py` 打包、`deploy/server.mjs` 提供。
 
 ## 什么时候用
 

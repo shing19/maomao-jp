@@ -14,5 +14,18 @@
   "credits.html",
   "data/subs.json",
   "data/cards.json",
-  "data/zh-top.json"
+  "data/zh-top.json",
+  "config.js",
+  "theme-init.js",
+  "ui.js",
+  "data.js",
+  "follow.js",
+  "player.js",
+  "timeline.js",
+  "watch.js",
+  "pay.js",
+  "points.js",
+  "settings.js",
+  "ledger.js",
+  "data/episodes.json"
 ]

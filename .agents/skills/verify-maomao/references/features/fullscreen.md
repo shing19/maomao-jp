@@ -4,15 +4,15 @@
 
 ## Sub-features
 
-- 进入/退出：`#b-full2`（控制条）、`#b-full`（按钮区，文字变「退出全屏」、`aria-pressed`）、快捷键 `F`、双击视频、Esc
-- 全屏布局：`.frame` 宽度为 `min(100vw, (100vh − 68px) × 16/9)`，控制条 `.cbar` 独占下方 68px
+- 进入/退出：`#c-full`（控制条）、`#b-full`（逐句按钮区，文字变「退出全屏」、`aria-pressed`，手机隐藏）、快捷键 `F`、双击视频、Esc
+- 全屏布局：`#frame`（`.vid`）宽度为 `min(100vw, (100vh − 68px) × 16/9)`，控制条 `.cbar` 独占下方 68px（`#player{--bar:68px}`）；非全屏时控制条常显在画面下方，自动隐藏只在全屏
 - 控制条显隐：`#player.ctl-on`，任何鼠标移动、点击、触摸、按键后显示 3 秒；菜单打开（`.menu-open`）、拖进度（`.dragging`）、键盘焦点时常显
 - 指针隐藏：全屏中静止 2.5 秒加 `#player.idle` → `cursor:none`；进入全屏时也会启动计时
 - 一字幕兼容：`public/zimu-fullscreen.js`，只在全屏且 `zimu-csui#DraggableSubtitleList` 的 Shadow DOM 与已确认的空结构完全一致时加 `data-jpl-empty-zimu`，把白底黑边设为透明
 
 ## 入口（用户视角）
 
-控制条右侧的四角图标、按钮区「全屏」、按 F 或双击画面。
+控制条右侧的四角图标、逐句按钮区「全屏」、按 F 或双击画面。
 
 ## 驱动与验证
 
