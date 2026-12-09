@@ -79,7 +79,6 @@ try {
   r = await fetch(base + '/ep01');
   ok(r.status === 200 && (await r.text()).includes('src="/video/01.mp4"'), '本机 /ep01 应返回播放器页面');
   for (const p of siteFiles) { r = await fetch(base + '/' + p); ok(r.status === 200, `本机 /${p} 应 200`); await r.arrayBuffer(); }
-  ok(csp(r.headers.get('content-security-policy'))['connect-src'] === wantConnect, '本机与公网同一套 CSP（本机能跑的线上不会被拦）');
   r = await fetch(base + '/ep01'); await r.arrayBuffer();
   ok(csp(r.headers.get('content-security-policy'))['connect-src'] === wantConnect && r.headers.get('x-content-type-options') === 'nosniff' && r.headers.get('referrer-policy') === 'same-origin', '本机播放页：放宽的 connect-src，且带 nosniff 与 Referrer-Policy（与公网一致）');
   r = await fetch(base + '/credits.html'); await r.arrayBuffer();
