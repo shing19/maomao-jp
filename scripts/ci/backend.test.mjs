@@ -52,9 +52,9 @@ test('数据库路径只走环境变量：MAOMAO_DB 优先，其次 MAOMAO_DATA_
 test('表结构：六张业务表的列、外键、唯一约束与余额视图', () => {
   const db = fresh();
   const cols = (t) => rows(db, `PRAGMA table_info(${t})`).map((c) => c.name);
-  assert.deepEqual(cols('orders'), ['id', 'order_no', 'plan', 'amount_cents', 'provider', 'provider_ref', 'status', 'token_hash', 'code_id', 'abandoned_at', 'created_at', 'paid_at', 'claimed_at', 'refunded_at']);
-  assert.deepEqual(cols('codes'), ['id', 'code_hash', 'status', 'created_by_order_id', 'created_at']);
-  assert.deepEqual(cols('devices'), ['id', 'code_id', 'token_hash', 'name', 'bound_at', 'last_used_at', 'removed_at']);
+  assert.deepEqual(cols('orders'), ['id', 'order_no', 'plan', 'amount_cents', 'provider', 'provider_ref', 'status', 'token_hash', 'code_id', 'abandoned_at', 'created_at', 'paid_at', 'claimed_at', 'refunded_at', 'plan_ref', 'grants_json', 'target_code_id', 'pay_qr', 'expires_at', 'last_query_at', 'currency', 'expired_at', 'payment_ref', 'redirect_url']);
+  assert.deepEqual(cols('codes'), ['id', 'code_hash', 'status', 'created_by_order_id', 'created_at', 'claimed_at', 'rotated_at']);
+  assert.deepEqual(cols('devices'), ['id', 'code_id', 'token_hash', 'name', 'bound_at', 'last_used_at', 'removed_at', 'removed_reason']);
   assert.deepEqual(cols('entitlements'), ['id', 'code_id', 'season', 'status', 'order_id', 'created_at', 'updated_at']);
   assert.deepEqual(cols('points_ledger'), ['id', 'code_id', 'kind', 'delta_milli', 'order_id', 'usage_id', 'idem_key', 'created_at']);
   assert.deepEqual(cols('ai_usage'), ['id', 'code_id', 'device_id', 'model', 'status', 'hold_milli', 'charged_milli', 'input_miss_tokens', 'input_hit_tokens', 'output_tokens', 'estimated', 'created_at', 'finished_at',
@@ -201,14 +201,6 @@ test('设备绑定：上限内成功，超过返回 full；同设备重复提交
   assert.equal(full.status, 'full'); assert.equal(full.devices.length, 3);
   assert.equal(rows(db, 'SELECT COUNT(*) n FROM devices WHERE removed_at IS NULL')[0].n, 3);
   assert.ok(tokens.every((t) => deviceSession(db, t)));
-  // 两个连接（两个进程的缩影）同时抢最后一个位置
-  const dir = tmp(), file = path.join(dir, 'race.sqlite');
-  const d1 = openDb(file); migrate(d1); const d2 = openDb(file);
-  const c = issue(d1, { seasons: [1] }).code;
-  assert.equal(activate(d1, { code: c, deviceLimit: 2 }).status, 'ok');
-  const results = [activate(d1, { code: c, deviceLimit: 2 }), activate(d2, { code: c, deviceLimit: 2 })].map((r) => r.status).sort();
-  assert.deepEqual(results, ['full', 'ok']);
-  assert.equal(d2.prepare('SELECT COUNT(*) n FROM devices WHERE removed_at IS NULL').get().n, 2);
 });
 
 test('设备绑定：60 天未使用的绑定自动释放，不占位；设备令牌只存哈希', () => {

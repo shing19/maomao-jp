@@ -8,7 +8,6 @@ from pathlib import Path
 
 parser = argparse.ArgumentParser()
 parser.add_argument("destination", type=Path)
-parser.add_argument("--h264-only", action="store_true")
 args = parser.parse_args()
 root = Path(__file__).resolve().parent.parent
 dest = args.destination.resolve()
@@ -33,9 +32,8 @@ entry = site / "index.html"
 html = entry.read_text()
 if html.count('src="/video/01.mp4" ') != 1 or html.count("playsinline></video>") != 1:
     raise ValueError("Review the current player markup before replacing its source")
-sources = '<source src="/video/h264.mp4" type="video/mp4">'
-if not args.h264_only:
-    sources = """<source src="/video/hevc.mp4" type='video/mp4; codecs="hvc1.1.6.L120.90, mp4a.40.2"'>""" + sources
+# 只有 HEVC 一份：type 写完整的 codecs 串（Main 档 Level 4 + AAC），浏览器不支持时 public/hevc-gate.js 显示提示卡
+sources = """<source src="/video/hevc.mp4" type='video/mp4; codecs="hvc1.1.6.L120.90, mp4a.40.2"'>"""
 entry.write_text(html.replace('src="/video/01.mp4" ', "").replace("playsinline></video>", "playsinline>" + sources + "</video>"))
 app = site / "app.js"
 with app.open("a") as out:

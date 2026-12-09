@@ -21,7 +21,8 @@ export function grantTrial(db, { points, dailyCapMilli, deviceName = '' }) {
   return tx(db, () => {
     const used = db.prepare("SELECT COALESCE(SUM(delta_milli), 0) AS s FROM points_ledger WHERE kind = 'grant' AND idem_key LIKE 'trial:%' AND created_at >= strftime('%Y-%m-%dT00:00:00.000Z', 'now')").get().s;
     if (used + grantMilli > dailyCapMilli) return { status: 'cap' };
-    const codeId = Number(db.prepare('INSERT INTO codes (code_hash) VALUES (?)').run(hashCode(normalizeCode(generateCode()))).lastInsertRowid);
+    // 试看码是内部码、没有领取环节：建立时即视为已领取（M3 的 deviceSession 只认已领取的码）
+    const codeId = Number(db.prepare("INSERT INTO codes (code_hash, claimed_at) VALUES (?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))").run(hashCode(normalizeCode(generateCode()))).lastInsertRowid);
     const token = newToken();
     const deviceId = Number(db.prepare('INSERT INTO devices (code_id, token_hash, name) VALUES (?, ?, ?)').run(codeId, hashToken(token), deviceName).lastInsertRowid);
     appendLedger(db, { codeId, kind: 'grant', deltaMilli: grantMilli, idemKey: `trial:${codeId}` });

@@ -27,16 +27,14 @@ try {
   const built = fs.readdirSync(path.join(dest, 'site'), { recursive: true, withFileTypes: true }).filter((d) => d.isFile()).length;
   ok(built === siteFiles.length, `构建产物 site/ 应恰好 ${siteFiles.length} 个文件，实际 ${built}`);
   const html = fs.readFileSync(path.join(dest, 'site/index.html'), 'utf8');
-  ok(html.includes('src="/video/hevc.mp4"') && html.includes('src="/video/h264.mp4"'), '构建后 index.html 应含 hevc + h264 两个 <source>');
+  ok(html.includes('src="/video/hevc.mp4"') && html.includes('hvc1.1.6.L120.90') && !html.includes('h264'), '构建后 index.html 只应有一个 HEVC <source>（带完整 codecs 串），不应再有 h264');
+  ok(html.includes('src="hevc-gate.js"'), '构建后 index.html 应载入 hevc-gate.js（不支持 HEVC 的提示卡）');
   ok(!html.includes('src="/video/01.mp4"'), '构建后 index.html 不应再引用 /video/01.mp4');
   ok(fs.readFileSync(path.join(dest, 'site/app.js'), 'utf8').includes('#c-dl").href = v.currentSrc'), '构建后 app.js 应追加下载链接跟随 currentSrc');
-  const h264Only = path.join(tmp, 'build-h264');
-  build(h264Only, '--h264-only');
-  ok(!fs.readFileSync(path.join(h264Only, 'site/index.html'), 'utf8').includes('hevc'), '--h264-only 不应含 hevc');
 
   // 2) deploy/server.mjs on the build output, with fake media
   fs.mkdirSync(path.join(dest, 'media'));
-  fs.writeFileSync(path.join(dest, 'media/h264.mp4'), fakeVideo);
+  fs.writeFileSync(path.join(dest, 'media/hevc.mp4'), fakeVideo);
   let base = await start(path.join(dest, 'server.mjs'));
   let r = await fetch(base + '/');
   ok(r.status === 200 && (await r.text()).includes('<video'), '公网 / 应返回播放器页面');
@@ -48,25 +46,27 @@ try {
   ok(csp(r.headers.get('content-security-policy'))['connect-src'] === "'self'", '公网 CSP：非播放页（扣费流水页）的 connect-src 只有 self');
   r = await fetch(base + '/data/cards.json');
   ok(r.status === 200 && Array.isArray((await r.json()).cards), '公网 /data/cards.json 应可读');
-  r = await fetch(base + '/video/h264.mp4', { headers: { range: 'bytes=0-99' } });
+  r = await fetch(base + '/video/hevc.mp4', { headers: { range: 'bytes=0-99' } });
   ok(r.status === 206 && r.headers.get('content-range') === `bytes 0-99/${fakeVideo.length}` && (await slice(r, 0, 100)), '公网视频 Range 应返回 206 与正确的 100 字节');
-  r = await fetch(base + '/video/h264.mp4', { headers: { range: 'bytes=1000-1099' } });
+  r = await fetch(base + '/video/hevc.mp4', { headers: { range: 'bytes=1000-1099' } });
   ok(r.status === 206 && (await slice(r, 1000, 1100)), '公网中段 Range 正文来自正确偏移');
-  r = await fetch(base + '/video/h264.mp4', { method: 'HEAD', headers: { range: 'bytes=0-99' } });
+  r = await fetch(base + '/video/hevc.mp4', { method: 'HEAD', headers: { range: 'bytes=0-99' } });
   ok(r.status === 200 && r.headers.get('content-length') === String(fakeVideo.length) && (await r.arrayBuffer()).byteLength === 0, '公网 HEAD 忽略 Range（RFC 只对 GET 定义）');
-  r = await fetch(base + '/video/h264.mp4', { headers: { range: 'bytes=-10' } });
+  r = await fetch(base + '/video/hevc.mp4', { headers: { range: 'bytes=-10' } });
   ok(r.status === 206 && (await slice(r, 4086, 4096)), '公网后缀 Range 应返回末尾 10 字节');
-  r = await fetch(base + '/video/h264.mp4', { headers: { range: 'bytes=999999-' } });
+  r = await fetch(base + '/video/hevc.mp4', { headers: { range: 'bytes=999999-' } });
   ok(r.status === 416, '公网越界 Range 应返回 416');
-  r = await fetch(base + '/video/h264.mp4', { method: 'HEAD' });
+  r = await fetch(base + '/video/hevc.mp4', { method: 'HEAD' });
   ok(r.status === 200 && r.headers.get('content-length') === String(fakeVideo.length) && (await r.arrayBuffer()).byteLength === 0, '公网 HEAD 应只返回长度不返回内容');
-  r = await fetch(base + '/video/hevc.mp4');
-  ok(r.status === 404, '缺失的 hevc 媒体应 404');
+  r = await fetch(base + '/video/h264.mp4');
+  ok(r.status === 404, '不再提供 h264：/video/h264.mp4 应 404（视频只有 HEVC 一份）');
+  r = await fetch(base + '/video/01.mp4', { headers: { range: 'bytes=0-9' } });
+  ok(r.status === 206, '旧地址 /video/01.mp4 指向 hevc.mp4');
   for (const p of siteFiles) { r = await fetch(base + '/' + p); ok(r.status === 200, `公网 /${p} 应 200`); await r.arrayBuffer(); }
-  r = await fetch(base + '/video/h264.mp4', { headers: { range: 'bytes=abc' } });
+  r = await fetch(base + '/video/hevc.mp4', { headers: { range: 'bytes=abc' } });
   ok(r.status === 200 && (await r.arrayBuffer()).byteLength === fakeVideo.length, '公网语法无效的 Range 按 RFC 9110 忽略，返回整文件 200');
-  ok((await rawGet(base, { path: '/video/h264.mp4', headers: { range: '' } })).statusCode === 200, '公网空 Range 头忽略，返回 200');
-  r = await fetch(base + '/video/h264.mp4', { headers: { range: 'Bytes=0-9' } });
+  ok((await rawGet(base, { path: '/video/hevc.mp4', headers: { range: '' } })).statusCode === 200, '公网空 Range 头忽略，返回 200');
+  r = await fetch(base + '/video/hevc.mp4', { headers: { range: 'Bytes=0-9' } });
   ok(r.status === 206 && (await r.arrayBuffer()).byteLength === 10, '公网 Range 单位大小写不敏感');
   for (const p of ['/server.mjs', '/range.mjs', '/runtime.mjs', '/site-files.json', '/assets/pet-sleep-90.png']) { r = await fetch(base + p); ok(r.status === 404, `公网不得提供 ${p}`); }
   r = await fetch(base + '/', { method: 'POST' });

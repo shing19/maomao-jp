@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>猫猫陪你学日语</title>
+<meta name="jpl-paywall" content="off">
 <link rel="icon" href="assets/pet-idle-120.png">
 <link rel="stylesheet" href="app.css">
 </head>
@@ -15,6 +16,7 @@
     <div><h1>猫猫陪你学日语</h1><p>药屋少女的呢喃 · 第 1 集</p></div>
   </div>
   <div class="tools" role="group" aria-label="显示设置">
+    <button class="btn" id="pw-enter" type="button" hidden>输入激活码</button>
     <button class="sw" id="t-ruby" role="switch" aria-checked="true"><span class="sw-label">显示注音</span><span class="sw-track" aria-hidden="true"><i></i></span></button>
     <button class="sw" id="t-follow" role="switch" aria-checked="true"><span class="sw-label">时间轴跟随播放</span><span class="sw-track" aria-hidden="true"><i></i></span></button>
     <div class="seg" role="group" aria-label="时间轴内容">
@@ -22,6 +24,12 @@
       <button data-f="sub" aria-pressed="false">字幕</button>
       <button data-f="card" aria-pressed="false">知识卡</button>
     </div>
+    <label class="rate lv-filter">级别
+      <select id="f-level" aria-label="按 JLPT 级别筛选知识卡"><option value="all" selected>全部</option><option>N5</option><option>N4</option><option>N3</option><option>N2</option><option>N1</option><option value="日常">日常</option><option value="其他">其他</option></select>
+    </label>
+    <label class="rate lv-filter">折叠
+      <select id="f-fold" aria-label="把低级别知识卡折叠成一行"><option value="none">不折叠</option><option value="n5" selected>N5</option><option value="n4">N5–N4</option><option value="n3">N5–N3</option></select>
+    </label>
   </div>
 </header>
 <main class="layout">
@@ -63,6 +71,7 @@
     <p class="hint">键盘：↑ ↓ 选条目，Enter 从起点播放；空格 播放/暂停；[ ] 上/下一句；R 重听；F 全屏，Esc 退出。</p>
   </section>
   <section class="panel" aria-label="时间轴与 AI 对话">
+    <nav class="eps" id="eps" aria-label="选集" hidden></nav>
     <div class="panel-head">
       <div class="ptabs" role="tablist" aria-label="右侧面板">
         <button class="ptab" role="tab" id="tab-tl" aria-selected="true" aria-controls="timeline">本集时间轴</button>
@@ -91,6 +100,8 @@
     </div>
   </section>
 </main>
+<footer class="pw-foot" id="pw-foot" hidden><button type="button" class="link" id="pw-foot-enter">输入激活码</button> · <button type="button" class="link" id="pw-foot-recover">丢了码？用订单号找回</button></footer>
+<dialog class="pw-dlg" id="pw-dlg" aria-labelledby="pw-title"></dialog>
 <div id="jpl-now" hidden data-episode="S01E01"></div>
 <dialog id="ai-dlg" aria-labelledby="ai-dlg-h">
   <h2 id="ai-dlg-h">自己的 Router</h2>
@@ -118,9 +129,12 @@
   <div class="dlg-btns"><span class="cspace"></span><button class="btn primary" id="buy-close">知道了</button></div>
 </dialog>
 <script src="app.js"></script>
+<script src="qrcode.js"></script>
+<script src="paywall.js"></script>
 <script src="ai-context.js"></script>
 <script src="ai-router.js"></script>
 <script src="ai-chat.js"></script>
 <script src="zimu-fullscreen.js"></script>
+<script src="hevc-gate.js"></script>
 </body>
 </html>

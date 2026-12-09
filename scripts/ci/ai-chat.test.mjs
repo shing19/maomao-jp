@@ -373,7 +373,7 @@ function call(sock, method, p, { cookie, body, headers = {}, stopAfterDeltas = n
   return new Promise((resolve, reject) => {
     let text = '', done = false, deltas = 0, requestId = null;
     const finish = (res) => { if (!done) { done = true; resolve(res); } };
-    const req = http.request({ socketPath: sock, path: p, method, headers: { ...(cookie && { cookie }), ...(body !== undefined && { 'content-type': 'application/json' }), ...headers } }, (res) => {
+    const req = http.request({ socketPath: sock, path: p, method, headers: { ...(cookie && { cookie }), ...((body !== undefined || method === 'POST') && { 'content-type': 'application/json' }), ...headers } }, (res) => {
       res.on('data', (c) => {
         text += c;
         for (const m of String(c).matchAll(/event: (\w+)\ndata: (.*)\n/g)) { if (m[1] === 'meta') requestId = JSON.parse(m[2]).request_id; if (m[1] === 'delta') deltas++; }

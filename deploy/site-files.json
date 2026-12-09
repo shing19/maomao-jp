@@ -1,8 +1,11 @@
 [
   "index.html",
   "app.js",
+  "paywall.js",
+  "qrcode.js",
   "app.css",
   "zimu-fullscreen.js",
+  "hevc-gate.js",
   "credits.js",
   "ai-chat.js",
   "ai-router.js",

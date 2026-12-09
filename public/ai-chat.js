@@ -162,7 +162,7 @@
 
   async function ensureSession() {
     if (S.state?.session) return true;
-    const r = await api('/api/ai/trial', { method: 'POST' });
+    const r = await api('/api/ai/trial', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
     if (r.status === 429) { showNotice('今天的试看点数已经送完了，明天再来，或购买点数、改用自己的 Router。', 'warn', [['购买点数', () => openBuy('trial_cap'), 'primary'], ['改用自己的 Router', () => { clearNotice(); setSource('router'); }]]); return false; }
     if (!r.ok) throw new Error('trial');
     store.set('ai.trial', true); await loadState(); return true;

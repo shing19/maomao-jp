@@ -1,5 +1,6 @@
 // CI 第 5 步：真实浏览器回归（本机 server.mjs 与 build.py 产物 + deploy/server.mjs 两个入口）。
-// 视频用 ffmpeg 现生成的 25 分钟灰屏 H.264（约 0.5 MB，不进仓库）；浏览器默认用系统 Google Chrome（含 H.264）。
+// 视频用 ffmpeg 现生成的 25 分钟灰屏 H.264（约 0.5 MB，不进仓库）；浏览器默认用系统 Google Chrome。
+// 公网包的 <source> 声明 HEVC，而 CI 的 Linux Chrome 不能解 HEVC：测控件时把 type 改成普通 mp4，让它播这份灰屏；HEVC 提示卡单独在 hevcGate() 里测。
 // 依赖：npm i --no-save playwright-core@1.65.2；ffmpeg；可用 E2E_CHANNEL=chromium 改用 Playwright 自带浏览器。
 import fs from 'node:fs';
 import os from 'node:os';
@@ -34,10 +35,42 @@ async function run(browser, label, base, videoPath) {
   const loaded = () => p.waitForFunction(() => document.querySelector('#count').textContent.includes('知识卡'));
   await p.goto(base + '/ep01'); await loaded();
   t('数据加载', (await p.textContent('#count')) === '369 句字幕 · 164 张知识卡');
+  // 级别徽章、筛选、折叠、偏移（M1-a）
+  const lvl = await p.evaluate(async () => {
+    const cards = (await (await fetch('/data/cards.json')).json()).cards; const n4 = cards.filter((c) => c.level === 'N4').length, n5 = cards.filter((c) => c.level === 'N5').length;
+    return { n4, n5, badges: document.querySelectorAll('.item.card .lv').length, first: document.querySelector('.item.card .lv').textContent };
+  });
+  t('每张知识卡都有级别徽章', lvl.badges === 164 && /^(N[1-5]|日常|其他)$/.test(lvl.first), JSON.stringify(lvl));
+  const shown = () => p.evaluate(() => ({ li: [...document.querySelectorAll('#timeline li')].filter((l) => !l.hidden).length, subs: [...document.querySelectorAll('#timeline li:not([hidden]) .item.sub')].length, cards: [...document.querySelectorAll('#timeline li:not([hidden]) .item.card')].length, pins: [...document.querySelectorAll('#track .pin')].filter((x) => !x.hidden).length, folded: document.querySelectorAll('.item.card.folded').length, lv: localStorage.getItem('jpl.level'), fold: localStorage.getItem('jpl.fold') }));
+  let sh = await shown();
+  t('默认折叠 N5：N5 卡折叠成一行，其余展开', sh.folded === lvl.n5 && sh.cards === 164, JSON.stringify([sh, lvl.n5]));
+  await p.click('.item.card.folded');
+  t('点折叠的卡：展开并跳播', (await shown()).folded === lvl.n5 - 1 && (await p.evaluate(() => window.__jpl.v.currentTime)) > 0);
+  await p.selectOption('#f-fold', 'n4'); sh = await shown();
+  t('折叠 N5–N4：N5 与 N4 卡都折叠，选择存 jpl.fold', sh.folded === lvl.n5 + lvl.n4 && sh.fold === '"n4"', JSON.stringify(sh));
+  await p.selectOption('#f-fold', 'none'); sh = await shown();
+  t('不折叠：没有折叠的卡', sh.folded === 0);
+  await p.selectOption('#f-level', 'N4'); sh = await shown();
+  t('选 N4：只显示 N4 卡，字幕保留，pin 同步', sh.cards === lvl.n4 && sh.subs === 369 && sh.pins === lvl.n4 && sh.lv === '"N4"', JSON.stringify([sh, lvl.n4]));
+  await p.reload(); await loaded();
+  t('刷新后级别筛选仍是 N4、折叠仍是不折叠', (await p.inputValue('#f-level')) === 'N4' && (await p.inputValue('#f-fold')) === 'none' && (await shown()).cards === lvl.n4);
+  await p.selectOption('#f-level', 'all'); sh = await shown();
+  t('回到全部级别：字幕与卡都回来', sh.li === 369 + 164 && sh.pins === 164, JSON.stringify(sh));
+  // 偏移：cards.json 带 video_offset_ms 时，卡片与字幕整体平移，且只在 offset_measured 不为 false 时生效
+  const probe = async (patch) => {
+    const q = await browser.newPage();
+    await q.route('**/data/cards.json', async (r) => { const j = await (await r.fetch()).json(); await r.fulfill({ json: { ...j, ...patch } }); });
+    await q.goto(base + '/ep01'); await q.waitForFunction(() => document.querySelector('#count').textContent.includes('知识卡'));
+    const out = await q.evaluate(() => ({ card: +document.querySelector('.item.card').dataset.start, sub: window.__jpl.st.subs[4].start }));
+    await q.close(); return out;
+  };
+  const base0 = await probe({}), plus = await probe({ video_offset_ms: -1050, offset_measured: true }), unmeasured = await probe({ video_offset_ms: -1050, offset_measured: false });
+  t('video_offset_ms 平移卡片与字幕（−1050ms）', Math.abs(plus.card - (base0.card - 1.05)) < 0.002 && Math.abs(plus.sub - (base0.sub - 1.05)) < 0.002, JSON.stringify([base0, plus]));
+  t('offset_measured:false 不应用偏移', unmeasured.card === base0.card && unmeasured.sub === base0.sub, JSON.stringify([base0, unmeasured]));
   await p.waitForFunction(() => document.querySelector('#v').readyState >= 1);
   const src = await p.evaluate(() => new URL(document.querySelector('#v').currentSrc).pathname);
   t(`入口正确（视频 ${videoPath}）`, src === videoPath, src);
-  if (videoPath === '/video/h264.mp4') {
+  if (videoPath === '/video/hevc.mp4') {
     let same = true; try { await p.waitForFunction(() => document.querySelector('#v').readyState >= 1 && document.querySelector('#c-dl').href === document.querySelector('#v').currentSrc, null, { timeout: 5000 }); } catch { same = false; }
     t('公网包下载链接跟随 currentSrc', same);
   }
@@ -238,7 +271,7 @@ async function aiCredits(browser, base, dataEnv, routerBase, key) {
   const q = await browser.newPage({ viewport: { width: 1280, height: 860 } }); const reqs = [];
   q.on('request', (r) => reqs.push({ url: r.url(), headers: r.headers(), post: r.postData() }));
   await q.goto(base + '/ep01'); await q.waitForFunction(() => document.querySelector('#count').textContent.includes('知识卡'));
-  t('激活码可用（/api/activate 200）', (await q.evaluate((code) => fetch('/api/activate', { method: 'POST', body: JSON.stringify({ code }) }).then((r) => r.status), issued.code)) === 200);
+  t('激活码可用（/api/activate 200）', (await q.evaluate((code) => fetch('/api/activate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) }).then((r) => r.status), issued.code)) === 200);
   await q.reload(); await q.waitForFunction(() => document.querySelector('#count').textContent.includes('知识卡')); await seekCue5(q); await q.click('#tab-ai');
   await q.waitForFunction(() => document.querySelector('#ai-balance').textContent.includes('余额 0.5'));
   const DRAFT = '为什么这里用「てくれないか」？'; const chats0 = reqs.filter((r) => r.url.endsWith('/api/ai/chat')).length;
@@ -267,13 +300,45 @@ async function aiCredits(browser, base, dataEnv, routerBase, key) {
   await q.close();
 }
 
+// 不支持 HEVC 的浏览器不能黑屏：声明 HEVC 的公网包在 canPlayType 与 MediaSource 都不认时显示提示卡；
+// 本机版视频加载失败（这里用缺失的文件）也显示；两种情况字幕和知识卡都照常出现
+async function hevcGate(browser, pub, localMissing) {
+  const ready = (p) => p.waitForFunction(() => document.querySelector('#count').textContent.includes('知识卡'));
+  const q = await browser.newPage();
+  await q.addInitScript(() => { HTMLMediaElement.prototype.canPlayType = () => ''; Object.defineProperty(window, 'MediaSource', { value: undefined, configurable: true }); });
+  await q.goto(pub + '/ep01'); await ready(q);
+  const card = await q.evaluate(() => { const c = document.querySelector('#hevc-card'); const r = c && c.getBoundingClientRect(); return c && { hidden: c.hidden, kind: c.dataset.kind, text: c.textContent, w: Math.round(r.width), h: Math.round(r.height), items: document.querySelectorAll('#timeline .item').length }; });
+  check('[HEVC 提示卡] 不支持 HEVC：公网包显示提示卡并覆盖视频区', !!card && !card.hidden && card.kind === 'unsupported' && card.w > 200 && card.h > 100 && /Safari/.test(card.text) && /Chrome/.test(card.text), JSON.stringify(card));
+  check('[HEVC 提示卡] 不支持 HEVC：字幕和知识卡照常渲染', card && card.items > 100, JSON.stringify(card));
+  await q.screenshot({ path: path.join(tmp, 'hevc-card.png') });
+  await q.close();
+  const ok = await browser.newPage();   // 对照：能解 HEVC（不打桩）的页面里不该出现提示卡
+  await ok.goto(pub + '/ep01'); await ready(ok);
+  const supported = await ok.evaluate(() => !!(document.querySelector('#v').canPlayType('video/mp4; codecs="hvc1.1.6.L120.90, mp4a.40.2"') || (window.MediaSource && MediaSource.isTypeSupported('video/mp4; codecs="hvc1.1.6.L120.90, mp4a.40.2"'))));
+  const shown = await ok.evaluate(() => { const c = document.querySelector('#hevc-card'); return !!c && !c.hidden; });
+  check('[HEVC 提示卡] 浏览器认 HEVC 时不出现提示卡（不认时必须出现）', supported ? !shown : shown, JSON.stringify({ supported, shown }));
+  await ok.close();
+  const e = await browser.newPage();
+  await e.goto(localMissing + '/ep01'); await ready(e);
+  await e.waitForSelector('#hevc-card:not([hidden])', { timeout: 10000 });
+  check('[HEVC 提示卡] 视频加载失败：本机版也显示提示卡', await e.evaluate(() => document.querySelector('#hevc-card').dataset.kind === 'error'));
+  await e.close();
+}
+
 let browser;
 try {
   const video = path.join(tmp, 'test.mp4');
   execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=gray:s=320x180:r=5', '-f', 'lavfi', '-i', 'anullsrc=r=22050:cl=mono', '-t', '1500', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '16k', '-movflags', '+faststart', video]);
   const pkg = path.join(tmp, 'pkg');
-  execFileSync(process.env.PYTHON || 'python3', [path.join(root, 'deploy/build.py'), pkg, '--h264-only'], { stdio: 'inherit' });
-  fs.mkdirSync(path.join(pkg, 'media')); fs.copyFileSync(video, path.join(pkg, 'media/h264.mp4'));
+  execFileSync(process.env.PYTHON || 'python3', [path.join(root, 'deploy/build.py'), pkg], { stdio: 'inherit' });
+  fs.mkdirSync(path.join(pkg, 'media')); fs.copyFileSync(video, path.join(pkg, 'media/hevc.mp4'));
+  const pkgGate = path.join(tmp, 'pkg-gate');   // 原样构建（保留 HEVC type），给提示卡测试用
+  execFileSync(process.env.PYTHON || 'python3', [path.join(root, 'deploy/build.py'), pkgGate], { stdio: 'inherit' });
+  fs.mkdirSync(path.join(pkgGate, 'media')); fs.copyFileSync(video, path.join(pkgGate, 'media/hevc.mp4'));
+  const idx = path.join(pkg, 'site/index.html'), html = fs.readFileSync(idx, 'utf8');
+  const plain = html.replace(/ type='video\/mp4; codecs="hvc1[^']*'/, ' type="video/mp4"');
+  if (plain === html) throw new Error('build.py 的 HEVC <source> 写法变了，e2e 要同步改');
+  fs.writeFileSync(idx, plain);
   const channel = process.env.E2E_CHANNEL || 'chrome';
   browser = await chromium.launch(channel === 'chromium' ? {} : { channel });
   const local = await start(path.join(root, 'server.mjs'), { VIDEO: video });
@@ -288,8 +353,9 @@ try {
   const withApi = await start(path.join(root, 'server.mjs'), { VIDEO: video, ...dataEnv }, ['--experimental-sqlite', '--disable-warning=ExperimentalWarning']);
   await aiCredits(browser, withApi, dataEnv, router + '/v1', routerKey);
   const pub = await start(path.join(pkg, 'server.mjs'));
-  await run(browser, '公网包', pub, '/video/h264.mp4');
+  await run(browser, '公网包', pub, '/video/hevc.mp4');
   await jplNowContract(browser, pub, '公网包');
+  await hevcGate(browser, await start(path.join(pkgGate, 'server.mjs')), await start(path.join(root, 'server.mjs'), { VIDEO: path.join(tmp, 'missing/01.mp4') }));
   await aiPanel(browser, pub, '公网包', router + '/v1', routerKey);
 } finally {
   await browser?.close();
