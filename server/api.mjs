@@ -1,4 +1,5 @@
-// HTTP API 层：/api/health、/api/catalog、/api/me、POST /api/activate、付费视频 /video/s{季}/e{集}/{h264|hevc}.mp4。
+// HTTP API 层：/api/health、/api/catalog、/api/me、POST /api/activate|unbind|recover、订单 /api/orders、支付回调 /pay/xorpay/notify、
+// 付费视频 /video/s{季}/e{集}/{h264|hevc}.mp4。
 // 做成「处理函数工厂」，不绑死某个服务：本机 server.mjs 与 deploy/server.mjs 都可以在自己的路由前调用 handle(req, res)，
 // 返回 true 表示已处理。数据目录（视频、数据库）只走环境变量，不进仓库。
 import fs from 'node:fs';
@@ -8,19 +9,48 @@ import { parseRange, UNSATISFIABLE } from '../deploy/range.mjs';
 import { log, reqFields, rangeKind } from '../deploy/runtime.mjs';
 import { latestVersion, schemaVersion } from './db.mjs';
 import { decide } from './access.mjs';
-import { activate, deviceSession, entitledSeasons } from './store.mjs';
+import { newToken, activate, audit, balanceMilli, deviceSession, entitledSeasons, listDevices, rebindUsage, recoverByOrder, touchDevice, unbindDevice } from './store.mjs';
+import { publicCatalog } from './plans.mjs';
+import { abandon, createCheckout, handleNotify, pollOrder, sweepPending } from './orders.mjs';
+import * as limiter from './ratelimit.mjs';
 
-const COOKIE = 'maomao_device';
+const COOKIE = 'maomao_device', VID = 'maomao_vid';   // VID：未绑定时也有的浏览器标识，只用于错误次数限频
+const ORDER_RE = /^\/api\/orders\/([0-9A-HJKMNP-TV-Z]{12})(\/abandon)?$/;
+const MIN = 60_000;
 const VIDEO_RE = /^\/video\/s([1-9]\d?)\/e(\d{2})\/(h264|hevc)\.mp4$/;
 const JSON_HEAD = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
 
 export const videoPath = (dataDir, season, episode, codec) => path.join(dataDir, 'video', `s${season}`, `e${String(episode).padStart(2, '0')}`, `${codec}.mp4`);
-const cookieOf = (req) => { const m = new RegExp(`(?:^|;\\s*)${COOKIE}=([A-Za-z0-9_-]{1,64})`).exec(req.headers.cookie ?? ''); return m ? m[1] : null; };
+const cookieNamed = (req, name) => { const m = new RegExp(`(?:^|;\\s*)${name}=([A-Za-z0-9_-]{1,64})`).exec(req.headers.cookie ?? ''); return m ? m[1] : null; };
+const cookieOf = (req) => cookieNamed(req, COOKIE);
 
-export function createApi({ db, config, dataDir, secureCookie = false }) {
-  const known = (p) => p.startsWith('/api/') || VIDEO_RE.test(p);
+// 设备名：「Chrome · macOS」之类，只用来让用户在设备列表里认出哪台
+export function deviceNameFromUa(ua = '') {
+  const b = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '浏览器';
+  const o = /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : '';
+  return o ? `${b} · ${o}` : b;
+}
+const readBody = (req, limit = 4096) => new Promise((resolve, reject) => {
+  let body = '';
+  req.on('data', (c) => { body += c; if (body.length > limit) { req.destroy(); reject(new Error('body too large')); } });
+  req.on('end', () => resolve(body)); req.on('error', reject);
+});
+const readJson = async (req) => { try { const j = JSON.parse(await readBody(req)); return j !== null && typeof j === 'object' && !Array.isArray(j) ? j : null; } catch { return null; } };
+
+// pay = paymentFromEnv() 的结果；publicUrl 用来拼回调地址；clock 可注入（测试控制时间）；trustProxy：隧道后面信任 CF-Connecting-IP 来取客户端 IP
+export function createApi({ db, config, dataDir, secureCookie = false, pay = { mode: 'off', channel: null, fake: null }, publicUrl = 'http://mock.invalid', clock = Date.now, trustProxy = false, onAlert }) {
+  const known = (p) => p.startsWith('/api/') || p.startsWith('/pay/') || VIDEO_RE.test(p);
+  const ctx = { db, config, pay, notifyUrl: `${publicUrl.replace(/\/+$/, '')}/pay/xorpay/notify`, now: clock, onAlert };
+  const lim = config.limits;
+  const ipOf = (req) => (trustProxy ? String(req.headers['cf-connecting-ip'] ?? String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim()) : '') || req.socket?.remoteAddress || 'local';
+  const ipKey = (req) => limiter.keyOf('ip:' + ipOf(req));
+  const limited = (res, r, extra = {}) => sendJson(res, 429, { status: 'limited', retry_after: Math.max(1, Math.ceil(r.retryAfterMs / 1000)), ...extra });
   const sendJson = (res, code, obj, extra = {}) => { res.writeHead(code, { ...JSON_HEAD, ...extra }); res.end(JSON.stringify(obj)); };
-  const setCookie = (token) => `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${secureCookie ? '; Secure' : ''}`;
+  const cookieAttrs = `Path=/; HttpOnly; SameSite=Lax${secureCookie ? '; Secure' : ''}`;
+  const setCookie = (token) => `${COOKIE}=${token}; ${cookieAttrs}; Max-Age=31536000`;
+  const clearCookie = () => `${COOKIE}=; ${cookieAttrs}; Max-Age=0`;
+  // 浏览器标识：第一次来就发一个；只用于「同一浏览器连续输错」的限频，和权益无关
+  const vidOf = (req) => { const v = cookieNamed(req, VID); return v ? { vid: v, set: [] } : (() => { const n = newToken(); return { vid: n, set: [`${VID}=${n}; ${cookieAttrs}; Max-Age=31536000`] }; })(); };
 
   function health(res) {
     let dbOk = false, version = null;
@@ -31,24 +61,112 @@ export function createApi({ db, config, dataDir, secureCookie = false }) {
   }
 
   function catalog(res) {
-    sendJson(res, 200, { seasons: config.seasons.map((s) => ({ id: s.id, status: s.status, episodes: s.status === 'live' ? Array.from({ length: s.episodes }, (_, i) => ({ episode: i + 1, free: i + 1 === config.freeEpisode })) : [] })), prices: config.prices, status: config.status });
+    sendJson(res, 200, { seasons: config.seasons.map((s) => ({ id: s.id, status: s.status, episodes: s.status === 'live' ? Array.from({ length: s.episodes }, (_, i) => ({ episode: i + 1, free: i + 1 === config.freeEpisode })) : [] })), prices: config.prices, status: config.status,
+      freeEpisode: config.freeEpisode, deviceLimit: config.deviceLimit, rebind: config.rebind, catalog: publicCatalog(config),
+      payment: { enabled: Boolean(pay.channel?.enabled), mock: pay.mode === 'mock' } });
   }
 
   function me(req, res) {
     const s = deviceSession(db, cookieOf(req));
-    sendJson(res, 200, s ? { activated: true, seasons: entitledSeasons(db, s.codeId) } : { activated: false, seasons: [] });
+    if (!s) return sendJson(res, 200, { activated: false, seasons: [] });
+    touchDevice(db, s.deviceId, clock());
+    sendJson(res, 200, {
+      activated: true, seasons: entitledSeasons(db, s.codeId), points: balanceMilli(db, s.codeId) / config.points.milliPerPoint,
+      devices: listDevices(db, s.codeId).map((d) => ({ id: d.id, name: d.name, bound_at: d.bound_at, last_used_at: d.last_used_at, current: d.id === s.deviceId })),
+      deviceLimit: config.deviceLimit, rebind: rebindUsage(db, s.codeId, config.rebind, clock()),
+    });
   }
 
-  function activateRoute(req, res) {
-    let body = '';
-    req.on('data', (c) => { body += c; if (body.length > 1024) req.destroy(); });
-    req.on('end', () => {
-      let code; try { code = JSON.parse(body).code; } catch { return sendJson(res, 400, { error: 'bad_request' }); }
-      const r = activate(db, { code, deviceToken: cookieOf(req), deviceName: String(req.headers['user-agent'] ?? '').slice(0, 60), deviceLimit: config.deviceLimit });
-      if (r.status === 'ok') return sendJson(res, 200, { status: 'ok', seasons: entitledSeasons(db, r.codeId) }, { 'set-cookie': setCookie(r.deviceToken) });
-      if (r.status === 'full') return sendJson(res, 409, { status: 'full', devices: r.devices.map((d) => ({ name: d.name, bound_at: d.bound_at, last_used_at: d.last_used_at })) });
-      sendJson(res, 400, { status: 'invalid' });   // 码不存在、已失效、格式错误：同一个回答，不泄露码是否存在
-    });
+  async function activateRoute(req, res) {
+    const j = await readJson(req);
+    if (!j) return sendJson(res, 400, { error: 'bad_request' });
+    const now = clock(), { vid, set } = vidOf(req), ip = ipKey(req), devKey = limiter.keyOf('vid:' + vid);
+    const fd = lim.activateFailPerDevice, fi = lim.activateFailPerIp;
+    // 超限期间的请求不再记事件、也不碰库：继续提交不会把冷却越拖越长
+    const l = [limiter.check(db, 'act_fail_dev', devKey, { max: fd.max, windowMs: fd.windowMinutes * MIN }, now), limiter.check(db, 'act_fail_ip', ip, { max: fi.max, windowMs: fi.windowMinutes * MIN }, now)].find((x) => x.limited);
+    if (l) return limited(res, l, undefined);
+    const r = activate(db, { code: j.code, deviceToken: cookieOf(req), deviceName: deviceNameFromUa(req.headers['user-agent']), deviceLimit: config.deviceLimit, staleDays: config.staleDays, rebind: config.rebind, removeDeviceId: Number.isInteger(j.remove_device_id) ? j.remove_device_id : null, now });
+    if (r.status === 'ok') {
+      limiter.reset(db, 'act_fail_dev', devKey);
+      return sendJson(res, 200, { status: 'ok', seasons: entitledSeasons(db, r.codeId) }, { 'set-cookie': [setCookie(r.deviceToken), ...set] });
+    }
+    if (r.status === 'full') return sendJson(res, 409, { status: 'full', devices: r.devices.map((d) => ({ id: d.id, name: d.name, bound_at: d.bound_at, last_used_at: d.last_used_at })), rebind: r.rebind }, set.length ? { 'set-cookie': set } : {});
+    if (r.status === 'limited') { audit(db, { action: 'activate', outcome: 'rebind_limited', codeId: null, ipHash: ip, now }); return limited(res, r, { reason: 'rebind' }); }
+    limiter.record(db, 'act_fail_dev', devKey, now); limiter.record(db, 'act_fail_ip', ip, now);
+    audit(db, { action: 'activate', outcome: 'invalid', ipHash: ip, now });
+    sendJson(res, 400, { status: 'invalid' }, set.length ? { 'set-cookie': set } : {});   // 码不存在、已失效、格式错误：同一个回答，不泄露码是否存在
+  }
+
+  async function unbindRoute(req, res) {
+    const j = await readJson(req);
+    if (!j) return sendJson(res, 400, { error: 'bad_request' });
+    const now = clock();
+    const r = unbindDevice(db, { deviceToken: cookieOf(req), code: j.code, rebind: config.rebind, now });
+    audit(db, { action: 'unbind', outcome: r.status, codeId: r.codeId ?? null, ipHash: ipKey(req), now });
+    if (r.status === 'ok') return sendJson(res, 200, { status: 'ok' }, { 'set-cookie': clearCookie() });
+    if (r.status === 'limited') return limited(res, r, { reason: 'rebind' });
+    sendJson(res, 400, { status: 'invalid' });   // 没绑定、码不对：同一个回答
+  }
+
+  // 订单号找回（D12）：作废旧码、签发新码并绑定当前设备；每订单 24 小时 1 次，每 IP 每小时 10 次；全程记审计
+  async function recoverRoute(req, res) {
+    const j = await readJson(req);
+    if (!j) return sendJson(res, 400, { error: 'bad_request' });
+    const now = clock(), ip = ipKey(req), rp = lim.recoverPerIp;
+    const l = limiter.check(db, 'recover_ip', ip, { max: rp.max, windowMs: rp.windowMinutes * MIN }, now);
+    if (l.limited) return limited(res, l);
+    limiter.record(db, 'recover_ip', ip, now);   // 找回是敏感操作：每次尝试（无论对错）都计入 IP 额度
+    const { set } = vidOf(req);
+    const r = recoverByOrder(db, { orderNo: j.order_no, deviceToken: cookieOf(req), deviceName: deviceNameFromUa(req.headers['user-agent']), cooldownMs: lim.recoverPerOrderCooldownHours * 3600_000, now });
+    const orderNo = typeof j.order_no === 'string' ? j.order_no.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 12) : null;
+    audit(db, { action: 'recover', outcome: r.status, orderNo: r.status === 'not_found' ? null : orderNo, codeId: r.codeId ?? null, ipHash: ip, detail: r.status === 'ok' ? { removedDevices: r.removedDevices } : null, now });
+    if (r.status === 'ok') return sendJson(res, 200, { status: 'ok', code: r.code, seasons: entitledSeasons(db, r.codeId) }, { 'set-cookie': [setCookie(r.deviceToken), ...set] });
+    if (r.status === 'limited') return limited(res, r, { reason: 'order_cooldown' });
+    sendJson(res, 404, { status: 'not_found' }, set.length ? { 'set-cookie': set } : {});   // 订单不存在、未付款、已退款：同一个回答
+  }
+
+  async function createOrderRoute(req, res) {
+    const j = await readJson(req);
+    if (!j) return sendJson(res, 400, { error: 'bad_request' });
+    const reuse = j.reuse && typeof j.reuse === 'object' ? { orderNo: j.reuse.orderNo, token: j.reuse.token } : null;
+    const r = await createCheckout(ctx, { plan: j.plan, season: j.season, pack: j.pack, reuse, deviceToken: cookieOf(req) });
+    if (r.status === 'unavailable') return sendJson(res, 503, { status: 'unavailable' });
+    if (r.status === 'rejected') return sendJson(res, r.error === 'already_unlocked' || r.error === 'not_for_sale' ? 409 : 400, { status: 'rejected', error: r.error });
+    sendJson(res, 200, r);
+  }
+
+  async function pollRoute(req, res, orderNo) {
+    const r = await pollOrder(ctx, { orderNo, orderToken: req.headers['x-order-token'], deviceToken: cookieOf(req), deviceName: deviceNameFromUa(req.headers['user-agent']) });
+    if (r.status === 'not_found') return sendJson(res, 404, { status: 'not_found' });
+    const { deviceToken, ...pub } = r;
+    if (r.status === 'claimed') pub.seasons = entitledSeasons(db, r.codeId);
+    delete pub.codeId;
+    sendJson(res, 200, pub, deviceToken ? { 'set-cookie': setCookie(deviceToken) } : {});
+  }
+
+  async function notifyRoute(req, res) {
+    let raw;
+    try { raw = await readBody(req, 8192); } catch { res.writeHead(413); return res.end(); }
+    const r = handleNotify(ctx, { body: Buffer.from(raw), headers: req.headers, form: Object.fromEntries(new URLSearchParams(raw)) });
+    res.writeHead(r.status, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+    res.end(r.body);
+  }
+
+  // ---- 只在 MAOMAO_PAYMENT=mock 时存在：模拟付款成功（走和真实回调完全相同的验签、入账路径）与假二维码图 ----
+  async function devMockPay(req, res) {
+    const j = await readJson(req);
+    const id = typeof j?.order_no === 'string' ? j.order_no : '';
+    if (!pay.fake?.orders.has(id)) return sendJson(res, 404, { status: 'not_found' });
+    const form = pay.fake.pay(id);
+    const r = handleNotify(ctx, { body: Buffer.alloc(0), headers: {}, form });
+    sendJson(res, 200, { status: r.status === 200 ? 'ok' : 'failed' });
+  }
+  function devQr(res, orderNo) {   // 不是真二维码：按订单号生成的示意图案，明确标注「模拟」
+    let h = 0; for (const ch of orderNo) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    let cells = '';
+    for (let y = 0; y < 21; y++) for (let x = 0; x < 21; x++) { h = (h * 1103515245 + 12345) >>> 0; const finder = (x < 7 && y < 7) || (x > 13 && y < 7) || (x < 7 && y > 13); if (finder ? (x % 14 === 0 || y % 14 === 0 || x % 14 === 6 || y % 14 === 6 || ((x % 14) > 1 && (x % 14) < 5 && (y % 14 > 1) && (y % 14 < 5))) : (h >>> 16) & 1) cells += `<rect x="${x + 2}" y="${y + 2}" width="1" height="1"/>`; }
+    res.writeHead(200, { 'content-type': 'image/svg+xml', 'cache-control': 'no-store' });
+    res.end(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 25 27" width="200" height="216"><rect width="25" height="27" fill="#fff"/><g fill="#111">${cells}</g><text x="12.5" y="25.6" font-size="2.2" text-anchor="middle" fill="#b00" font-family="sans-serif">模拟二维码 · 非真实支付</text></svg>`);
   }
 
   function serveVideo(req, res, p) {
@@ -81,10 +199,13 @@ export function createApi({ db, config, dataDir, secureCookie = false }) {
     });
   }
 
+  const fail = (e, res, p) => { log('api_error', { route: p, error: e.name }); if (!res.headersSent) sendJson(res, 500, { error: 'internal' }); else res.destroy(); };
+  const run = (promise, res, p) => promise.catch((e) => fail(e, res, p));
+
   // 返回 true = 已处理。req.url 由外层服务保证可解析。
   function handle(req, res) {
     const p = new URL(req.url, 'http://x').pathname;
-    const isApi = p.startsWith('/api/'), isVideo = VIDEO_RE.test(p);
+    const isApi = p.startsWith('/api/') || p.startsWith('/pay/'), isVideo = VIDEO_RE.test(p);
     if (!isApi && !isVideo) return false;
     const get = req.method === 'GET' || req.method === 'HEAD';
     try {
@@ -92,11 +213,23 @@ export function createApi({ db, config, dataDir, secureCookie = false }) {
       if (p === '/api/health' && get) health(res);
       else if (p === '/api/catalog' && get) catalog(res);
       else if (p === '/api/me' && get) me(req, res);
-      else if (p === '/api/activate' && req.method === 'POST') activateRoute(req, res);
+      else if (p === '/api/activate' && req.method === 'POST') run(activateRoute(req, res), res, p);
+      else if (p === '/api/unbind' && req.method === 'POST') run(unbindRoute(req, res), res, p);
+      else if (p === '/api/recover' && req.method === 'POST') run(recoverRoute(req, res), res, p);
+      else if (p === '/api/orders' && req.method === 'POST') run(createOrderRoute(req, res), res, p);
+      else if (ORDER_RE.test(p)) {
+        const [, orderNo, tail] = ORDER_RE.exec(p);
+        if (!tail && get) run(pollRoute(req, res, orderNo), res, p);
+        else if (tail && req.method === 'POST') { abandon(ctx, { orderNo, orderToken: req.headers['x-order-token'] }); sendJson(res, 200, { status: 'ok' }); }
+        else sendJson(res, 404, { error: 'not_found' });
+      }
+      else if (p === '/pay/xorpay/notify' && req.method === 'POST') run(notifyRoute(req, res), res, p);
+      else if (p === '/api/dev/mock-pay' && req.method === 'POST' && pay.mode === 'mock') run(devMockPay(req, res), res, p);
+      else if (/^\/api\/dev\/qr\/[0-9A-Z]{12}\.svg$/.test(p) && get && pay.mode === 'mock') devQr(res, p.slice(12, 24));
       else sendJson(res, 404, { error: 'not_found' });
-    } catch (e) { log('api_error', { route: p, error: e.name }); if (!res.headersSent) sendJson(res, 500, { error: 'internal' }); else res.destroy(); }
+    } catch (e) { fail(e, res, p); }
     return true;
   }
-  return { handle, known };
+  return { handle, known, ctx, sweep: () => sweepPending(ctx) };
 }
 

@@ -7,7 +7,7 @@
 - `/api/health`：库可读且 `schema_migrations` 的版本等于代码里最新迁移 → 200 `{ok:true, db:"ok", schema_version, schema_latest, video:{h264:N, hevc:N}}`；否则 503 `{ok:false}`。`Cache-Control: no-store`；响应里没有任何路径
 - 启动：配了 `MAOMAO_DATA_DIR` 才挂载 API，并自动迁移；数据库路径 `MAOMAO_DB`，缺省 `$MAOMAO_DATA_DIR/maomao.sqlite`；不配则 `server.mjs` 与以前完全一样，不加载 `node:sqlite`
 - 迁移：`server/migrations/NNN_name.sql`，编号连续；已应用的文件被改会报错；失败整体回滚。命令 `npm run migrate`
-- 表：`orders`、`codes`（只存哈希）、`devices`（只存令牌哈希）、`entitlements`、`points_ledger`（只追加，触发器拒绝 UPDATE/DELETE，余额不为负）、`ai_usage`（每次对话的 token 与缓存命中）；视图 `code_balances`
+- 表：`orders`、`codes`（只存哈希）、`devices`（只存令牌哈希）、`entitlements`、`points_ledger`（只追加，触发器拒绝 UPDATE/DELETE，余额不为负）、`ai_usage`（每次对话的 token 与缓存命中）；M3 增加 `rate_events`（限频）、`audit_log`（只追加）、`ops_alerts`、`ops_state`；视图 `code_balances`
 - 运维命令：`server/admin.mjs issue --seasons 1 [--points N]` 发 mock 订单的测试码（明文只打印一次）
 
 ## 入口（用户视角）
@@ -25,5 +25,5 @@
 - 点数一律整数毫点（1 点 = 1000 毫点）；`delta_milli` 带 `typeof = 'integer'` 约束，浮点会被拒。
 - `charged_milli IS NULL OR ...`：SQLite 里 `CHECK` 的结果是 NULL 才算通过，`typeof(NULL)` 是 `'null'`，不加 `IS NULL` 会让 `holding` 行插不进去（M0 踩过）。
 - 迁移文件一旦应用到任何库就不要再改，新增更大编号的文件。
-- 激活码库里只有哈希；状态图里「订单号找回显示明文」与此矛盾，见 D11，M3 前定。
+- 激活码库里只有哈希，任何时候都没有明文；丢码找回是作废旧码、签发新码（D12），见 [activation-codes](activation-codes.md)。
 - Node 22.12 需要 `--experimental-sqlite`；`npm test`、`npm run migrate`、`scripts/dev-preview.sh` 已带，自己写 `node …` 命令别忘了。

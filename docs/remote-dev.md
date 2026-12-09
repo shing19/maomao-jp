@@ -166,6 +166,19 @@ ssh hostinger 'cd ~/dev/maomao/m0 && source ~/dev/maomao/env.sh && set -a && . ~
 
 无头浏览器验证用**新的 user-data-dir**（不碰 Shing 的浏览器），并加 `--no-proxy-server`（Mac 上的系统代理会截走 127.0.0.1 请求）。M0 的验证思路：Playwright `launchPersistentContext(临时目录, {channel:'chrome', headless:true, args:['--no-proxy-server']})` → 打开首页点播放，`currentTime` 前进且 `paused===false`；再在页面里 `fetch` 与 `<video>` 请求第 2 集，期望 403 与 `video.error.code===4`；激活后同一请求得到 206。
 
+## M3 预览：付费墙与 mock 支付
+
+M3 的预览用独立的环境文件与数据目录（视频软链到 M0 的 `~/dev/maomao/data/video`，数据库另放，不污染 M0）：
+
+```bash
+ssh hostinger 'umask 077; mkdir -p ~/dev/maomao/data-m3 && ln -sfn ~/dev/maomao/data/video ~/dev/maomao/data-m3/video
+printf "MAOMAO_DATA_DIR=$HOME/dev/maomao/data-m3\nVIDEO=$HOME/dev/maomao/data/video/s1/e01/h264.mp4\nMAOMAO_PAYMENT=mock\nMAOMAO_PUBLIC_URL=http://mock.invalid\n" > ~/dev/maomao/.env.m3; chmod 600 ~/dev/maomao/.env.m3'
+ssh hostinger 'tmux new -d -s maomao-m3-preview "cd ~/dev/maomao/m3 && scripts/dev-preview.sh m3 2>&1 | tee ~/dev/maomao/m3-preview.log"'
+ssh -N -f -L 14527:/run/user/59915/maomao-m3.sock hostinger        # Mac：http://127.0.0.1:14527/
+```
+
+`MAOMAO_PAYMENT=mock` 让付款框里多一个「模拟支付成功」按钮（进程内假 XorPay，走真实的验签入账路径）。真实 XorPay 的 `XORPAY_AID` / `XORPAY_APP_SECRET` 只放 `.env.*`，见 [payments.md](payments.md)；**生产不要设 mock**。
+
 ## 不要碰
 
 - `/opt/ir320/sites/*`、现有 systemd 服务、cloudflared 配置、其他站点和其他用户的目录。

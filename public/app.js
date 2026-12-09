@@ -56,7 +56,7 @@ function placeOverlay(s) {
 function find(t) { let lo = 0, hi = st.items.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (st.items[m].start <= t + 0.02) { r = m; lo = m + 1; } else hi = m - 1; } return r; }
 function curSubIdx(t) { for (let i = find(t); i >= 0; i--) if (st.items[i].kind === 'sub') return i; return -1; }
 let lastSub = -2;
-const EPISODE = 'S01E01';
+let EPISODE = 'S01E01';
 const nowEl = document.getElementById('jpl-now');
 // 对外契约（伴读扩展读取）：当前高亮字幕的干净日文、集号、起止秒。只描述“此刻播放位置所在的那一句”，间隙时清空。
 function publish(s, inSub) {
@@ -122,7 +122,7 @@ toggle('#t-follow', 'follow');
 function setFilter(f) { st.filter = f; store.set('filter', f); document.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.f === f)); st.items.forEach((it) => { it.li.hidden = f !== 'all' && it.kind !== f; }); }
 document.querySelectorAll('.seg button').forEach((b) => (b.onclick = () => setFilter(b.dataset.f)));
 document.addEventListener('keydown', (e) => {
-  if (e.metaKey || e.ctrlKey || e.altKey || /^(SELECT|INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
+  if (e.metaKey || e.ctrlKey || e.altKey || /^(SELECT|INPUT|TEXTAREA)$/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;   // 购买框等弹窗打开时不抢键
   if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); togglePlay(); }
   else if (e.key === '[') step(-1); else if (e.key === ']') step(1); else if (e.key.toLowerCase() === 'r') $('#b-replay').click();
 });
@@ -132,7 +132,20 @@ Promise.all([fetch('/data/subs.json').then((r) => r.json()), fetch('/data/cards.
   ZH = zh;
   st.subs = subs; st.cards = c.cards; build(subs, c.cards); setFilter(st.filter); v.playbackRate = +store.get('rate', '1'); $('#rate').value = String(store.get('rate', '1')); layoutPins(); sync();
 });
-window.__jpl = { v, st };
+// 切集（paywall.js 调用）：只有第 1 季第 1 集有字幕与知识卡；其余集先只播视频，时间轴留空并说明
+function setEpisode(season, ep, src, total) {
+  EPISODE = `S${String(season).padStart(2, '0')}E${String(ep).padStart(2, '0')}`;
+  nowEl.dataset.episode = EPISODE;
+  const first = season === 1 && ep === 1;
+  v.pause(); v.src = src; v.load();
+  $('#c-dl').href = src; $('#c-dl').download = `药屋少女的呢喃-${EPISODE}.mp4`;
+  document.querySelector('.brand p').textContent = `药屋少女的呢喃 · 第 ${ep} 集`;
+  document.querySelector('.panel-head h2').textContent = '本集时间轴';
+  lastSub = -2; overlay.textContent = '';
+  if (first && st.subs.length) build(st.subs, st.cards); else { build([], []); $('#count').textContent = first ? '' : '这一集的字幕与知识卡还在制作中'; }
+  setFilter(st.filter); sync();
+}
+window.__jpl = { v, st, setEpisode };
 
 // 全屏：整个播放器容器进入全屏（日文注音层随画面一起显示）；Esc 或按钮退出。鼠标静止后隐藏指针。
 const fsBtn = $('#b-full'), fsOwn = $('#b-full2');
@@ -149,7 +162,7 @@ playerBox.addEventListener('mousemove', armIdle);
 ['pointerdown', 'pointerup', 'click', 'touchstart'].forEach((n) => playerBox.addEventListener(n, () => { ctlOn(); armIdle(); }, { passive: true }));
 playerBox.addEventListener('keydown', () => { ctlOn(); armIdle(); });
 document.addEventListener('fullscreenchange', () => { armIdle(); ctlOn(); }); // 进入全屏后即使鼠标原地不动，也在 2.5 秒后隐藏指针
-document.addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'f' && !e.metaKey && !e.ctrlKey && !e.altKey && !/^(SELECT|INPUT|TEXTAREA)$/.test(e.target.tagName)) { e.preventDefault(); toggleFs(); } });
+document.addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'f' && !e.metaKey && !e.ctrlKey && !e.altKey && !/^(SELECT|INPUT|TEXTAREA)$/.test(e.target.tagName) && !document.querySelector('dialog[open]')) { e.preventDefault(); toggleFs(); } });
 
 // ---- 自有播放控制条：与全屏容器同一套布局，进度、播放、音量、更多菜单都由页面自己对齐，不再叠在浏览器原生控件上 ----
 const fmt = (t) => { t = Math.max(0, Math.floor(t || 0)); const m = Math.floor(t / 60), s = String(t % 60).padStart(2, '0'); return m + ':' + s; };

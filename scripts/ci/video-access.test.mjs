@@ -157,7 +157,7 @@ test('/api/activate：无效码统一回答；设备上限 3，第 4 台 409 且
   try {
     const { code } = issue(t.db, { seasons: [1] });
     const bad = await t.login(generateCode()), garbage = await t.login('hello');
-    assert.deepEqual([bad.status, bad.cookie, garbage.status, garbage.cookie], [400, '', 400, '']);
+    assert.deepEqual([bad.status, bad.cookie.startsWith('maomao_device='), garbage.status, garbage.cookie.startsWith('maomao_device=')], [400, false, 400, false]);   // 只发浏览器标识 maomao_vid，不发设备 cookie
     const first = await t.login(code);
     assert.equal((await (await fetch(t.base + '/api/me', { headers: { cookie: first.cookie } })).json()).seasons[0].season, 1);
     assert.deepEqual(await (await fetch(t.base + '/api/me')).json(), { activated: false, seasons: [] });
@@ -166,7 +166,7 @@ test('/api/activate：无效码统一回答；设备上限 3，第 4 台 409 且
     assert.equal(t.db.prepare('SELECT COUNT(*) n FROM devices WHERE removed_at IS NULL').get().n, 1);
     await t.login(code); await t.login(code);
     const fourth = await fetch(t.base + '/api/activate', { method: 'POST', body: JSON.stringify({ code }) });
-    assert.equal(fourth.status, 409); assert.equal(fourth.headers.get('set-cookie'), null);
+    assert.equal(fourth.status, 409); assert.ok(!(fourth.headers.get('set-cookie') ?? '').includes('maomao_device='));
     assert.equal((await fourth.json()).devices.length, 3);
     assert.equal((await fetch(t.base + '/api/activate', { method: 'POST', body: '{not json' })).status, 400);
   } finally { t.close(); }

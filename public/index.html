@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>猫猫陪你学日语</title>
+<meta name="jpl-paywall" content="off">
 <link rel="icon" href="assets/pet-idle-120.png">
 <link rel="stylesheet" href="app.css">
 </head>
@@ -15,6 +16,7 @@
     <div><h1>猫猫陪你学日语</h1><p>药屋少女的呢喃 · 第 1 集</p></div>
   </div>
   <div class="tools" role="group" aria-label="显示设置">
+    <button class="btn" id="pw-enter" type="button" hidden>输入激活码</button>
     <button class="sw" id="t-ruby" role="switch" aria-checked="true"><span class="sw-label">显示注音</span><span class="sw-track" aria-hidden="true"><i></i></span></button>
     <button class="sw" id="t-follow" role="switch" aria-checked="true"><span class="sw-label">时间轴跟随播放</span><span class="sw-track" aria-hidden="true"><i></i></span></button>
     <div class="seg" role="group" aria-label="时间轴内容">
@@ -63,12 +65,16 @@
     <p class="hint">键盘：↑ ↓ 选条目，Enter 从起点播放；空格 播放/暂停；[ ] 上/下一句；R 重听；F 全屏，Esc 退出。</p>
   </section>
   <section class="panel" aria-label="时间轴">
+    <nav class="eps" id="eps" aria-label="选集" hidden></nav>
     <div class="panel-head"><h2>本集时间轴</h2><span id="count"></span></div>
     <ol class="timeline" id="timeline"></ol>
   </section>
 </main>
+<footer class="pw-foot" id="pw-foot" hidden><button type="button" class="link" id="pw-foot-enter">输入激活码</button> · <button type="button" class="link" id="pw-foot-recover">丢了码？用订单号找回</button></footer>
+<dialog class="pw-dlg" id="pw-dlg" aria-labelledby="pw-title"></dialog>
 <div id="jpl-now" hidden data-episode="S01E01"></div>
 <script src="app.js"></script>
+<script src="paywall.js"></script>
 <script src="zimu-fullscreen.js"></script>
 </body>
 </html>

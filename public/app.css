@@ -105,3 +105,40 @@ button,select{font:inherit;letter-spacing:inherit;color:inherit}
 #player:fullscreen.ctl-on .cbar,#player:fullscreen.menu-open .cbar,#player:fullscreen.dragging .cbar,#player:fullscreen .cbar:has(:focus-visible){opacity:1;pointer-events:auto}
 
 .stage{scrollbar-width:none}.stage::-webkit-scrollbar{display:none}
+
+/* ---- 付费墙：选集、购买框、激活码（沿用现有色板，不做视觉改动；视觉方向定了再换皮） ---- */
+.eps{flex:none;padding:12px 14px 4px;border-bottom:1px solid var(--line);max-height:46vh;overflow:auto}
+.eps-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.eps-tab{min-height:44px;padding:4px 14px;border:0;border-radius:12px;background:var(--card);cursor:pointer;box-shadow:inset 0 0 0 1px var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.25}
+.eps-tab small{font-size:12px;color:var(--sub)}.eps-tab small.ok{color:var(--teal)}
+.eps-tab[aria-selected=true]{background:var(--teal-soft);color:var(--teal);font-weight:600;box-shadow:none}
+.eps-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px}
+.eps-ep{min-height:52px;border:0;border-radius:12px;background:var(--card);cursor:pointer;box-shadow:inset 0 0 0 1px var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.3;padding:2px 4px}
+.eps-ep small{font-size:12px;color:var(--sub);min-height:1em}
+.eps-ep[data-state=free] small{color:#3b6a22;font-weight:600}
+.eps-ep.locked{background:var(--paper2);color:var(--sub)}
+.eps-ep.on{background:var(--teal-soft);color:var(--teal);font-weight:600;box-shadow:none}
+.eps-soon,.eps-note,.pw-msg{margin:8px 2px;color:var(--sub);font-size:14px}.pw-msg:empty{display:none}
+.link{border:0;background:none;padding:0;color:var(--teal);cursor:pointer;text-decoration:underline;font-size:inherit;min-height:24px}
+.pw-foot{padding:6px 28px 14px;color:var(--sub);font-size:14px;text-align:center}
+.pw-dlg{border:0;border-radius:16px;padding:0;width:min(480px,calc(100vw - 32px));background:var(--paper);color:var(--ink);box-shadow:0 12px 40px rgba(0,0,0,.35)}
+.pw-dlg::backdrop{background:rgba(0,0,0,.5)}
+.pw-body{padding:20px 22px 22px;max-height:calc(100vh - 48px);overflow:auto}
+.pw-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.pw-head h2{margin:0 0 8px;font-size:20px;color:var(--teal)}
+.pw-x{border:0;background:none;font-size:28px;line-height:1;cursor:pointer;color:var(--sub);min-width:44px;min-height:44px;margin:-8px -10px 0 0}
+.pw-body h3{margin:14px 0 6px;font-size:15px;color:var(--sub)}
+.pw-opt{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;margin:8px 0;border-radius:14px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
+.pw-opt small{display:block;color:var(--sub);font-size:13px;line-height:1.5}.pw-opt .btn{flex:none}
+.pw-note{margin:8px 0;color:var(--sub);font-size:14px}.pw-note.warn{color:var(--berry)}.pw-note:empty{display:none}
+.pw-links{margin:14px 0 0;color:var(--sub);font-size:14px}
+.pw-amount{font-size:32px;font-weight:700;margin:6px 0;color:var(--teal)}
+.pw-orderno{margin:6px 0;font-size:14px;color:var(--sub)}.pw-orderno code{font-size:16px;color:var(--ink);letter-spacing:.08em}
+.pw-qr{display:block;margin:10px auto;border-radius:12px;background:#fff;padding:6px}
+.pw-pay{display:flex;align-items:center;justify-content:center;text-decoration:none;margin:12px 0}
+.pw-codebox{margin:10px 0}.pw-code{display:block;font:700 26px/1.4 ui-monospace,Menlo,monospace;letter-spacing:.08em;text-align:center;padding:14px 8px;border-radius:14px;background:var(--leaf-soft);user-select:all;overflow-wrap:anywhere}
+.pw-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.pw-input{width:100%;min-height:48px;padding:0 14px;border-radius:12px;border:0;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);font:600 20px ui-monospace,Menlo,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--ink);margin:6px 0}
+.pw-devs{display:grid;gap:6px;margin:10px 0}.pw-dev{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);cursor:pointer}
+.pw-dev small{display:block;color:var(--sub)}.pw-devlist{margin:4px 0 8px;padding-left:20px;color:var(--ink)}
+.pw-ack{display:flex;gap:8px;align-items:center;margin:12px 0}
+.pw-dlg .btn.primary{margin-top:6px}.pw-dlg .btn:disabled{opacity:.45;cursor:not-allowed}

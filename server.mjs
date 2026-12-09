@@ -18,6 +18,7 @@ const routes = new Map(siteFiles.map((name) => ['/' + name, path.join(root, name
 routes.set('/', routes.get('/index.html')); routes.set('/ep01', routes.get('/index.html'));
 // 配了 MAOMAO_DATA_DIR 才挂载 API 与分集付费视频（node:sqlite 动态加载：不配时和以前完全一样，CI 冒烟不受影响）
 const api = process.env.MAOMAO_DATA_DIR === undefined ? null : (await import('./server/index.mjs')).apiFromEnv();
+api?.startSweeper();
 const known = (p) => p === '/video/01.mp4' || routes.has(p) || (api?.known(p) ?? false);
 const send = (res, code, body, type = 'text/plain; charset=utf-8') => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }); res.end(body); };
 function serveVideo(req, res) {
@@ -43,6 +44,7 @@ http.createServer((req, res) => {
   let body;
   try { body = f && fs.readFileSync(f); } catch {}
   if (!body) return send(res, 404, 'not found');
+  if (api && path.basename(f) === 'index.html') body = Buffer.from(String(body).replace('<meta name="jpl-paywall" content="off">', '<meta name="jpl-paywall" content="on">'));   // 告诉页面有后端可用，付费墙才出现
   send(res, 200, body, types[path.extname(f)] || 'application/octet-stream');
 }).listen(...(SOCKET ? [SOCKET] : [PORT, '127.0.0.1']), () => {
   console.log(SOCKET ? `unix:${SOCKET}` : `http://127.0.0.1:${PORT}/`);
