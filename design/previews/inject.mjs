@@ -7,10 +7,7 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 export const DIRS = [
-  { key: 'a', name: '朱墙', en: 'suzaku', tip: '暗红朱漆 + 金线窗棂，宫廷夜戏氛围最浓。' },
-  { key: 'b', name: '药草手帖', en: 'yakusou', tip: '暖和纸 + 绿青药柜，花街药铺的手账感。' },
-  { key: 'c', name: '本草誌', en: 'honzo', tip: '素白细线的编辑风，长时间精读最清爽。' },
-  { key: 'd', name: '推荐方案', en: 'recommended', tip: 'C 的骨架与排版 + B 的暖纸底和朱印，可切夜读深色。' },
+  { key: 'b', name: '药草手帖（视觉定稿 · 扁平按钮）', tip: '已选定的视觉方向；本页只展示视觉与组件，完整功能见「完整功能原型」。' },
 ];
 
 // 四个方向共用的 mock 数据（只换视觉，不换内容）。
@@ -41,9 +38,7 @@ const BAR = (cur) => `<!--pv:top-->
 </style>
 <div id="pvbar" role="region" aria-label="预览条"><div class="in">
 <span class="tag">预览</span><b>方向 ${cur.key.toUpperCase()} · ${cur.name}</b><span class="tip">${cur.tip}</span>
-<nav aria-label="切换方向">${DIRS.map((d) => d.key === cur.key
-    ? `<span aria-current="page">${d.key.toUpperCase()} ${d.name}</span>`
-    : `<a href="../${d.key}/" data-dir="${d.key}">${d.key.toUpperCase()} ${d.name}</a>`).join('')}<a href="../" data-root>入口</a></nav>
+<nav aria-label="预览导航"><span aria-current="page">B 视觉定稿</span><a href="../design/">完整功能原型</a><a href="../">入口</a></nav>
 </div></div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <symbol id="i-wallet" viewBox="0 0 16 16"><rect x="2" y="4" width="12" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.5 4.2L11 2.6v1.6M10.5 8.5h3.5v2h-3.5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
@@ -78,8 +73,6 @@ const LOGIC = `<!--pv:logic-->
     var o=e.target.closest('.pay-opt');if(o){pay=o.dataset.pay;sync();return}
     var p=e.target.closest('.plan[data-plan]');if(p){plan=p.dataset.plan;sync();return}
     if(e.target.closest('#pay-go')){var n=document.getElementById('pay-note');n.classList.add('on');return}
-    var a=e.target.closest('#pvbar a[data-dir],#pvbar a[data-root]');
-    if(a&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey){e.preventDefault();location.href=a.getAttribute('href')+(a.hasAttribute('data-dir')?location.hash:'')}
   });
   document.addEventListener('keydown',function(e){
     var o=e.target.closest&&e.target.closest('.pay-opt');if(!o||(e.key!=='ArrowRight'&&e.key!=='ArrowLeft'&&e.key!=='ArrowDown'&&e.key!=='ArrowUp'))return;

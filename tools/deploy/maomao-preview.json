@@ -2,11 +2,19 @@
   "subdomain": "maomao-preview",
   "slug": "maomao-preview",
   "port": 24190,
-  "description": "maomao-preview (visual direction previews, static)",
+  "description": "maomao-preview (B visual spec + full-feature prototype, static)",
   "src_host": "/home/orca-dev/workspace/maomao-preview/site",
   "server_host": "/home/orca-dev/workspace/maomao-preview/serve.mjs",
-  "include": ["index.html", "a", "b", "c", "d"],
+  "include": [
+    "index.html",
+    "b",
+    "design"
+  ],
   "exclude": [],
   "keep_releases": 3,
-  "public_paths": ["/", "/a/", "/b/", "/c/", "/d/"]
+  "public_paths": [
+    "/",
+    "/b/",
+    "/design/"
+  ]
 }

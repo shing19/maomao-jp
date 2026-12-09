@@ -1,4 +1,4 @@
-// 验收脚本：用全新 user-data-dir 的系统 Chrome（无头）逐方向 × 视图 × 视口检查。
+// 验收脚本（视觉定稿页 /b/）：用全新 user-data-dir 的系统 Chrome（无头）逐视图 × 视口检查；完整功能原型见 audit-design.mjs。
 // 用法：node design/previews/audit.mjs <站点根 URL> [--shots <目录>]
 // 需要 playwright-core（不在仓库依赖里）：PW=<playwright-core 的入口路径> node design/previews/audit.mjs http://127.0.0.1:24190
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
@@ -14,7 +14,7 @@ if (shots) mkdirSync(shots, { recursive: true });
 const profile = mkdtempSync(join(tmpdir(), 'maomao-audit-'));
 const ctx = await chromium.launchPersistentContext(profile, { channel: process.env.E2E_CHANNEL || 'chrome', headless: true });
 const SIZES = { desktop: { width: 1440, height: 900 }, mobile: { width: 390, height: 844 } };
-const DIRS = ['a', 'b', 'c', 'd'];
+const DIRS = ['b'];
 const VIEWS = ['home', 'watch', 'paywall'];
 let fails = 0;
 const rows = [];
@@ -80,7 +80,7 @@ for (const dir of DIRS) {
       if (!/noindex/.test(r.robots || '')) bad(`${tag}: 缺 meta robots`);
       if (problems.length) bad(`${tag}: 控制台/网络问题 ${JSON.stringify(problems)}`);
       if (r.overflow > 0 || r.bodyOverflow > 0) bad(`${tag}: 横向滚动 ${r.overflow}/${r.bodyOverflow}`);
-      if (!r.bar || r.barLinks.length !== 4) bad(`${tag}: 预览条异常 ${JSON.stringify(r.barLinks)}`);
+      if (!r.bar || r.barLinks.length !== 2) bad(`${tag}: 预览条异常 ${JSON.stringify(r.barLinks)}`);
       if (r.selCount && r.selMaxOff > 0.6) bad(`${tag}: 下拉图标未居中，偏差 ${r.selMaxOff}px`);
       if (sizeName === 'mobile' && view !== 'paywall' && r.navVisible < 2) bad(`${tag}: 手机端导航不可见`);
       if (view === 'paywall') {
@@ -107,53 +107,6 @@ for (const dir of DIRS) {
   await page.click('.plan[data-plan=all]');
   const amt = await page.evaluate(() => document.getElementById('pay-amount').textContent);
   if (amt !== '¥198.00') bad(`${dir.toUpperCase()}: 全部季价格未同步（${amt}）`);
-  await page.close();
-}
-
-// 预览条：从 B 的播放页切到 D，仍在播放页
-{
-  const page = await ctx.newPage();
-  await page.setViewportSize(SIZES.desktop);
-  await page.goto(`${base}/b/#watch`, { waitUntil: 'load' });
-  await page.click('#pvbar a[data-dir=d]');
-  await page.waitForURL(/\/d\/#watch/);
-  const on = await page.evaluate(() => document.getElementById('v-watch').classList.contains('on'));
-  if (!on) bad('预览条切换后没有停在播放页');
-  await page.close();
-}
-
-// D：夜读切换可用、跨刷新记住、再切回
-for (const [sizeName, size] of Object.entries(SIZES)) {
-  const page = await ctx.newPage();
-  await page.setViewportSize(size);
-  const errs = [];
-  page.on('pageerror', (e) => errs.push(e.message));
-  await page.goto(`${base}/d/#home`, { waitUntil: 'load' });
-  const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  const theme = () => page.evaluate(() => document.documentElement.getAttribute('data-theme'));
-  const before = await bg();
-  const vis = await page.isVisible('[data-theme-set=dark]');
-  if (!vis) bad(`D ${sizeName}: 夜读按钮不可见`);
-  await page.click('[data-theme-set=dark]');
-  const dark = await bg();
-  if ((await theme()) !== 'dark' || dark === before) bad(`D ${sizeName}: 切到夜读失败（${before} → ${dark}）`);
-  await page.reload({ waitUntil: 'load' });
-  if ((await theme()) !== 'dark' || (await bg()) !== dark) bad(`D ${sizeName}: 刷新后没有记住夜读`);
-  for (const v of ['watch', 'paywall']) {
-    await page.goto('about:blank');
-    await page.goto(`${base}/d/#${v}`, { waitUntil: 'load' });
-    const ov = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    if ((await theme()) !== 'dark' || ov > 0) bad(`D ${sizeName} ${v}: 夜读下异常（theme=${await theme()} overflow=${ov}）`);
-    await page.waitForTimeout(400);
-    if (shots) await page.screenshot({ path: join(shots, `d-${v}-${sizeName}-dark.png`) });
-  }
-  await page.goto('about:blank');
-  await page.goto(`${base}/d/#home`, { waitUntil: 'load' });
-  if (shots) await page.screenshot({ path: join(shots, `d-home-${sizeName}-dark.png`) });
-  await page.click('[data-theme-set=light]');
-  if ((await bg()) !== before) bad(`D ${sizeName}: 切回日读后底色不一致`);
-  if (errs.length) bad(`D ${sizeName}: pageerror ${errs}`);
-  rows.push(`D ${sizeName} 夜读切换 ok：${before} → ${dark}，刷新后保持`);
   await page.close();
 }
 

@@ -10,7 +10,7 @@ const port = Number(process.argv[3] || 24190);
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.woff2': 'font/woff2',
+  '.mp4': 'video/mp4', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.woff2': 'font/woff2',
 };
 const BASE = {
   'X-Robots-Tag': 'noindex, nofollow',
@@ -40,7 +40,19 @@ const server = http.createServer((req, res) => {
     try { st = fs.statSync(file); } catch { return send(res, 404, { 'Content-Type': TYPES['.txt'] }, 'Not Found'); }
   }
   const type = TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream';
-  res.writeHead(200, { ...BASE, 'Content-Type': type, 'Content-Length': st.size });
+  // 单段 Range（视频跳转需要）；其他写法一律忽略并返回整文件
+  const m = /^bytes=(\d*)-(\d*)$/i.exec(req.headers.range || '');
+  if (m && (m[1] || m[2])) {
+    let start = m[1] ? Number(m[1]) : st.size - Number(m[2]);
+    let end = m[1] && m[2] ? Number(m[2]) : st.size - 1;
+    if (!m[1] && Number(m[2]) > st.size) start = 0;
+    if (start >= st.size || start > end) return send(res, 416, { 'Content-Range': `bytes */${st.size}` }, '');
+    end = Math.min(end, st.size - 1);
+    res.writeHead(206, { ...BASE, 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Content-Length': end - start + 1 });
+    if (req.method === 'HEAD') return res.end();
+    return fs.createReadStream(file, { start, end }).pipe(res);
+  }
+  res.writeHead(200, { ...BASE, 'Content-Type': type, 'Content-Length': st.size, 'Accept-Ranges': 'bytes' });
   if (req.method === 'HEAD') return res.end();
   fs.createReadStream(file).pipe(res);
 });

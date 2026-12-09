@@ -8,7 +8,8 @@ DEST=/home/orca-dev/workspace/maomao-preview
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/site"
-for f in index.html a/index.html b/index.html c/index.html d/index.html; do
+design/previews/design/gen-testbars.sh   # 彩条占位视频（本机 ffmpeg 生成，不进仓库）
+for f in index.html b/index.html design/index.html design/app.css design/app.js design/data/subs.json design/data/cards.json design/video/testbars.mp4; do
   mkdir -p "$STAGE/site/$(dirname "$f")"
   cp "design/previews/$f" "$STAGE/site/$f"
 done
