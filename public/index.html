@@ -62,13 +62,65 @@
     </div>
     <p class="hint">键盘：↑ ↓ 选条目，Enter 从起点播放；空格 播放/暂停；[ ] 上/下一句；R 重听；F 全屏，Esc 退出。</p>
   </section>
-  <section class="panel" aria-label="时间轴">
-    <div class="panel-head"><h2>本集时间轴</h2><span id="count"></span></div>
-    <ol class="timeline" id="timeline"></ol>
+  <section class="panel" aria-label="时间轴与 AI 对话">
+    <div class="panel-head">
+      <div class="ptabs" role="tablist" aria-label="右侧面板">
+        <button class="ptab" role="tab" id="tab-tl" aria-selected="true" aria-controls="timeline">本集时间轴</button>
+        <button class="ptab" role="tab" id="tab-ai" aria-selected="false" aria-controls="view-ai" tabindex="-1">AI 对话</button>
+      </div>
+      <span id="count"></span>
+    </div>
+    <ol class="timeline" id="timeline" role="tabpanel" aria-labelledby="tab-tl"></ol>
+    <div class="aiv" id="view-ai" role="tabpanel" aria-labelledby="tab-ai" hidden>
+      <div class="ai-bar">
+        <div class="ai-mode" role="group" aria-label="对话来源">
+          <button id="ai-src-credits" aria-pressed="true">站内点数</button>
+          <button id="ai-src-router" aria-pressed="false">自己的 Router</button>
+        </div>
+        <button class="ai-ico" id="ai-settings" aria-label="Router 设置" title="Router 设置">⚙</button>
+      </div>
+      <div class="ai-status" id="ai-status" aria-live="polite"><span id="ai-balance">—</span><a href="/credits.html" id="ai-ledger">扣费流水</a></div>
+      <ol class="ai-msgs" id="ai-msgs" aria-live="polite" aria-label="对话记录"></ol>
+      <div class="ai-notice" id="ai-notice" role="status" hidden></div>
+      <div class="ai-compose">
+        <div class="ai-quote" id="ai-quote"><span class="aq-k">引用</span><span class="aq-t" id="ai-quote-t">当前没有字幕句</span><button id="ai-quote-x" class="aq-x" aria-pressed="true" aria-label="不引用当前句" title="不引用当前句">×</button></div>
+        <div class="ai-quick" id="ai-quick" role="group" aria-label="快捷追问"></div>
+        <div class="ai-row"><textarea id="ai-input" rows="2" maxlength="500" placeholder="用当前这句话提问，例如：为什么这里用「てくれないか」？" aria-label="提问"></textarea><button class="btn primary" id="ai-send">发送</button></div>
+        <div class="ai-foot"><span id="ai-model-note"></span><button class="ai-link" id="ai-clear">清空对话</button></div>
+      </div>
+    </div>
   </section>
 </main>
 <div id="jpl-now" hidden data-episode="S01E01"></div>
+<dialog id="ai-dlg" aria-labelledby="ai-dlg-h">
+  <h2 id="ai-dlg-h">自己的 Router</h2>
+  <p class="dlg-note"><strong>你的 API Key 只保存在这台设备的浏览器里。</strong></p>
+  <ul class="dlg-list">
+    <li>Key 保存在本浏览器的本地存储（localStorage），只会随提问发送给你填写的地址，<strong>不会经过猫猫的服务器，我们也看不到、存不下</strong>。</li>
+    <li>用自己的 Router 提问<strong>不消耗猫猫点数</strong>，费用由你的服务商按你的账户结算。</li>
+    <li>提问时，当前这集已看到的字幕、知识卡和你的问题会发给你填的服务商，请确认你信任它的数据政策。</li>
+    <li>清除浏览器数据、换浏览器或换设备后需要重新填写；iPhone 的 Safari 约 7 天不打开也可能清除。</li>
+    <li>在公用电脑上请勾选「仅本次会话」，关闭标签页即清除。</li>
+    <li>请使用有额度上限的专用 Key；随时可以在这里点「清除」，或到服务商后台作废这把 Key。</li>
+    <li>连接失败时，我们不会自动改用站内点数，由你决定是否切回。</li>
+  </ul>
+  <label class="dlg-f">Base URL<input id="rt-base" type="url" autocomplete="off" spellcheck="false" placeholder="https://api.deepseek.com/v1"></label>
+  <label class="dlg-f">Model<input id="rt-model" type="text" autocomplete="off" spellcheck="false" placeholder="deepseek-chat"></label>
+  <label class="dlg-f">API Key<input id="rt-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…"></label>
+  <p class="dlg-hint">Key 不会上传到猫猫的服务器。<span id="rt-masked"></span></p>
+  <label class="dlg-c"><input id="rt-session" type="checkbox"> 仅本次会话（关闭标签页即清除）</label>
+  <p class="dlg-msg" id="rt-msg" role="status"></p>
+  <div class="dlg-btns"><button class="btn" id="rt-test">测试连接</button><button class="btn" id="rt-clear">清除 Key</button><span class="cspace"></span><button class="btn" id="rt-cancel">取消</button><button class="btn primary" id="rt-save">保存并使用</button></div>
+</dialog>
+<dialog id="buy-dialog" aria-labelledby="buy-h">
+  <h2 id="buy-h">购买点数</h2>
+  <p>购买入口占位：点数包与季卡的购买框由 M3 提供。这里先不收款。</p>
+  <div class="dlg-btns"><span class="cspace"></span><button class="btn primary" id="buy-close">知道了</button></div>
+</dialog>
 <script src="app.js"></script>
+<script src="ai-context.js"></script>
+<script src="ai-router.js"></script>
+<script src="ai-chat.js"></script>
 <script src="zimu-fullscreen.js"></script>
 </body>
 </html>

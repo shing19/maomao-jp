@@ -1,0 +1,36 @@
+# 自定义 Router
+
+用户在设置里填 Base URL、Model、API Key，提问由**浏览器直接**请求用户填的地址（OpenAI 兼容 `/chat/completions`），不经猫猫后端、不扣点、失败不回退到站内点数。方案 `docs/ai-chat-design.md` §4。
+
+## Sub-features
+
+- 入口：AI 面板顶栏的「自己的 Router」按钮和 ⚙；余额不足提示里的「改用自己的 Router」
+- 设置对话框 `#ai-dlg`：Base URL、Model、API Key（`type=password`）、「仅本次会话」勾选、测试连接、保存并使用、清除 Key、取消；上方写清存储方式（只存本浏览器、不经猫猫服务器、清缓存或换设备要重填、iPhone Safari 约 7 天清除、公用电脑勾选仅本次会话）
+- 存储：键 `jpl.router`，默认 `localStorage`，勾选「仅本次会话」改存 `sessionStorage`；不写 Cookie；界面只显示后 4 位；日志、错误信息不含 Key 和对方响应正文
+- 保存前校验：必须 `https://`（`localhost`、`127.0.0.1` 的 `http` 例外）、不带用户名密码与 `?#`、不能是猫猫自己的域名
+- 请求：`credentials: 'omit'`、`referrerPolicy: 'no-referrer'`，只发给 `<Base URL>/chat/completions`，`stream_options.include_usage=true`；上下文与站内路径逐字节相同（共用 `public/ai-context.js`）
+- 状态栏：「使用自己的 Router · 不扣点（host · model）」；消息尾「自己的 Router · 不扣点」
+- 错误翻译：网络/跨域/证书 → 「连不上这个地址，或被浏览器拦截…（CORS）」；401/403/404/429/5xx 各有一句人话，没有对方响应正文
+- CSP（L2，PR 单列）：`connect-src 'self' https: http://localhost:* http://127.0.0.1:*`，`script-src` 仍只有 `'self'`；本机服务和公网包共用 `deploy/runtime.mjs` 的 `CSP`
+- 开发工具 `scripts/mock-router.mjs`：假的 Router（CORS、可设 `MOCK_ROUTER_KEY` 校验、`/__seen` 回报收到过的 Key 后 4 位），后面是同一个 mock 模型
+
+## 入口（用户视角）
+
+AI 对话页签 → 顶栏「自己的 Router」。
+
+## 驱动与验证
+
+- 远端预览：`MOCK_ROUTER_SOCKET=/run/user/59915/maomao-m4-router.sock node scripts/mock-router.mjs`（tmux），Mac 上 `ssh -L 14541:<socket> hostinger`，Base URL 填 `http://127.0.0.1:14541/v1`
+- 无头 Chrome：填表 → 测试连接「连接成功」→ 保存 → 发送；断言：状态栏、回答含当前句、`/api/ai/state` 余额与 `/api/credits` 条数不变、**没有任何 `/api/ai/chat` 请求**、发往本站的请求里没有 Key 也没有 `Authorization` 头、Router 侧 `/__seen` 有 Key 后 4 位与页面 origin、`localStorage.jpl.router` 有 Key 而 Cookie 没有
+- 故意填错 Key：提示 401，余额不变，仍没有 `/api/ai/chat` 请求（这一条会让浏览器记一条 401 的 console 资源错误，属预期）
+- CSP 反例：页面里 `fetch('http://192.0.2.1/x')` 触发 `securitypolicyviolation`，`violatedDirective === 'connect-src'`
+- 自动：`ai-chat.test.mjs`（存储、校验、直连、错误信息无 Key、CSP 字典）；`npm run e2e` 的 `aiPanel`（本机与公网包各一遍，CI 里 Router 是同机的 mock-router）
+
+## Gotchas
+
+- Router 路径里不能出现 `/api/`、余额或 `loadState`：测试按 `sendRouter` 函数体做静态检查，注释写在函数外面，否则注释里的 `/api/` 会让检查误报。
+- 站点脚本能读到 Key（同一 XSS 面）。靠 CSP 的 `script-src 'self'` 与不加载第三方脚本约束；不要给页面加内联脚本或外部脚本。
+- 对方不放行跨域（例如 Ollama 默认）时浏览器只给 `Failed to fetch`，我们只能翻译成「可能是跨域」；本地 Router 要设 `OLLAMA_ORIGINS`。
+- 非回环的局域网 `http://192.168.x.x` 会被保存校验和 CSP 同时拒绝；本机 `http://localhost` 在 HTTPS 页面里靠 Chrome 的回环例外，**Safari 与 Firefox 没有实测**。
+- Anthropic 原生 `/v1/messages` 预检不放行跨域，且不是 OpenAI 协议，不支持（见设计文档 §4.2）。
+- 清除 Key 同时清 `localStorage` 与 `sessionStorage`；若当前来源是 Router，会自动切回站内点数。

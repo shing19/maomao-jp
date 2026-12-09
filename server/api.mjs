@@ -9,6 +9,7 @@ import { log, reqFields, rangeKind } from '../deploy/runtime.mjs';
 import { latestVersion, schemaVersion } from './db.mjs';
 import { decide } from './access.mjs';
 import { activate, deviceSession, entitledSeasons } from './store.mjs';
+import { createAiRuntime } from './ai/index.mjs';
 
 const COOKIE = 'maomao_device';
 const VIDEO_RE = /^\/video\/s([1-9]\d?)\/e(\d{2})\/(h264|hevc)\.mp4$/;
@@ -17,7 +18,9 @@ const JSON_HEAD = { 'content-type': 'application/json; charset=utf-8', 'cache-co
 export const videoPath = (dataDir, season, episode, codec) => path.join(dataDir, 'video', `s${season}`, `e${String(episode).padStart(2, '0')}`, `${codec}.mp4`);
 const cookieOf = (req) => { const m = new RegExp(`(?:^|;\\s*)${COOKIE}=([A-Za-z0-9_-]{1,64})`).exec(req.headers.cookie ?? ''); return m ? m[1] : null; };
 
-export function createApi({ db, config, dataDir, secureCookie = false }) {
+// aiEnv：AI 对话的环境变量（默认空 = 全部走本地 mock，不碰任何 Key）；aiTimers：是否起过期预扣清扫定时器（只有真实服务需要）。
+export function createApi({ db, config, dataDir, secureCookie = false, aiEnv = {}, aiTimers = false, aiOpts = {} }) {
+  const aiRuntime = createAiRuntime({ db, env: aiEnv, cookieOf, setCookie: (t) => setCookie(t), timers: aiTimers, ...aiOpts });   // aiOpts：测试注入 mock / 超时 / ping 间隔
   const known = (p) => p.startsWith('/api/') || VIDEO_RE.test(p);
   const sendJson = (res, code, obj, extra = {}) => { res.writeHead(code, { ...JSON_HEAD, ...extra }); res.end(JSON.stringify(obj)); };
   const setCookie = (token) => `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${secureCookie ? '; Secure' : ''}`;
@@ -89,7 +92,8 @@ export function createApi({ db, config, dataDir, secureCookie = false }) {
     const get = req.method === 'GET' || req.method === 'HEAD';
     try {
       if (isVideo) { if (!get) { res.writeHead(405, { allow: 'GET, HEAD' }); res.end(); } else serveVideo(req, res, p); return true; }
-      if (p === '/api/health' && get) health(res);
+      if (aiRuntime.routes.matches(p)) aiRuntime.routes.handle(req, res, p);
+      else if (p === '/api/health' && get) health(res);
       else if (p === '/api/catalog' && get) catalog(res);
       else if (p === '/api/me' && get) me(req, res);
       else if (p === '/api/activate' && req.method === 'POST') activateRoute(req, res);
@@ -97,6 +101,6 @@ export function createApi({ db, config, dataDir, secureCookie = false }) {
     } catch (e) { log('api_error', { route: p, error: e.name }); if (!res.headersSent) sendJson(res, 500, { error: 'internal' }); else res.destroy(); }
     return true;
   }
-  return { handle, known };
+  return { handle, known, ai: aiRuntime };
 }
 

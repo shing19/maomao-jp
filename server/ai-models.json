@@ -1,0 +1,35 @@
+{
+  "_note": "价格与换算全部在这里，不写死在代码里（docs/ai-chat-design.md §3.6）。单位：元 / 百万 token，一律记高峰价。带 inferred 的数字是推断，不是官方给的。缺价格的模型启动时被拒绝，防止零价扣费。",
+  "version": "2026-12-09",
+  "yuanPerPoint": 0.007,
+  "defaultModel": "qwen3.8-flash",
+  "hold": { "outputTokens": 1500, "inputMargin": 1.1 },
+  "estimate": { "outputTokensPerChar": 1.5 },
+  "lowBalancePoints": 20,
+  "trial": { "points": 10, "dailyCapPoints": 2850, "perIpPerHour": 3 },
+  "sweepAfterSeconds": 300,
+  "episodes": { "S01E01": { "subs": "data/subs.json", "cards": "data/cards.json" } },
+  "models": {
+    "qwen3.8-flash": {
+      "label": "通义千问 qwen3.8-flash（百炼新加坡）",
+      "provider": "qwen", "channel": "dashscope-intl",
+      "baseUrl": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "keyEnv": "DASHSCOPE_API_KEY", "upstreamModel": "qwen3.8-flash",
+      "price": { "miss": 0.8, "hit": 0.096, "write": 0, "out": 2.7 },
+      "inferred": ["price.hit"], "usageStyle": "openai", "maxOutput": 1500, "extra": { "enable_thinking": false }, "enabled": true
+    },
+    "deepseek-flash": {
+      "label": "DeepSeek V4.1 Flash（官方 API）",
+      "provider": "deepseek", "channel": "official",
+      "baseUrl": "https://api.deepseek.com", "keyEnv": "DEEPSEEK_API_KEY", "upstreamModel": "deepseek-flash",
+      "price": { "miss": 2, "hit": 0.04, "write": 0, "out": 8 },
+      "inferred": [], "usageStyle": "deepseek", "maxOutput": 1500, "extra": { "thinking": { "type": "disabled" } }, "enabled": true
+    },
+    "kimi-k3.1-pro": {
+      "label": "Kimi K3.1 Pro（月之暗面，精讲档）",
+      "provider": "kimi", "channel": "official",
+      "baseUrl": "https://api.moonshot.ai/v1", "keyEnv": "MOONSHOT_API_KEY", "upstreamModel": "kimi-k3.1-pro",
+      "price": { "miss": 13, "hit": 1.3, "write": 13, "out": 68 },
+      "inferred": [], "usageStyle": "openai", "maxOutput": 1500, "extra": {}, "enabled": true
+    }
+  }
+}

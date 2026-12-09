@@ -57,7 +57,10 @@ test('表结构：六张业务表的列、外键、唯一约束与余额视图',
   assert.deepEqual(cols('devices'), ['id', 'code_id', 'token_hash', 'name', 'bound_at', 'last_used_at', 'removed_at']);
   assert.deepEqual(cols('entitlements'), ['id', 'code_id', 'season', 'status', 'order_id', 'created_at', 'updated_at']);
   assert.deepEqual(cols('points_ledger'), ['id', 'code_id', 'kind', 'delta_milli', 'order_id', 'usage_id', 'idem_key', 'created_at']);
-  assert.deepEqual(cols('ai_usage'), ['id', 'code_id', 'device_id', 'model', 'status', 'hold_milli', 'charged_milli', 'input_miss_tokens', 'input_hit_tokens', 'output_tokens', 'estimated', 'created_at', 'finished_at']);
+  assert.deepEqual(cols('ai_usage'), ['id', 'code_id', 'device_id', 'model', 'status', 'hold_milli', 'charged_milli', 'input_miss_tokens', 'input_hit_tokens', 'output_tokens', 'estimated', 'created_at', 'finished_at',
+    // 002_ai_usage_metrics：M4 的缓存与成本度量字段
+    'request_id', 'episode', 'cue', 'block', 'turn_index', 'provider', 'channel', 'thinking', 'layout', 'prefix_hash', 'prefix_tokens_est', 'cache_write_tokens', 'reasoning_tokens',
+    'over_hold', 'cost_cny_micro', 'cost_cny_nocache_micro', 'price_version', 'ttft_ms', 'total_ms', 'upstream_status']);
   assert.ok(!cols('points_ledger').includes('balance'), '余额不单独存，只由流水求和');
   assert.equal(rows(db, "SELECT name FROM sqlite_master WHERE type = 'view' AND name = 'code_balances'").length, 1);
   assert.equal(rows(db, 'PRAGMA foreign_keys')[0].foreign_keys, 1);

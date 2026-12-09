@@ -105,3 +105,55 @@ button,select{font:inherit;letter-spacing:inherit;color:inherit}
 #player:fullscreen.ctl-on .cbar,#player:fullscreen.menu-open .cbar,#player:fullscreen.dragging .cbar,#player:fullscreen .cbar:has(:focus-visible){opacity:1;pointer-events:auto}
 
 .stage{scrollbar-width:none}.stage::-webkit-scrollbar{display:none}
+
+/* ---- 右侧页签与 AI 对话面板（M4） ---- */
+.ptabs{display:flex;gap:4px}
+.ptab{min-height:36px;padding:0 14px;border:0;border-radius:10px;background:transparent;cursor:pointer;color:var(--sub);font-size:17px}
+.ptab[aria-selected=true]{background:var(--teal-soft);color:var(--teal);font-weight:600}
+.panel-head{align-items:center}
+.aiv{flex:1;min-height:0;display:flex;flex-direction:column}
+.ai-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 14px 0}
+.ai-mode{display:flex;gap:4px;background:var(--paper2);padding:3px;border-radius:12px}
+.ai-mode button{min-height:34px;padding:0 12px;border:0;border-radius:9px;background:transparent;cursor:pointer;font-size:14px}
+.ai-mode button[aria-pressed=true]{background:var(--teal-soft);color:var(--teal);font-weight:600}
+.ai-ico{min-width:44px;min-height:40px;border:0;border-radius:12px;background:transparent;cursor:pointer;font-size:20px;color:var(--sub)}
+.ai-status{display:flex;justify-content:space-between;gap:10px;padding:0 18px 6px;font-size:14px;color:var(--sub);border-bottom:1px solid var(--line)}
+.ai-status.byo #ai-balance{color:var(--berry)}.ai-status a{color:var(--teal);flex:none}
+.ai-msgs{list-style:none;margin:0;padding:12px 14px;overflow:auto;flex:1;min-height:120px}
+.am{margin:0 0 14px}.am-empty{color:var(--sub);font-size:15px;padding:8px 4px}
+.am-q{background:var(--teal-soft);border-radius:14px 14px 4px 14px;padding:8px 12px;margin-left:24px}
+.am-qt{font-size:16px;overflow-wrap:anywhere}.am-quote{font-size:13px;color:var(--sub);margin-top:2px;overflow-wrap:anywhere}
+.am-a{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--card);border-radius:14px 14px 14px 4px;padding:8px 12px;margin:6px 24px 0 0;box-shadow:inset 0 0 0 1px var(--line);font-size:16px;line-height:1.8;min-height:2em}
+.am-m{font-size:13px;color:var(--sub);margin:2px 4px 0}
+.am.failed .am-a,.am.interrupted .am-a{background:var(--berry-soft)}
+.am.streaming .am-a::after{content:'▍';animation:blink 1s steps(2) infinite}@keyframes blink{50%{opacity:0}}
+.ai-notice{margin:0 14px 8px;padding:8px 12px;border-radius:12px;background:var(--leaf-soft);display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:15px}
+.ai-notice.warn{background:var(--peach)}.an-t{flex:1 1 auto}.an-b{min-height:36px;min-width:0;padding:0 12px;font-size:14px}
+.ai-compose{padding:8px 14px 10px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.ai-quote{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink);background:var(--paper2);border-radius:10px;padding:4px 4px 4px 10px}
+.ai-quote.off{color:var(--sub);opacity:.8}.aq-k{flex:none;font-weight:600;color:var(--teal)}.aq-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.aq-x{flex:none;min-width:36px;min-height:36px;border:0;border-radius:8px;background:transparent;cursor:pointer;font-size:18px;color:var(--sub)}
+.ai-quick{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
+.chip{flex:none;min-height:34px;padding:0 12px;border:0;border-radius:999px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);cursor:pointer;font-size:14px}
+.chip:hover:not(:disabled){background:var(--teal-soft)}.chip:disabled{opacity:.5;cursor:default}
+.ai-row{display:flex;gap:8px;align-items:flex-end}
+.ai-row textarea{flex:1;min-height:48px;max-height:140px;resize:vertical;padding:8px 12px;border-radius:12px;border:0;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);font:inherit;color:inherit}
+.ai-row .btn{min-width:72px}.ai-row .btn.stop{background:var(--berry);color:#fff}
+.ai-foot{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--sub)}.ai-foot span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ai-foot .ai-link{flex:none}
+.ai-link{border:0;background:transparent;color:var(--teal);cursor:pointer;text-decoration:underline;padding:0;min-height:0}
+dialog{max-width:min(560px,92vw);border:0;border-radius:16px;background:var(--paper);color:var(--ink);box-shadow:var(--shadow);padding:20px 22px}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h2{margin:0 0 8px;font-size:19px;color:var(--teal)}
+.dlg-note{margin:0 0 4px}.dlg-list{margin:0 0 12px;padding-left:20px;font-size:14px;line-height:1.7;color:var(--sub)}
+.dlg-f{display:block;margin:8px 0;font-size:14px;color:var(--sub)}.dlg-f input{display:block;width:100%;margin-top:2px;min-height:40px;padding:0 10px;border-radius:10px;border:0;box-shadow:inset 0 0 0 1px var(--line);background:var(--card);font:inherit;color:var(--ink)}
+.dlg-hint{margin:4px 0;font-size:13px;color:var(--sub)}.dlg-c{display:block;margin:6px 0;font-size:14px}
+.dlg-msg{min-height:1.6em;margin:6px 0;font-size:14px}.dlg-msg.ok{color:#3b6a22}.dlg-msg.bad{color:var(--berry)}
+.dlg-btns{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.cspace{flex:1}
+@media (max-width:980px){.aiv{min-height:60vh}.ai-msgs{overflow:visible}}
+/* 扣费流水页 */
+body.plain{display:block}.cr-main{max-width:860px;margin:0 auto;padding:20px 20px 60px}
+.cr-bal{font-size:20px;margin:0 0 4px}.cr-check{margin:0 0 12px;font-size:14px;color:var(--sub)}.cr-check.ok{color:#3b6a22}.cr-check.bad{color:var(--berry)}.cr-msg{color:var(--sub)}
+.cr-table{width:100%;border-collapse:collapse;background:var(--card);border-radius:12px;overflow:hidden}
+.cr-table th,.cr-table td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top;font-size:15px}
+.cr-table th{background:var(--paper);color:var(--sub);font-weight:600;font-size:14px}.cr-table .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cr-table .lbl{white-space:pre-line;overflow-wrap:anywhere}.cr-note{color:var(--sub);font-size:14px;margin-top:16px}

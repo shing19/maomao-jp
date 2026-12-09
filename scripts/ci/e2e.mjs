@@ -118,6 +118,56 @@ async function slowData(browser, base) {
   await p.close();
 }
 
+// M4：AI 对话面板（只测自带 Router：本机与公网包都没有后端，站内点数不可用，这正是公开站的真实状态）。
+// 覆盖：页签、没打开面板时零 /api/ 请求、「站内点数暂不可用」→ 改用自己的 Router、测试连接、Key 只发给 Router 且不在任何发往本站的请求里、
+// 流式回答、停止、CSP（回环 http 放行 / 其他明文 http 拦截）。回答来自 scripts/mock-router.mjs（和站内 mock 同一个本地 mock 模型）。
+async function aiPanel(browser, base, label, routerBase, key) {
+  const p = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const t = (name, cond, detail) => check(`[${label}·AI] ${name}`, cond, detail);
+  const pageErrs = [], cspMsgs = [], reqs = [];
+  p.on('pageerror', (e) => pageErrs.push(String(e))); p.on('console', (m) => /Content Security Policy/i.test(m.text()) && cspMsgs.push(m.text()));
+  p.on('request', (r) => reqs.push({ url: r.url(), headers: r.headers(), post: r.postData() }));
+  await p.goto(base + '/ep01'); await p.waitForFunction(() => document.querySelector('#count').textContent.includes('知识卡'));
+  t('不打开 AI 页签时没有任何 /api/ 请求', !reqs.some((r) => r.url.includes('/api/')), JSON.stringify(reqs.filter((r) => r.url.includes('/api/')).map((r) => r.url)));
+  await p.click('.item.card >> nth=0'); await p.waitForFunction(() => document.querySelector('#jpl-now').dataset.cue === '5'); await p.click('#b-play');
+  await p.click('#tab-ai');
+  t('页签切换：AI 面板显示、时间轴隐藏', await p.evaluate(() => !document.querySelector('#view-ai').hidden && document.querySelector('#timeline').hidden && document.querySelector('#tab-ai').getAttribute('aria-selected') === 'true'));
+  await p.waitForFunction(() => document.querySelector('#ai-balance').textContent.includes('暂不可用'));
+  t('没有后端时显示「站内点数暂不可用」', true);
+  t('引用的是当前句 #5', (await p.textContent('#ai-quote-t')).includes('#5「緑青館に薬を届けてくれないか」'), await p.textContent('#ai-quote-t'));
+  await p.fill('#ai-input', '为什么这里用「てくれないか」？'); await p.click('#ai-send');
+  await p.waitForSelector('#ai-notice:not([hidden])');
+  t('站内点数不可用时提问：给出「改用自己的 Router」，草稿保留，不发请求', (await p.textContent('#ai-notice')).includes('改用自己的 Router') && (await p.inputValue('#ai-input')).length > 0 && (await p.locator('.am').count()) === 0);
+  await p.click('#ai-notice >> text=改用自己的 Router'); await p.waitForSelector('#ai-dlg[open]');
+  t('设置框写清存储方式（只存本浏览器、不经猫猫服务器）', (await p.textContent('#ai-dlg')).includes('只保存在这台设备的浏览器里') && (await p.textContent('#ai-dlg')).includes('不会经过猫猫的服务器'));
+  await p.fill('#rt-base', 'http://example.com/v1'); await p.fill('#rt-model', 'm'); await p.fill('#rt-key', key); await p.click('#rt-test');
+  t('明文 http 的远程地址被校验拒绝', (await p.textContent('#rt-msg')).includes('https'), await p.textContent('#rt-msg'));
+  await p.fill('#rt-base', routerBase); await p.fill('#rt-model', 'mock-router-model'); await p.click('#rt-test');
+  await p.waitForFunction(() => document.querySelector('#rt-msg').textContent.includes('连接成功'), null, { timeout: 8000 });
+  t('测试连接成功（回环 http 的 Router 被 CSP connect-src 放行）', true);
+  const mark = reqs.length;
+  await p.click('#rt-save'); await p.waitForFunction(() => !document.querySelector('#ai-dlg').open);
+  t('Key 存在 localStorage', (await p.evaluate(() => localStorage.getItem('jpl.router'))).includes(key));
+  await p.click('#ai-send'); await p.waitForSelector('.am.streaming');
+  await p.waitForFunction(() => document.querySelector('#ai-send').textContent === '发送' && document.querySelector('.am:last-child').classList.contains('done'), null, { timeout: 15000 });
+  const a = await p.locator('.am-a').last().textContent(), m = await p.locator('.am-m').last().textContent();
+  t('流式回答完成，用到当前句，标「自己的 Router · 不扣点」', a.includes('緑青館に薬を届けてくれないか') && m.includes('自己的 Router · 不扣点'), a.slice(0, 40) + m);
+  await p.fill('#ai-input', '[[mock:slow]] 再问一个'); await p.click('#ai-send');
+  await p.waitForFunction(() => (document.querySelector('.am.streaming .am-a')?.textContent.length ?? 0) > 15);
+  await p.click('#ai-send');
+  await p.waitForFunction(() => document.querySelector('#ai-send').textContent === '发送' && document.querySelector('.am:last-child').classList.contains('stopped'));
+  t('点停止：保留已出现的文字，标「已停止」，可以继续', (await p.locator('.am-a').last().textContent()).length > 5 && (await p.locator('.am-m').last().textContent()).includes('已停止'));
+  const after = reqs.slice(mark), own = reqs.filter((r) => r.url.startsWith(base));
+  t('Router 模式不请求 /api/', !after.some((r) => r.url.includes('/api/')), JSON.stringify(after.map((r) => r.url)));
+  t('发往本站的所有请求里没有 Key，也没有 Authorization 头', !own.some((r) => JSON.stringify(r.headers).includes(key) || (r.post ?? '').includes(key) || r.url.includes(key) || r.headers.authorization));
+  const sent = reqs.filter((r) => r.url.startsWith(routerBase) && r.post);
+  t('Key 只发给了 Router 的 Authorization 头', sent.length >= 2 && sent.every((r) => r.headers.authorization === 'Bearer ' + key), String(sent.length));
+  const blocked = await p.evaluate(() => new Promise((res) => { document.addEventListener('securitypolicyviolation', (e) => res(e.violatedDirective), { once: true }); fetch('http://192.0.2.1/x').catch(() => {}); setTimeout(() => res('none'), 3000); }));
+  t('CSP 拦截非回环的明文 http（connect-src）', blocked === 'connect-src', blocked);
+  t('无页面异常、无 CSP 违规', pageErrs.length === 0 && cspMsgs.length <= 1, JSON.stringify([pageErrs, cspMsgs]));   // 允许 1 条：上面故意触发的那次拦截
+  await p.close();
+}
+
 let browser;
 try {
   const video = path.join(tmp, 'test.mp4');
@@ -131,9 +181,13 @@ try {
   await run(browser, '本机', local, '/video/01.mp4');
   await slowData(browser, local);
   await jplNowContract(browser, local, '本机');
+  const routerKey = ['e2e', 'router', 'key', '4242'].join('-');
+  const router = await start(path.join(root, 'scripts/mock-router.mjs'), { MOCK_ROUTER_KEY: routerKey });
+  await aiPanel(browser, local, '本机', router + '/v1', routerKey);
   const pub = await start(path.join(pkg, 'server.mjs'));
   await run(browser, '公网包', pub, '/video/h264.mp4');
   await jplNowContract(browser, pub, '公网包');
+  await aiPanel(browser, pub, '公网包', router + '/v1', routerKey);
 } finally {
   await browser?.close();
   for (const c of children) c.kill();

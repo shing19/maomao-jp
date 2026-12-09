@@ -36,3 +36,8 @@ export const reqFields = (req, knownPath, rangeKind) => {
 };
 export const rangeKind = (r) => (r === null || r === undefined ? 'ignored' : r === UNSATISFIABLE ? 'unsatisfiable' : 'single');
 export function log(event, fields = {}) { process.stdout.write(JSON.stringify({ t: new Date().toISOString(), event, ...fields }) + '\n'); }
+
+// 公网与本机共用的内容安全策略（M4，L2）。相对 M0 之前只加了 connect-src：
+// 自定义 Router 由浏览器直接请求用户填的地址（docs/ai-chat-design.md §4），所以除 'self' 外放行任意 https，以及本机回环的 http（Ollama、LM Studio 等）；
+// 不放行 http: 通配、不放行 *、不放行 ws:。script-src 仍是 'self'（无内联脚本、不加载第三方脚本），这是 Key 留在浏览器里的前提。
+export const CSP = "default-src 'self'; script-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";

@@ -118,3 +118,49 @@
 - `docs/pricing.md` §4.1 用 `qwen3.7-plus`（¥2/¥8）作千问代表，并写「命中价未知」；2026-12-09 的百炼页面上有更便宜的 `qwen3.8-flash`（¥0.8/¥2.7），价格表与 §4.2 的成本表要更新。
 - `docs/state-charts/ai-credits.md` 的预扣额、「约 3 点」与「余额偏低」说明基于 4,500 token 输入假设；采用 D10 的分块前缀后平均输入约 6,600，预扣约 3.6 点（deepseek-flash）。
 - 以上两份在 PR #10，本 PR 不改，等 #10 合并后由 M3 owner 或 Shing 指定人同步。
+
+## 2026-12-09 · M4-b 站内 AI 对话实现（状态：已实施，用 mock 验证；M4b-D5 是 L2，待 Shing 确认）
+
+### M4b-D1 · 真实通道默认关，没有 Key 时全部走本地 mock，mock 与真实走同一条适配层代码
+
+- 决定：`server/ai/mock-upstream.mjs` 是一个和真实上游同协议的 `fetch` 实现（OpenAI 兼容 `/chat/completions` + SSE，模拟流式、慢速、HTTP 失败、流中途断开、没有 usage、DeepSeek 与千问/Kimi 两种缓存字段、按最长公共前缀的缓存命中）。真实通道由环境变量开关：`MAOMAO_AI_REAL=all|<模型键,…>` 且对应 Key 环境变量存在才走真实上游；缺 Key 的模型报「暂时不可用」，**不悄悄退回 mock**。默认模型是配置 `server/ai-models.json` 的 `defaultModel`（按 M4a-D11 为 qwen3.8-flash，`MAOMAO_AI_MODEL` 可覆盖）。
+- 理由：没有真实 Key，也不能出站；mock 若是另一套代码，测过的就不是上线的那一套。让 mock 只是 `fetch` 的替身，`streamChat` 的请求构造、SSE 解析、usage 归一化在每次测试里都是真代码。
+- 证据：`scripts/ci/ai-chat.test.mjs`（适配层、两种 usage 格式、错误映射、「真实通道开关」测试用 stub `globalThis.fetch` 断言 URL、`Authorization`、`max_tokens`、`stream_options`，缺 Key 时不会请求上游）。**没有验证的**：真实上游的字段细节（`extra` 里关闭思考的参数、`deepseek-flash`/`kimi-k3.1-pro` 的上游模型名、qwen3.8-flash 的命中价 0.096 是推断）要等有 Key 时核对。
+
+### M4b-D2 · 上下文构造浏览器与服务端共用一份；前缀按 5 分钟分块只追加；历史的用户回合由服务端重建
+
+- 决定：`public/ai-context.js`（纯函数，浏览器与服务端同一份）。顺序：系统提示 + 本集字幕与知识卡（合成同一条 `system` 消息，分块、只到当前块末尾、只追加）→ 历史（assistant 回合原文；user 回合由「句号 + 问题」确定性重建）→ 当前句 + 前后各 3 句 + 当前句的知识卡 + 问题。前缀里没有播放状态、时间戳、请求 ID、块号（块号会让前后块的前缀不再是前缀关系）。服务端不信客户端：只认 `{episode, cue, t, question, history[{cue,q,a}], model}`，历史最多 6 轮、限长。
+- 理由：站内点数与自带 Router 两条路给模型的字节必须一致，缓存实验与回归才只需测一处；用户回合由服务端从数据重建，客户端无法把脏内容塞进「固定前缀」，也不必存发送时的原文。
+- 证据：测试覆盖同一块内不同当前句、问题、历史、播放时刻下前缀逐字节相同；前一块前缀是后一块前缀的开头；黄金样本（每块的 sha256、字符数、token 估算）冻结在 `scripts/ci/fixtures/ai-prefix-golden.json`。
+- **发现（与 M4a-D10 假设有出入）**：第 1 集前缀按「估算口径」（中日文 1 token/字）块 0 约 3.9 千、块 1 约 9.6 千、块 2 约 1.5 万、块 3 约 2 万、块 4 约 2.1 万 token。M4a-D10 假设「平均前缀约 4,000」，实际**平均约 1.3 万**（估算口径，真实分词器约 0.6–0.8 token/字时约 0.8–1 万）。原因是知识卡（15,526 字）比字幕（4,361 字）多得多，且前缀从开头累积。后果：晚期分块的预扣额约 3.6 点（qwen3.8-flash，按估算口径），余额不足阈值不是常数；缓存命中后成本仍低（命中价约未命中的 1/10–1/50）。可调旋钮：块缩短不会让前缀变短（累积），只有「只给当前句附近的知识卡」或「不给知识卡全文」才会，这会改变上下文策略，留给 Shing 决定。**需要用真实 `prompt_tokens` 校准。**
+
+### M4b-D3 · 账务：预扣 → 流式 → 结算，复用 M0 的表，只加迁移 002
+
+- 决定：账本沿用 M0 的 `points_ledger`（只追加，触发器保证余额不为负）与 `ai_usage`；迁移 `002_ai_usage_metrics.sql` 只新增列（请求 ID、集、句、块、通道、前缀哈希、缓存写入、推理 token、`over_hold`、成本与无缓存成本（微元整数）、价格版本、首 token 与总时长、`layout`）。流程：服务端估输入（中日文 1 token、其余 0.5，×1.1）→ 预扣额 = 输入按未命中价 + 输出上限 1,500 按输出价 → `hold`；首个 token 前失败或停止 → `release` 全额；正常结束 → 按上游 `usage` 精算 `min(精算, 预扣)`，多预扣的 `settle` 退回；无 `usage`、用户停止、流中途出错 → 输入按全额未命中 + 已送达字符 × 1.5 token 估算，不超过预扣额。精算超过预扣额时我们承担差额并记 `over_hold`。同一设备同一时刻只受理一条（内存锁，`busy`）；5 分钟以上的在途预扣由清扫任务整笔 `release`。
+- 与状态图的出入：**停止发生在首个 token 之前按失败处理，全额退回**（状态图只有「流式输出 → 已中断」一条，没写这种情况；「用户看到的部分才计费」推出此结论）。代价：用户可以反复发送后立即停止来白用上游输入成本，靠试看封顶与 IP 限流兜底，真实滥用数据出来后再看。
+- 不做的：不做按 `request_id` 的幂等重放（设计 §3.5）。`request_id` 由服务端每次生成，重试就是新请求、新预扣；重复点击靠设备锁挡住。理由：失败的请求本来就全额退回，重放没有价值，而成功请求的重复发送在 UI 上不会发生。
+- 证据：不变量测试（`ai-chat.test.mjs`）：余额 = 流水之和 = 累计入账 − 已结算消耗 − 在途预扣、不为负；首个 token 前失败余额逐毫点相同；停止/出错 `settle ≤ hold`；两台设备抢最后一次额度恰好一个成功；清扫幂等；160 步随机序列每一步都核对。
+
+### M4b-D4 · 试看赠送挂内部激活码，全站日封顶，单 IP 限频；之后不迁移
+
+- 决定：第一次提问时 `POST /api/ai/trial`：建一个用户看不到的内部激活码、绑定当前设备、写 `maomao_device` cookie、记一笔 `grant`（`idem_key = trial:<codeId>`）。全站每个 UTC 日赠送总量封顶（配置，默认 2,850 点 ≈ ¥20 成本）；单 IP 每小时 3 次（内存计数，不写库、不进日志；IP 取 `cf-connecting-ip`，没有就 `x-forwarded-for`）。之后用户激活真实的码，设备改绑到新码，**试看点数不迁移**。
+- 理由：账本按激活码记账（M3 D1），先让没付款的人也能摸到 AI；清 cookie 可以重复领，所以必须有全站封顶。
+- 没验证 / 留给 M3：Cloudflare 后面能否拿到真实 IP（头名假设）；试看点数是否在激活时并入新码。
+
+### M4b-D5 · CSP 放宽 `connect-src`（L2，需要 Shing 确认）
+
+- 决定：`Content-Security-Policy` 增加 `connect-src 'self' https: http://localhost:* http://127.0.0.1:*`；其余指令不变（`default-src 'self'; script-src 'self'; …`）。字符串放在 `deploy/runtime.mjs` 的 `CSP`，公网 `deploy/server.mjs` 与本机 `server.mjs` **共用**（本机原来没有 CSP，现在与公网一致，本机能跑的线上不会被拦）。
+- 理由：自定义 Router 由浏览器直连用户填的地址（M4a-D9），不放宽就被浏览器拦。只放 https（不放 `http:` 通配、`*`、`ws:`），本机回环的 http 单独列出供 Ollama 等使用。`script-src` 仍只有 `'self'`，这是 Key 留在浏览器的前提：任何内联或第三方脚本都能读 `localStorage` 里的 Key。
+- 风险：`connect-src https:` 意味着页面脚本（若被注入）可以把 Key 或字幕发到任意 https 站点；目前没有内联脚本、没有第三方脚本，靠 `script-src 'self'` 防注入。
+- 证据：`ai-chat.test.mjs` 的 CSP 字典测试（connect-src 恰好等于上面四项，没有 `*`、`http:`、`ws:`；script-src 只有 self）；`smoke.mjs` 对公网包与本机服务的响应头断言；`e2e.mjs`/远端预览里 `fetch('http://192.0.2.1/x')` 触发 `securitypolicyviolation`，`violatedDirective === 'connect-src'`，回环 Router 请求通过。
+- 同批 L2：本 PR 没有改 `deploy/` 的上线行为、没有改隧道与域名；公开站没有 API 层，AI 面板在那里只能用自带 Router。
+
+### M4b-D6 · 前端：右栏页签、懒初始化、购买入口用事件占位
+
+- 决定：右栏「本集时间轴 / AI 对话」两个页签（现有样式，不做视觉大改）。AI 面板第一次打开时才初始化、才请求 `/api/ai/*`；不打开就没有任何 `/api/` 请求。当前句只读 `#jpl-now`（对外契约）。聊天记录存浏览器 `localStorage`（最近 40 条），服务端只存账本与用量，不存问答正文（M4a 的推荐）。购买入口：触发 `document` 上的 `jpl:buy` 事件，没人处理就打开占位对话框；M3 的购买框监听该事件并 `preventDefault()` 即可接管。
+- 理由：公开站没有后端，页面加载就取余额会多一条 404 的 console 错误，e2e「无 console 错误」会失败；事件占位让 M3 不必改 `ai-chat.js`。
+
+### M4b-D7 · 缓存度量脚本与 mock 前后对比
+
+- 决定：`scripts/ai-usage-report.mjs --db <库> [--by model|layout|episode|block|day]` 从 `ai_usage` 算 token 命中率、前缀命中率（`min(cached, prefix_tokens_est) ÷ prefix_tokens_est`）、单次平均成本、无缓存成本、缓存节省、平均点数、平均首 token 延迟；估算行（`estimated=1`）计数但不进比率。`--demo` 用 mock 把同一个观看序列分别用「设计顺序」与「朴素顺序」各发一遍（ABAB 交替、两边各用独立的 mock 缓存），出表。
+- mock 演示结果（14 个进度点 × 每点 3 问 = 每组 42 次，qwen3.8-flash 价格，**mock 缓存按最长公共前缀模拟，只说明方法能跑通，不代表真实命中率**）：设计顺序 token 命中率约 85%、前缀命中率约 96%、单次平均成本约 ¥0.0034、约 0.48 点；朴素顺序命中率约 3%、约 ¥0.0126、约 1.8 点。真实数据上线后用 `--db` 跑同一张表；M4a §6.3 的失败判据（稳态前缀命中率 < 50% 先查 `prefix_hash`）照旧。

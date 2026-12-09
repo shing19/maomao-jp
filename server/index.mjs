@@ -16,5 +16,5 @@ export function apiFromEnv(env = process.env) {
   const db = openDb(dbPathFromEnv(env));
   migrate(db);
   const config = loadConfig(env.MAOMAO_CONFIG === undefined ? undefined : nonEmpty(env.MAOMAO_CONFIG, 'MAOMAO_CONFIG'));
-  return { db, config, dataDir, ...createApi({ db, config, dataDir, secureCookie: env.MAOMAO_COOKIE_SECURE === '1' }) };
+  return { db, config, dataDir, ...createApi({ db, config, dataDir, secureCookie: env.MAOMAO_COOKIE_SECURE === '1', aiEnv: env, aiTimers: true }) };
 }
