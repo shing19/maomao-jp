@@ -1,0 +1,91 @@
+{
+  "_note": "价目与阈值全部是配置，不写死在代码里。status=proposed 的数字是 docs/pricing.md、docs/state-charts/ 的推荐值，待 Shing 确认，确认后改这里并更新 docs/decisions.md。",
+  "status": "proposed",
+  "deviceLimit": 3,
+  "seasons": [
+    {
+      "id": 1,
+      "status": "live",
+      "episodes": 24
+    },
+    {
+      "id": 2,
+      "status": "soon",
+      "episodes": 0
+    },
+    {
+      "id": 3,
+      "status": "soon",
+      "episodes": 0
+    }
+  ],
+  "freeEpisode": 1,
+  "prices": {
+    "season_cents": 1800,
+    "pass_cents": 12800,
+    "pass_points_cents": 16800,
+    "points_packs": [
+      {
+        "cents": 3800,
+        "points": 500
+      },
+      {
+        "cents": 6800,
+        "points": 1000
+      },
+      {
+        "cents": 12800,
+        "points": 2200
+      }
+    ]
+  },
+  "points": {
+    "milliPerPoint": 1000,
+    "seasonBonus": 50,
+    "trialGrant": 10,
+    "holdOutputTokens": 1500,
+    "passPoints": 1200,
+    "passPlusPoints": 2500
+  },
+  "passEnabled": false,
+  "rebind": {
+    "max": 3,
+    "windowDays": 30
+  },
+  "staleDays": 60,
+  "limits": {
+    "activateFailPerDevice": {
+      "max": 5,
+      "windowMinutes": 15
+    },
+    "activateFailPerIp": {
+      "max": 20,
+      "windowMinutes": 60
+    },
+    "recoverPerIp": {
+      "max": 10,
+      "windowMinutes": 60
+    },
+    "recoverPerOrderCooldownHours": 24,
+    "orderPerIp": {
+      "max": 20,
+      "windowMinutes": 60
+    },
+    "unbindFailPerIp": {
+      "max": 20,
+      "windowMinutes": 60
+    }
+  },
+  "payment": {
+    "orderExpireSeconds": 7200,
+    "queryMinIntervalSeconds": 5,
+    "lateWindowDays": 7,
+    "sweepEveryMinutes": 1,
+    "defaultMethod": "alipay_f2f",
+    "stripe": {
+      "currency": "cny",
+      "cnyPerUsd": 7.2
+    }
+  },
+  "claimReplayMinutes": 30
+}

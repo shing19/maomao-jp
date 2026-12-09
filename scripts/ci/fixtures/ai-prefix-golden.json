@@ -1,0 +1,30 @@
+{
+  "system_prompt_sha256": "4b5f6ec3ec70d26de85eef455b0fd193627b3054a0cf6b0ce59951afbff9408d",
+  "blocks": {
+    "0": {
+      "sha256": "4c1492fff97425c7f6ab80bc64445c3e0a5970b539dac9e1dfcdd7147b210087",
+      "chars": 1777,
+      "tokens_est": 1473
+    },
+    "1": {
+      "sha256": "4889777a4a43cb204a8f8ba07d4a5f251f0b1c1e1b805779fa3280fade23b611",
+      "chars": 4313,
+      "tokens_est": 3496
+    },
+    "2": {
+      "sha256": "e5941c090ad580087736ab66047f34b29f7e34d00cfbfad7fb3baed8391c328a",
+      "chars": 6580,
+      "tokens_est": 5301
+    },
+    "3": {
+      "sha256": "b4f144204208e30b4fb7e200863fea080e90ac7c9729a9a9b44ae44efc46a5aa",
+      "chars": 9133,
+      "tokens_est": 7327
+    },
+    "4": {
+      "sha256": "81184d6639079aad580b2a04b1c2796ccf099d1d83cdf77beecbcb1ae1ed824c",
+      "chars": 9745,
+      "tokens_est": 7807
+    }
+  }
+}

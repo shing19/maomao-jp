@@ -26,7 +26,8 @@ disable-model-invocation: true
 
 - **本机**：`VIDEO=/path/to/01.mp4 node server.mjs`，打开 `http://127.0.0.1:4517/`。仓库不含视频，没有 `VIDEO` 时 `/video/01.mp4` 会报错。
 - **公开站**：`https://maomao.shing19.cc/`，匿名可看。只读验证，不改线上运行环境；重新发布走 `hostinger-cloudflare-tunnel-deploy` skill。
-- **浏览器**：用隔离的无头浏览器（新 user-data-dir 的 Google Chrome，或 Playwright），不碰 Shing 日常 Chrome 和 Orca 内置浏览器的标签。HEVC 路径只有 Google Chrome 能测，见 [public-deploy](references/features/public-deploy.md)。
+- **远端开发机**：后端（`server/`、`/api/*`、付费视频）在 Hostinger 上开发和预览，Mac 只交换代码，做法见 [remote-dev](references/features/remote-dev.md)。远端不能出站也不能连 127.0.0.1 TCP，预览走 Unix socket 加 `ssh -L`。
+- **浏览器**：用隔离的无头浏览器（新 user-data-dir 的 Google Chrome，或 Playwright），不碰 Shing 日常 Chrome 和 Orca 内置浏览器的标签。视频只有 HEVC：能解码的浏览器只有 Safari 和带系统 HEVC 支持的 Chrome / Edge，Playwright 自带 Chromium 不行（会显示提示卡），见 [public-deploy](references/features/public-deploy.md)。
 - 每次用全新浏览器上下文：开关、筛选、倍速存在 `localStorage` 的 `jpl.*` 键里，旧状态会让测试假通过或假失败。
 
 ## 证据标准

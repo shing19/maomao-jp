@@ -1,0 +1,114 @@
+{
+  "_note": "价格与换算全部在这里，不写死在代码里（docs/ai-chat-design.md §3.6）。单位：元 / 百万 token，一律记高峰价。带 inferred 的数字是推断，不是官方给的。缺价格的模型启动时被拒绝，防止零价扣费。 M4 评审修订：qwen3.8-flash 按新加坡 International 标价（$0.15 / $0.47 每百万 token）× 汇率 7.2 折算；write 一律显式给出（没有单独写入费的按未命中价作上界），预扣按 max(miss, write) 计。",
+  "version": "2026-12-09b",
+  "yuanPerPoint": 0.007,
+  "defaultModel": "qwen3.8-flash",
+  "hold": {
+    "outputTokens": 1500,
+    "inputMargin": 1.1
+  },
+  "estimate": {
+    "outputTokensPerChar": 1.5
+  },
+  "lowBalancePoints": 20,
+  "trial": {
+    "points": 10,
+    "dailyCapPoints": 2850,
+    "perIpPerHour": 3
+  },
+  "sweepAfterSeconds": 300,
+  "episodes": {
+    "S01E01": {
+      "subs": "data/subs.json",
+      "cards": "data/cards.json"
+    }
+  },
+  "models": {
+    "qwen3.8-flash": {
+      "label": "通义千问 qwen3.8-flash（百炼新加坡）",
+      "provider": "qwen",
+      "channel": "dashscope-intl",
+      "baseUrl": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+      "keyEnv": "DASHSCOPE_API_KEY",
+      "upstreamModel": "qwen3.8-flash",
+      "price": {
+        "miss": 1.08,
+        "hit": 0.216,
+        "write": 1.08,
+        "out": 3.38
+      },
+      "inferred": [
+        "price.hit",
+        "price.write",
+        "fx"
+      ],
+      "usageStyle": "openai",
+      "maxOutput": 1500,
+      "extra": {
+        "enable_thinking": false
+      },
+      "enabled": true,
+      "priceNote": "新加坡 International：输入 $0.15、输出 $0.47 每百万 token（百炼国际站，2026-12-09 读取）× 7.2 元/美元 = ¥1.08 / ¥3.38；命中按隐式缓存通常的 20% 取 ¥0.216（页面说 qwen3.8-flash 比例不是通用值，推断）；隐式缓存没有单独写入费，write 取输入价作上界。"
+    },
+    "deepseek-flash": {
+      "label": "DeepSeek V4.1 Flash（官方 API）",
+      "provider": "deepseek",
+      "channel": "official",
+      "baseUrl": "https://api.deepseek.com",
+      "keyEnv": "DEEPSEEK_API_KEY",
+      "upstreamModel": "deepseek-flash",
+      "price": {
+        "miss": 2,
+        "hit": 0.04,
+        "write": 2,
+        "out": 8
+      },
+      "inferred": [],
+      "usageStyle": "deepseek",
+      "maxOutput": 1500,
+      "extra": {
+        "thinking": {
+          "type": "disabled"
+        }
+      },
+      "enabled": true,
+      "priceNote": "DeepSeek 无单独缓存写入费，write 取未命中价作预扣上界。"
+    },
+    "kimi-k3.1-pro": {
+      "label": "Kimi K3.1 Pro（月之暗面，精讲档）",
+      "provider": "kimi",
+      "channel": "official",
+      "baseUrl": "https://api.moonshot.ai/v1",
+      "keyEnv": "MOONSHOT_API_KEY",
+      "upstreamModel": "kimi-k3.1-pro",
+      "price": {
+        "miss": 13,
+        "hit": 1.3,
+        "write": 13,
+        "out": 68
+      },
+      "inferred": [
+        "extra.thinking"
+      ],
+      "usageStyle": "openai",
+      "maxOutput": 1500,
+      "extra": {
+        "thinking": {
+          "type": "disabled"
+        }
+      },
+      "enabled": true,
+      "premium": true,
+      "priceNote": "缓存写入 5m 档 ¥13（1h 档 ¥26，当前请求不设 ttl，用默认 5m）；关闭思考的参数名未用真实 Key 核对。premium：只有买过点数的码才能选，试看码不能。"
+    }
+  },
+  "chat": {
+    "perMinute": 20,
+    "zeroDeliveryAborts": {
+      "max": 3,
+      "windowSeconds": 60,
+      "cooldownSeconds": 120
+    },
+    "maxReasoningChars": 6000
+  }
+}

@@ -20,6 +20,10 @@ const PRIVACY = [
   ['私钥', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
 ];
 
+// 前端危险汇点：自带 Router 的 Key 在 localStorage 里，connect-src 又放行了 https:，任何一处 XSS 都等于把 Key 静默外发。
+// 所以 public/ 下的脚本一律不许出现能把字符串当 HTML / 脚本执行的 API（要渲染富文本时先改这条规则并过评审）。
+const SINKS = [['innerHTML', /\.innerHTML\b/], ['outerHTML', /\.outerHTML\b/], ['insertAdjacentHTML', /insertAdjacentHTML\s*\(/], ['document.write', /document\.write(ln)?\s*\(/], ['eval', /\beval\s*\(/], ['new Function', /new\s+Function\s*\(/], ['setTimeout/Interval 字符串', /set(Timeout|Interval)\s*\(\s*['"`]/], ['javascript: URL', /javascript:/i], ['内联事件属性', /\son(click|load|error|mouseover)\s*=\s*["']/i]];
+
 const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
 const errors = [];
 let js = 0, py = 0;
@@ -40,6 +44,10 @@ for (const f of files) {
   }
   if (BINARY_EXT.test(f) || VIDEO_EXT.test(f) || size > MAX_BYTES) continue;
   const text = fs.readFileSync(f, 'utf8');
+  if (/^public\/.*\.(js|html)$/.test(f)) for (const [label, re] of SINKS) {
+    const m = re.exec(text);
+    if (m) errors.push(`前端危险汇点 ${label}：${f}:${text.slice(0, m.index).split('\n').length}`);
+  }
   for (const [label, re] of PRIVACY) {
     const m = re.exec(text);
     if (m) errors.push(`疑似${label}：${f}:${text.slice(0, m.index).split('\n').length}`);

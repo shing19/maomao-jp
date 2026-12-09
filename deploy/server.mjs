@@ -4,7 +4,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {pipeline} from 'node:stream';
 import {parseRange,UNSATISFIABLE} from './range.mjs';
-import {invariant,nonEmpty,portFrom,log,reqFields,rangeKind} from './runtime.mjs';
+import {invariant,nonEmpty,portFrom,log,reqFields,rangeKind,cspFor} from './runtime.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 // 白名单唯一来源：deploy/site-files.json，build.py 把它和本文件一起放进发布包。
@@ -13,8 +13,9 @@ for (const name of siteFiles) invariant(nonEmpty(name,'site-files.json 条目')=
 const routes = new Map(siteFiles.map(name => ['/'+name,path.join(root,'site',name)]));
 routes.set('/',routes.get('/index.html'));
 routes.set('/ep01',routes.get('/index.html'));
-for (const codec of ['h264','hevc']) routes.set('/video/'+codec+'.mp4',path.join(root,'media',codec+'.mp4'));
-routes.set('/video/01.mp4',routes.get('/video/h264.mp4'));
+// 只有 HEVC 一份（Shing 2026-12-09 决定，decisions D18）：没有 /video/h264.mp4，旧地址 /video/01.mp4 指向 hevc.mp4
+routes.set('/video/hevc.mp4',path.join(root,'media','hevc.mp4'));
+routes.set('/video/01.mp4',routes.get('/video/hevc.mp4'));
 const known=(p)=>routes.has(p);
 const types={'.html':'text/html; charset=utf-8','.json':'application/json; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.mp4':'video/mp4'};
 const server=http.createServer((req,res)=>{
@@ -23,7 +24,7 @@ const server=http.createServer((req,res)=>{
   const file=routes.get(req.url.split('?')[0]);
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','same-origin');
-  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+  res.setHeader('Content-Security-Policy',cspFor(req.url.split('?')[0]));
   if (!['GET','HEAD'].includes(req.method)) return res.writeHead(405,{Allow:'GET, HEAD'}).end();
   if (!file) return res.writeHead(404).end();
   fs.stat(file,(err,stat)=>{
@@ -46,7 +47,7 @@ const server=http.createServer((req,res)=>{
 });
 // 启动自检：清单文件缺失、媒体缺失在日志里第一行就能看到（journalctl … | grep '"event":"start"'）
 const size=(f)=>{ try { return fs.statSync(f).size; } catch { return null; } };
-const started=(listen)=>()=>log('start',{server:'public',listen,files:siteFiles.length,missing:siteFiles.filter((n)=>size(routes.get('/'+n))===null),media:Object.fromEntries(['h264','hevc'].map((c)=>[c,size(routes.get('/video/'+c+'.mp4'))]))});
+const started=(listen)=>()=>log('start',{server:'public',listen,files:siteFiles.length,missing:siteFiles.filter((n)=>size(routes.get('/'+n))===null),media:{hevc:size(routes.get('/video/hevc.mp4'))}});
 if(process.env.MAOMAO_SOCKET!==undefined){ const sock=nonEmpty(process.env.MAOMAO_SOCKET,'MAOMAO_SOCKET'); server.listen(sock,started(sock)); }
 else { const port=portFrom(process.env.PORT,4518); server.listen(port,'127.0.0.1',started(port)); }
 

@@ -73,7 +73,7 @@ else {
 }
 // 旧格式或被篡改的日志可能带原文：字段与取值都走白名单
 const pick = (v, ok) => (ok(v) ? v : undefined);
-const routes = new Set(['/', '/ep01', '/video/01.mp4', '/video/h264.mp4', '/video/hevc.mp4', 'unknown', ...siteFiles.map((n) => '/' + n)]);
+const routes = new Set(['/', '/ep01', '/video/01.mp4', '/video/hevc.mp4', 'unknown', ...siteFiles.map((n) => '/' + n)]);
 const safeEvent = (e) => ({ t: pick(e.t, (x) => /^[\dT:.Z-]{1,30}$/.test(x)), event: pick(e.event, (x) => ['http', 'stream_error', 'video_missing'].includes(x)) ?? 'other',
   status: pick(e.status, Number.isInteger), route: pick(e.route, (x) => routes.has(x)), range: pick(e.range, (x) => ['single', 'unsatisfiable', 'ignored', 'not_applied'].includes(x)), code: pick(e.code, (x) => /^[A-Z_]{1,40}$/.test(x)) });
 const logFile = process.env.MAOMAO_LOG || path.join('/tmp', 'jp-learn-video.log');
@@ -93,17 +93,17 @@ try { url = arg('--url') && new URL(arg('--url')).origin; } catch { add('fail', 
 if (url) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'maomao-doctor-'));
   try {
-    // 公网包有两种构建（默认 hevc+h264 / --h264-only），只差 index.html；两种都比，报告匹配的那种
+    // 公网包只有一种构建（单 HEVC 源）；逐文件对比
     const live = {};
     for (const n of siteFiles) { const r = await fetch(new URL(n, url), { signal: AbortSignal.timeout(15000) }); live[n] = r.ok ? sha(Buffer.from(await r.arrayBuffer())) : `HTTP ${r.status}`; }
     const compare = (mode, flags) => {
       execFileSync(process.env.PYTHON || 'python3', [path.join(root, 'deploy/build.py'), path.join(tmp, mode), ...flags], { stdio: 'ignore' });
       return { mode, drift: siteFiles.map((n) => ({ file: n, live: live[n], head: sha(fs.readFileSync(path.join(tmp, mode, 'site', n))) })).filter((d) => d.live !== d.head) };
     };
-    const best = [compare('default', []), compare('h264-only', ['--h264-only'])].sort((a, b) => a.drift.length - b.drift.length)[0];
-    add(best.drift.length ? 'fail' : 'ok', 'live', best.drift.length ? `线上 ${best.drift.length}/${siteFiles.length} 个文件与当前工作树（HEAD ${head}${dirty ? ` + ${dirty} 个未提交改动` : ''}）的构建（最接近的模式：${best.mode}）不一致：${best.drift.map((d) => `${d.file}${d.live.startsWith('HTTP') ? `（${d.live}）` : ''}`).join(', ')}` : `线上 ${siteFiles.length} 个文件与当前工作树（HEAD ${head}${dirty ? ` + ${dirty} 个未提交改动` : ''}）的 ${best.mode} 构建逐字节一致`, best);
+    const best = compare('default', []);
+    add(best.drift.length ? 'fail' : 'ok', 'live', best.drift.length ? `线上 ${best.drift.length}/${siteFiles.length} 个文件与当前工作树（HEAD ${head}${dirty ? ` + ${dirty} 个未提交改动` : ''}）的构建不一致：${best.drift.map((d) => `${d.file}${d.live.startsWith('HTTP') ? `（${d.live}）` : ''}`).join(', ')}` : `线上 ${siteFiles.length} 个文件与当前工作树（HEAD ${head}${dirty ? ` + ${dirty} 个未提交改动` : ''}）的 ${best.mode} 构建逐字节一致`, best);
     // 行为探针：HEAD + Range。当前代码按 RFC 忽略 Range 回 200；忽略 Range 的修复（1c53067）之前回 206；其他状态说明服务本身有问题，不推断版本
-    const p = await fetch(new URL('/video/h264.mp4', url), { method: 'HEAD', headers: { range: 'bytes=0-1' }, signal: AbortSignal.timeout(15000) });
+    const p = await fetch(new URL('/video/hevc.mp4', url), { method: 'HEAD', headers: { range: 'bytes=0-1' }, signal: AbortSignal.timeout(15000) });
     const verdict = { 200: ['ok', '线上服务端 HEAD+Range 回 200，与当前代码行为一致'], 206: ['fail', '线上入口 HEAD+Range 回 206：与 1c53067 之前的服务端行为一致（当前代码会回 200）'] }[p.status]
       ?? ['fail', `线上视频 HEAD+Range 回 ${p.status}：服务或媒体本身异常（404 多为媒体缺失，5xx 多为源站/隧道故障），无法据此判断版本`];
     add(verdict[0], 'live', `${verdict[1]}（逐条行为对比：node scripts/ci/replay.mjs --record ${url}）`, { headRange: p.status });

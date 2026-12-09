@@ -50,7 +50,7 @@ function build(subs, cards) {
 function layoutPins() { const d = v.duration; if (!d) return; st.items.filter((i) => i.kind === 'card').forEach((c, n) => { st.pins[n].style.left = (c.start / d * 100) + '%'; }); }
 // 播放定位：start <= t 的最后一条字幕即“当前”；知识卡在窗口内高亮
 // 日文紧贴烧录中文上方：中文最高字形的上沿来自离线量取（scripts/measure-zh.mjs），按画面高度的比例定位，随播放器缩放。
-let ZH = {};
+let ZH = {}, ZH1 = {}, epToken = 0;
 const ZH_DEFAULT = 0.913, ZH_GAP = 0.6; // 无中文的句子按单行中文的位置留位；间距为画面高度的百分比
 function placeOverlay(s) {
   const z = ZH[+s.id.slice(1) + 1], top = z ? z.top : ZH_DEFAULT;
@@ -59,7 +59,7 @@ function placeOverlay(s) {
 function find(t) { let lo = 0, hi = st.items.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (st.items[m].start <= t + 0.02) { r = m; lo = m + 1; } else hi = m - 1; } return r; }
 function curSubIdx(t) { for (let i = find(t); i >= 0; i--) if (st.items[i].kind === 'sub') return i; return -1; }
 let lastSub = -2;
-const EPISODE = 'S01E01';
+let EPISODE = 'S01E01';
 const nowEl = document.getElementById('jpl-now');
 // 对外契约（伴读扩展读取）：当前高亮字幕的干净日文、集号、起止秒。只描述“此刻播放位置所在的那一句”，间隙时清空。
 function publish(s, inSub) {
@@ -141,7 +141,7 @@ function setLevel(lv) { if (lv !== 'all' && !LEVELS.includes(lv)) lv = 'all'; st
 $('#f-level').addEventListener('change', (e) => setLevel(e.target.value));
 document.querySelectorAll('.seg button').forEach((b) => (b.onclick = () => setFilter(b.dataset.f)));
 document.addEventListener('keydown', (e) => {
-  if (e.metaKey || e.ctrlKey || e.altKey || /^(SELECT|INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
+  if (e.metaKey || e.ctrlKey || e.altKey || /^(SELECT|INPUT|TEXTAREA)$/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;   // 购买框等弹窗打开时不抢键
   if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); togglePlay(); }
   else if (e.key === '[') step(-1); else if (e.key === ']') step(1); else if (e.key.toLowerCase() === 'r') $('#b-replay').click();
 });
@@ -156,11 +156,33 @@ function withOffset(subs, deck) {
   return [subs.map((x) => ({ ...x, start: sec(x.start), end: sec(x.end) })), deck.cards.map((c) => ({ ...c, start_ms: ms(c.start_ms), end_ms: ms(c.end_ms), cue_start_ms: ms(c.cue_start_ms), cue_end_ms: ms(c.cue_end_ms) }))];
 }
 Promise.all([fetch('/data/subs.json').then((r) => r.json()), fetch('/data/cards.json').then((r) => r.json()), fetch('/data/zh-top.json').then((r) => r.json()).catch(() => ({}))]).then(([rawSubs, c, zh]) => {
-  ZH = zh;
+  ZH = zh; ZH1 = zh;
   const [subs, cards] = withOffset(rawSubs, c);
   st.subs = subs; st.cards = cards; build(subs, cards); setFilter(st.filter); setLevel(st.level); setFold(st.fold); v.playbackRate = +store.get('rate', '1'); $('#rate').value = String(store.get('rate', '1')); layoutPins(); sync();
 });
-window.__jpl = { v, st };
+// 切集（paywall.js 调用）：只有第 1 季第 1 集有字幕与知识卡；其余集先只播视频，时间轴留空并说明
+function setEpisode(season, ep, src, total) {
+  EPISODE = `S${String(season).padStart(2, '0')}E${String(ep).padStart(2, '0')}`;
+  nowEl.dataset.episode = EPISODE;
+  const first = season === 1 && ep === 1;
+  v.pause(); v.src = src; v.load();
+  $('#c-dl').href = src; $('#c-dl').download = `药屋少女的呢喃-${EPISODE}.mp4`;
+  document.querySelector('.brand p').textContent = `药屋少女的呢喃 · 第 ${ep} 集`;
+  document.querySelector('#tab-tl').textContent = '本集时间轴';
+  lastSub = -2; overlay.textContent = '';
+  const tok = ++epToken;
+  if (first) { ZH = ZH1; if (st.subs.length) build(st.subs, st.cards); setFilter(st.filter); sync(); return; }
+  // 第 2 集起：字幕与知识卡走带权益校验的接口（和视频同一套规则）；还没做出来（404）就先只播视频
+  build([], []); ZH = {}; $('#count').textContent = '正在加载字幕与知识卡…'; setFilter(st.filter); sync();
+  const base = `/api/data/s${season}/e${String(ep).padStart(2, '0')}`;
+  const get = (n) => fetch(`${base}/${n}.json`, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  Promise.all([get('subs'), get('cards'), get('zh-top')]).then(([subs2, cards2, zh2]) => {
+    if (tok !== epToken) return;   // 已经切到别的集了
+    if (!subs2 || !cards2) { $('#count').textContent = '这一集的字幕与知识卡还在制作中'; return; }
+    ZH = zh2 ?? {}; const [subs3, cards3] = cards2.cards ? withOffset(subs2, cards2) : [subs2, cards2]; build(subs3, cards3); setFilter(st.filter); sync();
+  });
+}
+window.__jpl = { v, st, setEpisode };
 
 // 全屏：整个播放器容器进入全屏（日文注音层随画面一起显示）；Esc 或按钮退出。鼠标静止后隐藏指针。
 const fsBtn = $('#b-full'), fsOwn = $('#b-full2');
@@ -177,7 +199,7 @@ playerBox.addEventListener('mousemove', armIdle);
 ['pointerdown', 'pointerup', 'click', 'touchstart'].forEach((n) => playerBox.addEventListener(n, () => { ctlOn(); armIdle(); }, { passive: true }));
 playerBox.addEventListener('keydown', () => { ctlOn(); armIdle(); });
 document.addEventListener('fullscreenchange', () => { armIdle(); ctlOn(); }); // 进入全屏后即使鼠标原地不动，也在 2.5 秒后隐藏指针
-document.addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'f' && !e.metaKey && !e.ctrlKey && !e.altKey && !/^(SELECT|INPUT|TEXTAREA)$/.test(e.target.tagName)) { e.preventDefault(); toggleFs(); } });
+document.addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'f' && !e.metaKey && !e.ctrlKey && !e.altKey && !/^(SELECT|INPUT|TEXTAREA)$/.test(e.target.tagName) && !document.querySelector('dialog[open]')) { e.preventDefault(); toggleFs(); } });
 
 // ---- 自有播放控制条：与全屏容器同一套布局，进度、播放、音量、更多菜单都由页面自己对齐，不再叠在浏览器原生控件上 ----
 const fmt = (t) => { t = Math.max(0, Math.floor(t || 0)); const m = Math.floor(t / 60), s = String(t % 60).padStart(2, '0'); return m + ':' + s; };
