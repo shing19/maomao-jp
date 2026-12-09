@@ -1,6 +1,6 @@
 # 视频权限（付费集拦截与 Range）
 
-每季第 1 集免费，其余集必须有该季权益才能取视频；服务端校验，不靠前端隐藏。设计见 `docs/state-charts/content-access.md`、决策见 `docs/decisions.md` D8、D9。
+每季第 1 集免费，其余集必须有该季权益才能取视频；服务端校验，不靠前端隐藏。设计见 `docs/state-charts/content-access.md`、决策见 `docs/decisions.md` D14、D15。
 
 ## Sub-features
 
@@ -8,7 +8,7 @@
 - 付费集：请求带 `maomao_device` cookie → 设备 → 激活码 → 本季权益（`active`，或通票预付 `prepaid` 且该季已上线）才放行；缓存 `private, no-cache`
 - 缺文件：有权益（或免费集）但数据目录里没有该集的 `hevc.mp4` → 明确的 404（正文 `video file not available`，日志 `video_missing`）；没权益的人先得到 403，不泄露文件有没有
 - 拒绝：没权益一律 **403**（无 cookie、伪造 cookie、没买这一季、权益退款、码被吊销），`private, no-store`，正文只有一句提示；未上线的季、超出集数、非法路径是 404
-- 路由：`/video/s<季>/e<两位集号>/hevc.mp4`，**每集只有 HEVC 一份**（Shing 2026-12-09 决定，D12），没有 h264 路径（404）；本机 `server.mjs` 的旧地址 `/video/01.mp4` 仍指向 `VIDEO` 环境变量那个文件
+- 路由：`/video/s<季>/e<两位集号>/hevc.mp4`，**每集只有 HEVC 一份**（Shing 2026-12-09 决定，D18），没有 h264 路径（404）；本机 `server.mjs` 的旧地址 `/video/01.mp4` 仍指向 `VIDEO` 环境变量那个文件
 - Range：放行后与旧视频一致（`deploy/range.mjs`）：206 + `Content-Range`、越界 416、语法无效忽略回 200、HEAD 忽略 Range
 - 激活：`POST /api/activate {code}` → 200 + `Set-Cookie`（HttpOnly、SameSite=Lax）；无效码 400（不区分不存在与失效）；设备已满 409 且不发 cookie；`GET /api/me` 看当前权益；`GET /api/catalog` 列季、集、哪集免费、价目配置
 

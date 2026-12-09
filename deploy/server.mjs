@@ -13,7 +13,7 @@ for (const name of siteFiles) invariant(nonEmpty(name,'site-files.json 条目')=
 const routes = new Map(siteFiles.map(name => ['/'+name,path.join(root,'site',name)]));
 routes.set('/',routes.get('/index.html'));
 routes.set('/ep01',routes.get('/index.html'));
-// 只有 HEVC 一份（Shing 2026-12-09 决定，decisions D12）：没有 /video/h264.mp4，旧地址 /video/01.mp4 指向 hevc.mp4
+// 只有 HEVC 一份（Shing 2026-12-09 决定，decisions D18）：没有 /video/h264.mp4，旧地址 /video/01.mp4 指向 hevc.mp4
 routes.set('/video/hevc.mp4',path.join(root,'media','hevc.mp4'));
 routes.set('/video/01.mp4',routes.get('/video/hevc.mp4'));
 const known=(p)=>routes.has(p);

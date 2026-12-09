@@ -1,6 +1,6 @@
 # /api/health 与后端存储
 
-`GET /api/health` 回答「服务活着、数据库已迁移到最新、视频文件在不在」。后端存储是 `node:sqlite`（决策 D7），表结构按 `docs/state-charts/` 设计。
+`GET /api/health` 回答「服务活着、数据库已迁移到最新、视频文件在不在」。后端存储是 `node:sqlite`（决策 D13），表结构按 `docs/state-charts/` 设计。
 
 ## Sub-features
 
@@ -25,5 +25,5 @@
 - 点数一律整数毫点（1 点 = 1000 毫点）；`delta_milli` 带 `typeof = 'integer'` 约束，浮点会被拒。
 - `charged_milli IS NULL OR ...`：SQLite 里 `CHECK` 的结果是 NULL 才算通过，`typeof(NULL)` 是 `'null'`，不加 `IS NULL` 会让 `holding` 行插不进去（M0 踩过）。
 - 迁移文件一旦应用到任何库就不要再改，新增更大编号的文件。
-- 激活码库里只有哈希；状态图里「订单号找回显示明文」与此矛盾，见 D11，M3 前定。
+- 激活码库里只有哈希；状态图里「订单号找回显示明文」与此矛盾，见 D17，M3 前定。
 - Node 22.12 需要 `--experimental-sqlite`；`npm test`、`npm run migrate`、`scripts/dev-preview.sh` 已带，自己写 `node …` 命令别忘了。

@@ -1,4 +1,4 @@
-// HTTP API 层：/api/health、/api/catalog、/api/me、POST /api/activate、付费视频 /video/s{季}/e{集}/hevc.mp4（第 1 季起只有 HEVC 一份，见 decisions D12）。
+// HTTP API 层：/api/health、/api/catalog、/api/me、POST /api/activate、付费视频 /video/s{季}/e{集}/hevc.mp4（第 1 季起只有 HEVC 一份，见 decisions D18）。
 // 做成「处理函数工厂」，不绑死某个服务：本机 server.mjs 与 deploy/server.mjs 都可以在自己的路由前调用 handle(req, res)，
 // 返回 true 表示已处理。数据目录（视频、数据库）只走环境变量，不进仓库。
 import fs from 'node:fs';
