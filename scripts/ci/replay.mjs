@@ -16,7 +16,7 @@ import { root, fakeVideo, build, start, stopAll } from './harness.mjs';
 const FIXTURE = path.join(root, 'scripts/ci/fixtures/http-replay.json');
 const doc = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : undefined; };
-const VIDEO_PATH = { public: '/video/h264.mp4', local: '/video/01.mp4', 'local-novideo': '/video/01.mp4' };
+const VIDEO_PATH = { public: '/video/hevc.mp4', local: '/video/01.mp4', 'local-novideo': '/video/01.mp4' };
 
 function render(c, server, host) {
   const [line, ...headers] = c.request.replace('{video}', VIDEO_PATH[server]).replace('{junk8k}', '9-'.repeat(4096)).split('\r\n');
@@ -89,9 +89,9 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'maomao-replay-'));
 let failed = 0; let ran = 0;
 try {
   const dest = path.join(tmp, 'build');
-  build(dest, '--h264-only');
+  build(dest);
   fs.mkdirSync(path.join(dest, 'media'));
-  fs.writeFileSync(path.join(dest, 'media/h264.mp4'), fakeVideo);
+  fs.writeFileSync(path.join(dest, 'media/hevc.mp4'), fakeVideo);
   fs.writeFileSync(path.join(tmp, 'fake.mp4'), fakeVideo);
   const need = new Set(cases.flatMap((c) => c.servers));
   const servers = {};

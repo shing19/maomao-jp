@@ -1,5 +1,5 @@
 // 付费墙端到端（HTTP，Unix socket）：购买 → 回调 / 补单 → 领取 → 激活码与设备 → 换绑 → 找回 → 退款。
-// 每条测试名里的【…】是 docs/state-charts/ 里对应的不变量编号：激活码与设备 = 激活N，内容访问 = 内容N，D12 = 找回。
+// 每条测试名里的【…】是 docs/state-charts/ 里对应的不变量编号：激活码与设备 = 激活N，内容访问 = 内容N，D19 = 找回。
 // 支付全程用进程内假支付宝与假 Stripe（mock 通道），回调走真实的验签与入账路径；时间由 clock 控制，限频与冷却不用真的等。
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,7 +20,7 @@ import { refund as adminRefund } from '../../server/admin.mjs';
 
 const T0 = Date.parse('2026-12-09T08:00:00Z'), DAY = 86400_000, MIN = 60_000;
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
-const ep = (s, e) => `/video/s${s}/e${String(e).padStart(2, '0')}/h264.mp4`;
+const ep = (s, e) => `/video/s${s}/e${String(e).padStart(2, '0')}/hevc.mp4`;
 const cfg = (patch = {}) => ({ ...loadConfig(), seasons: [{ id: 1, status: 'live', episodes: 3 }, { id: 2, status: 'soon', episodes: 0 }, { id: 3, status: 'soon', episodes: 0 }], ...patch });
 
 // 一个「浏览器」：自己的 cookie 罐、自己的 IP、自己的订单令牌（对应页面 localStorage 里的 jpl.order）
@@ -55,7 +55,7 @@ class Browser {
 
 async function boot({ config = cfg(), mode = 'mock', start = T0 } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maomao-pw-'));
-  for (let e = 1; e <= 3; e++) { const f = videoPath(dir, 1, e, 'h264'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.alloc(2000, e)); }
+  for (let e = 1; e <= 3; e++) { const f = videoPath(dir, 1, e, 'hevc'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.alloc(2000, e)); }
   const db = openDb(':memory:'); migrate(db);
   const clock = { t: start, now() { return this.t; } };
   const pay = paymentFromEnv({ MAOMAO_PAYMENT: mode }, { now: () => clock.t });
@@ -270,7 +270,7 @@ test('【内容3】预付的季上线后无需任何操作就能看：配置里�
     await b.buy({ plan: 'pass' });
     assert.equal(await b.video(2, 2), 404, '第 2 季未上线：没有这个视频，不是 403 也不是 206');
     config.seasons[1] = { id: 2, status: 'live', episodes: 3 };
-    const f = videoPath(app.dir, 2, 2, 'h264'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.alloc(2000, 7));
+    const f = videoPath(app.dir, 2, 2, 'hevc'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.alloc(2000, 7));
     assert.equal(await b.video(2, 2), 206, '上线当天：已预付的用户不需要任何操作');
     assert.equal(await app.browser('10.20.0.1').video(2, 2), 403, '没买的人：403');
     assert.equal(await b.video(3, 2), 404, '第 3 季还没上线');
@@ -482,9 +482,9 @@ test('【B2】这台浏览器原来绑着别的码，再输入另一个码：原
   assert.equal(n(app.db, "SELECT COUNT(*) n FROM devices WHERE code_id = 1 AND removed_reason = 'self'"), 1, '并计入原码的换绑');
 }));
 
-// ---------- 订单号找回（D12） ----------
+// ---------- 订单号找回（D19） ----------
 
-test('【找回 D12】订单号找回：作废旧码、签发新码并绑定当前设备；旧码和旧设备立刻失效；权益与点数保留；库里仍然没有明文；记审计', withApp({}, async (app) => {
+test('【找回 D19】订单号找回：作废旧码、签发新码并绑定当前设备；旧码和旧设备立刻失效；权益与点数保留；库里仍然没有明文；记审计', withApp({}, async (app) => {
   const owner = app.browser('10.9.0.1');
   const bought = await owner.buy();
   const oldCode = bought.json.code;
@@ -512,7 +512,7 @@ test('【找回 D12】订单号找回：作废旧码、签发新码并绑定当�
   assert.equal((await lost.me()).rebind.used, 0);
 }));
 
-test('【找回 D12】付款后还没领取（关了页面、清了缓存）也能用订单号找回；订单随后是已领取', withApp({}, async (app) => {
+test('【找回 D19】付款后还没领取（关了页面、清了缓存）也能用订单号找回；订单随后是已领取', withApp({}, async (app) => {
   const b = app.browser('10.10.0.1');
   const c = await b.checkout({ plan: 'season', season: 1 }); await b.pay();
   const fresh = app.browser('10.10.0.2');
@@ -524,7 +524,7 @@ test('【找回 D12】付款后还没领取（关了页面、清了缓存）也�
   assert.equal(n(app.db, 'SELECT COUNT(*) n FROM codes'), 1);
 }));
 
-test('【找回 D12】限频：每订单 24 小时成功 1 次（第 2 次被拒且不改码）；每 IP 每小时 10 次；未付款 / 不存在 / 已退款的订单回答完全相同', withApp({}, async (app) => {
+test('【找回 D19】限频：每订单 24 小时成功 1 次（第 2 次被拒且不改码）；每 IP 每小时 10 次；未付款 / 不存在 / 已退款的订单回答完全相同', withApp({}, async (app) => {
   const owner = app.browser('10.11.0.1');
   const bought = await owner.buy();
   const first = app.browser('10.11.0.2');
@@ -547,7 +547,7 @@ test('【找回 D12】限频：每订单 24 小时成功 1 次（第 2 次被拒
   assert.ok(bodies.every((b) => b[0] === 404 && b[1] === bodies[0][1]), JSON.stringify(bodies));
 }));
 
-test('【找回 D12】同一 IP 每小时最多 10 次找回尝试（无论对错）；超限期间继续提交不延长；一小时后恢复', withApp({}, async (app) => {
+test('【找回 D19】同一 IP 每小时最多 10 次找回尝试（无论对错）；超限期间继续提交不延长；一小时后恢复', withApp({}, async (app) => {
   const bought = await app.browser('10.12.0.1').buy();
   const att = app.browser('10.12.9.9');
   for (let i = 0; i < 10; i++) assert.equal((await att.recover('ABCDEFGHJKM' + 'ABCDEFGHJKMNPQRSTVWXYZ'[i])).status, 404);
@@ -627,7 +627,7 @@ async function runServer(env) {
 
 test('server.mjs 真实入口：配了数据目录页面才启用付费墙（meta=on）；买 → 模拟付款 → 领取 → 第 2 集；没配则页面与以前一样（meta=off，没有 API）；默认没有支付通道', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maomao-srv-'));
-  const f = videoPath(dir, 1, 2, 'h264'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.alloc(3000, 2));
+  const f = videoPath(dir, 1, 2, 'hevc'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.alloc(3000, 2));
   const get = async (base, p, init) => { const r = await fetch(base + p, init); return { r, text: Buffer.from(await r.arrayBuffer()).toString() }; };
   const s = await runServer({ MAOMAO_DATA_DIR: dir, MAOMAO_PAYMENT: 'mock', VIDEO: path.join(dir, 'none.mp4') });
   try {
@@ -973,7 +973,7 @@ test('【R5 / 内容1】第 2 集起的字幕与知识卡和视频同一套权�
   assert.equal((await nobody.req('GET', url(1, 1, 'subs'))).status, 200, '第 1 集免费');
   assert.equal((await nobody.req('GET', url(2, 2, 'subs'))).status, 404, '未上线的季');
   assert.equal((await nobody.req('GET', '/api/data/s1/e02/..%2Fe01%2Fsubs.json')).status, 404, '路径穿越不匹配路由');
-  assert.equal((await nobody.req('GET', ep(1, 2).replace('h264', 'hevc'), { headers: { range: 'bytes=0-9' } })).status, 403, '未授权的 hevc 同样 403');
+  assert.equal((await nobody.req('GET', ep(1, 2).replace('hevc', 'h264'), { headers: { range: 'bytes=0-9' } })).status, 404, 'h264 路径不再提供（只有 HEVC）');
   const owner = app.browser('10.86.0.2'); const bought = await owner.buy();
   const ok = await owner.req('GET', url(1, 2, 'subs')); assert.deepEqual([ok.status, ok.json], [200, [{ id: 's0' }]]);
   assert.match(ok.headers.get('cache-control'), /private/);
@@ -1063,7 +1063,7 @@ test('【P3-5】退款：只有通道明确说「确定没退成功」的失败�
 }));
 
 // =====================================================================================================
-// 支付通道改造（D16）：用户在结账页选支付宝（默认）或 Stripe（卡）；两条路径的端到端、对账与退款
+// 支付通道改造（D23）：用户在结账页选支付宝（默认）或 Stripe（卡）；两条路径的端到端、对账与退款
 // =====================================================================================================
 const stripeFake = (app) => app.pay.fakes.stripe_checkout;
 async function buyStripe(b, body = { plan: 'season', season: 1 }) {

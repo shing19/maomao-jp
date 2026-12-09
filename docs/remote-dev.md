@@ -62,14 +62,13 @@ ssh hostinger 'cd ~/dev/maomao/m0 && git checkout -q -b <分支名> seed && git 
 ```
 ~/dev/maomao/data/
   maomao.sqlite                      # 数据库（默认路径，MAOMAO_DB 可覆盖）
-  video/s<季>/e<两位集号>/h264.mp4     # 例：video/s1/e02/h264.mp4
-  video/s<季>/e<两位集号>/hevc.mp4     # 可选；没有就只回 H.264
+  video/s<季>/e<两位集号>/hevc.mp4     # 每集只有这一份（HEVC，CRF 28）；例：video/s1/e02/hevc.mp4
 ```
 
 环境文件（只在远端、`chmod 600`、不进仓库；现在没有真实密钥，支付和模型一律 mock）：
 
 ```bash
-ssh hostinger 'umask 077; printf "MAOMAO_DATA_DIR=$HOME/dev/maomao/data\nVIDEO=$HOME/dev/maomao/data/video/s1/e01/h264.mp4\n" > ~/dev/maomao/.env.m0; chmod 600 ~/dev/maomao/.env.m0'
+ssh hostinger 'umask 077; printf "MAOMAO_DATA_DIR=$HOME/dev/maomao/data\nVIDEO=$HOME/dev/maomao/data/video/s1/e01/hevc.mp4\n" > ~/dev/maomao/.env.m0; chmod 600 ~/dev/maomao/.env.m0'
 ```
 
 以后真实密钥（支付宝应用私钥与支付宝公钥、Stripe secret 与 webhook secret、模型 API Key）也只放 `~/dev/maomao/.env.*`，不要写进命令行参数、日志、PR 或聊天。
@@ -80,16 +79,19 @@ ssh hostinger 'umask 077; printf "MAOMAO_DATA_DIR=$HOME/dev/maomao/data\nVIDEO=$
 
 ```bash
 ssh hostinger 'mkdir -p ~/dev/maomao/data/video/s1/e0{1,2,3,4}'
-for n in 01 02 03; do rsync -a --partial --inplace ~/Downloads/影/$n.mp4 hostinger:dev/maomao/data/video/s1/e$n/h264.mp4; done
+# 正式视频只有 HEVC：把已压好的 hevc 文件传到 hevc.mp4（压制与上传由 #614 负责）
+rsync -a --partial --inplace <本机 HEVC 文件> hostinger:dev/maomao/data/video/s1/e01/hevc.mp4
 ```
 
-远端没有 ffmpeg，彩条在 Mac 上生成再传（10 秒，H.264 + HEVC 各一份，约 230 KB）：
+早期 M0 回归用的 `~/Downloads/影/01–03.mp4` 是 H.264，已按旧布局传成了 `h264.mp4`，**现在服务端不认它**（h264 路径 404）。这几份旧文件先留在数据目录里，由 #614 清理，不要手动删，也不要改名当 hevc 用（播放器会因为解不了而显示提示卡）。
+
+远端没有 ffmpeg，彩条在 Mac 上生成再传（10 秒 HEVC，约 130 KB）：
 
 ```bash
-D=$(mktemp -d) && scripts/gen-testbars.sh "$D" && rsync -a "$D"/h264.mp4 "$D"/hevc.mp4 hostinger:dev/maomao/data/video/s1/e04/
+D=$(mktemp -d) && scripts/gen-testbars.sh "$D" && rsync -a "$D"/hevc.mp4 hostinger:dev/maomao/data/video/s1/e04/
 ```
 
-M0 的开发数据目录里：第 1–3 集是真实视频（仅 H.264），第 4 集是彩条（H.264 + HEVC）。
+M0 的开发数据目录里：第 4 集 `e04/hevc.mp4` 是彩条（权限、Range、播放都能用它验）；第 1–3 集目前只有旧的 `h264.mp4`，等 #614 补上真实 HEVC。
 
 ## 日常循环：Mac ↔ 远端 ↔ GitHub
 
@@ -156,7 +158,7 @@ ssh -N -L 14517:/run/user/59915/maomao-m0.sock hostinger        # 前台；加 -
 curl --noproxy '*' http://127.0.0.1:14517/api/health
 ```
 
-页面里：第 1 集（`/video/01.mp4`，指向 `VIDEO`）直接播放；`/video/s1/e02/h264.mp4` 之类的付费集没有权益返回 403。要看有权益的样子，在远端发一个测试码并从页面请求激活（库里只存哈希，明文只显示这一次）：
+页面里：第 1 集（`/video/01.mp4`，指向 `VIDEO`；开发数据目录第 1 集还没有 HEVC 时，把 `VIDEO` 指到 `e04/hevc.mp4` 彩条）直接播放；`/video/s1/e02/hevc.mp4` 之类的付费集没有权益返回 403。要看有权益的样子，在远端发一个测试码并从页面请求激活（库里只存哈希，明文只显示这一次）：
 
 ```bash
 ssh hostinger 'cd ~/dev/maomao/m0 && source ~/dev/maomao/env.sh && set -a && . ~/dev/maomao/.env.m0 && set +a \

@@ -72,7 +72,7 @@ const pendingHash = () => sha256('pending:' + crypto.randomUUID());   // 还没�
 // 只有持有订单令牌（128 位，库里只有哈希）的浏览器能重算出同一个码；服务端不保存令牌也不保存任何密钥。
 // 重要前提：claimReplayMinutes（默认 30 分钟）只是**服务端的拒绝策略，不是密码学边界**——码 = HMAC(订单令牌, 订单号)，持有令牌的人随时能离线推出同一个码，
 // 并用 /api/activate 激活。所以订单令牌在找回换码（rotated_at）之前就等价于激活码：前端领取成功后立即删 jpl.order，令牌只走 X-Order-Token 请求头、不进 URL 与日志。
-// 想把窗口变成真边界，要在 HMAC 里掺服务端 pepper（代价：服务端要保管密钥，见 docs/decisions.md D14），留给 Shing 决定。
+// 想把窗口变成真边界，要在 HMAC 里掺服务端 pepper（代价：服务端要保管密钥，见 docs/decisions.md D21），留给 Shing 决定。
 export function deriveClaim(orderToken, orderNo) {
   const mac = (tag) => crypto.createHmac('sha256', orderToken).update(`maomao:${tag}:${orderNo}`).digest();
   return { code: Array.from(mac('code').subarray(0, 16), (b) => ALPHABET[b & 31]).join('').replace(/(.{4})(?=.)/g, '$1-'), deviceToken: mac('device').subarray(0, 16).toString('base64url') };
@@ -98,7 +98,7 @@ export const orderWithToken = (db, orderNo, token) => {
 };
 
 // 付款确认的内核（调用方负责事务）：订单置 paid、发码（或挂到已有码）、写权益、记点数流水。
-// deferCode：不生成明文，只放一个占位哈希，由领取（claimOrder）时生成真码——库里永远没有明文，D11。
+// deferCode：不生成明文，只放一个占位哈希，由领取（claimOrder）时生成真码——库里永远没有明文，D17。
 function fulfillTx(db, o, { providerRef, paymentRef = null, grants, deferCode, now }) {
   let codeId = grants.targetCodeId ?? o.target_code_id ?? null, code = null;
   if (codeId !== null && !db.prepare("SELECT 1 FROM codes WHERE id = ? AND status = 'active'").get(codeId)) codeId = null;   // 目标码已失效：改发新码
@@ -277,7 +277,7 @@ export function unbindDevice(db, { deviceToken, code, rebind = DEFAULT_REBIND, n
   });
 }
 
-// 订单号找回（D11/D12）：校验订单已付款且未退款 → 就地把这个码换成新码（旧码立刻作废），旧码绑定的所有设备移除（不计换绑），
+// 订单号找回（D17/D19）：校验订单已付款且未退款 → 就地把这个码换成新码（旧码立刻作废），旧码绑定的所有设备移除（不计换绑），
 // 新码绑定当前浏览器。每个订单 24 小时成功一次。订单不存在、未付款、已退款一律回答 not_found（同一个回答）。
 export function recoverByOrder(db, { orderNo, deviceToken = null, deviceName = '', cooldownMs = 24 * 3600_000, rebind = DEFAULT_REBIND, now = Date.now() }) {
   const norm = normalizeCode(orderNo, 12);

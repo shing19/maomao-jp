@@ -1,6 +1,6 @@
 # 支付（支付宝当面付直连 + Stripe Checkout）
 
-2026-12-09 Shing 定：国内收款**不做 ICP 备案、不走 XorPay**，用他的中国大陆公司支付宝签「当面付」，我们直连支付宝开放平台；结账页让用户自己选**支付宝**或 **Stripe（银行卡）**，价目是人民币，默认选中支付宝。决策与证据见 `docs/decisions.md` D16。
+2026-12-09 Shing 定：国内收款**不做 ICP 备案、不走 XorPay**，用他的中国大陆公司支付宝签「当面付」，我们直连支付宝开放平台；结账页让用户自己选**支付宝**或 **Stripe（银行卡）**，价目是人民币，默认选中支付宝。决策与证据见 `docs/decisions.md` D23。
 
 通道在 `server/payments/`，是一个**适配器注册表**（`index.mjs` 按环境变量登记，业务层按订单里记的通道名取）：
 
@@ -32,7 +32,7 @@ GET  /api/orders/<订单号>  页面每 2 秒轮询（带订单令牌）：到�
 价目全是**人民币（分）**，在 `server/config.json`（待 Shing 确认，`status: proposed`）。订单里的 `amount_cents` / `currency` 是**实际扣款**的金额与币种，回调与查单都按它核对：
 
 - 支付宝当面付只收人民币。
-- Stripe 默认也按人民币标价（`config.payment.stripe.currency = "cny"`）。Stripe 的 presentment currency 含 CNY，美国账户收 CNY 后结算成 USD，换汇费约 1%（证据与风险见 D16）。如果 Shing 的 Stripe 账户**不能对卡收 CNY**，把配置改成 `{"currency": "usd", "cnyPerUsd": 7.2}`：按汇率折算成美分（至少 50），页面会按同一个公式显示美元价，订单记美元。**这一点还没在真实账户上验证过**，上线前在 Stripe 测试模式建一个 `currency=cny` 的卡 Checkout Session 确认。
+- Stripe 默认也按人民币标价（`config.payment.stripe.currency = "cny"`）。Stripe 的 presentment currency 含 CNY，美国账户收 CNY 后结算成 USD，换汇费约 1%（证据与风险见 D23）。如果 Shing 的 Stripe 账户**不能对卡收 CNY**，把配置改成 `{"currency": "usd", "cnyPerUsd": 7.2}`：按汇率折算成美分（至少 50），页面会按同一个公式显示美元价，订单记美元。**这一点还没在真实账户上验证过**，上线前在 Stripe 测试模式建一个 `currency=cny` 的卡 Checkout Session 确认。
 
 ## 环境变量与密钥存放
 

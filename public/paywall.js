@@ -28,7 +28,7 @@
   const NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
   const seasonName = (n) => `第${NUM[n - 1] ?? n}季`;
   const pad = (n) => String(n).padStart(2, '0');
-  const srcOf = (s, e) => (s === 1 && e === 1 ? '/video/01.mp4' : `/video/s${s}/e${pad(e)}/h264.mp4`);
+  const srcOf = (s, e) => (s === 1 && e === 1 ? '/video/01.mp4' : `/video/s${s}/e${pad(e)}/hevc.mp4`);
   async function api(method, path, body, headers) {
     try {
       const r = await fetch(path, { method, headers: { ...(body !== undefined && { 'content-type': 'application/json' }), ...headers }, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin' });

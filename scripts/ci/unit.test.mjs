@@ -50,14 +50,17 @@ test('黄金样本：compileSubs(data/ep01.ja.ass) 逐字段等于 data/subs.jso
   assert.deepEqual(compileSubs(read('data/ep01.ja.ass')), json('data/subs.json'));
 });
 
+// mergeCards 只产出原始字段；level/level_basis/level_ref 由 label-cards.mjs 追加，对拍时先剥掉。
+const stripLevel = (deck) => ({ ...deck, cards: deck.cards.map(({ level, level_basis, level_ref, ...c }) => c) });
+
 test('黄金样本：只改 cards.json 一张卡 1ms 时间，冻结输入重编就对不上', () => {
-  const subs = json('data/subs.json'), deck = json('data/cards.json');
+  const subs = json('data/subs.json'), deck = stripLevel(json('data/cards.json'));
   const card = deck.cards.find((c) => c.origin === 'v2'); card.cue_end_ms += 1;
   assert.notDeepEqual(mergeCards(json('data/backup/cards.v1-26.json'), read('data/new-cards.txt'), subs, fakePackets(subs)).deck, deck);
 });
 
 test('mergeCards：v1 备份 + new-cards.txt 复现 data/cards.json', () => {
-  const subs = json('data/subs.json'), deck = json('data/cards.json');
+  const subs = json('data/subs.json'), deck = stripLevel(json('data/cards.json'));
   const out = mergeCards(json('data/backup/cards.v1-26.json'), read('data/new-cards.txt'), subs, fakePackets(subs));
   assert.deepEqual(out.deck, deck);
 });

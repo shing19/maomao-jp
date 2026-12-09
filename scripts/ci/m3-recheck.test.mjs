@@ -1,5 +1,5 @@
 // 付费墙端到端（HTTP，Unix socket）：购买 → 回调 / 补单 → 领取 → 激活码与设备 → 换绑 → 找回 → 退款。
-// 每条测试名里的【…】是 docs/state-charts/ 里对应的不变量编号：激活码与设备 = 激活N，内容访问 = 内容N，D12 = 找回。
+// 每条测试名里的【…】是 docs/state-charts/ 里对应的不变量编号：激活码与设备 = 激活N，内容访问 = 内容N，D19 = 找回。
 // 支付全程用进程内假支付宝与假 Stripe（mock 通道），回调走真实的验签与入账路径；时间由 clock 控制，限频与冷却不用真的等。
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,7 +20,7 @@ import { refund as adminRefund } from '../../server/admin.mjs';
 
 const T0 = Date.parse('2026-12-09T08:00:00Z'), DAY = 86400_000, MIN = 60_000;
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
-const ep = (s, e) => `/video/s${s}/e${String(e).padStart(2, '0')}/h264.mp4`;
+const ep = (s, e) => `/video/s${s}/e${String(e).padStart(2, '0')}/hevc.mp4`;
 const cfg = (patch = {}) => ({ ...loadConfig(), seasons: [{ id: 1, status: 'live', episodes: 3 }, { id: 2, status: 'soon', episodes: 0 }, { id: 3, status: 'soon', episodes: 0 }], ...patch });
 
 // 一个「浏览器」：自己的 cookie 罐、自己的 IP、自己的订单令牌（对应页面 localStorage 里的 jpl.order）
@@ -55,7 +55,7 @@ class Browser {
 
 async function boot({ config = cfg(), mode = 'mock', start = T0 } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maomao-pw-'));
-  for (let e = 1; e <= 3; e++) { const f = videoPath(dir, 1, e, 'h264'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.alloc(2000, e)); }
+  for (let e = 1; e <= 3; e++) { const f = videoPath(dir, 1, e, 'hevc'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.alloc(2000, e)); }
   const db = openDb(':memory:'); migrate(db);
   const clock = { t: start, now() { return this.t; } };
   const pay = paymentFromEnv({ MAOMAO_PAYMENT: mode }, { now: () => clock.t });

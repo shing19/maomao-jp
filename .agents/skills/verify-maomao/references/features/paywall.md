@@ -1,6 +1,6 @@
 # 付费墙（选集、购买框、解锁状态）
 
-页面右栏顶部的选集：按季分组，每季第 1 集免费，其余集未解锁时点开弹出购买框；第二、三季「即将推出」不可买。设计见 `docs/state-charts/content-access.md`，决策见 `docs/decisions.md` D13。前端在 `public/paywall.js`，样式在 `app.css` 末尾；价目、通票开关在 `server/config.json`（带 `status: proposed` 的数字待 Shing 确认）。
+页面右栏顶部的选集：按季分组，每季第 1 集免费，其余集未解锁时点开弹出购买框；第二、三季「即将推出」不可买。设计见 `docs/state-charts/content-access.md`，决策见 `docs/decisions.md` D20。前端在 `public/paywall.js`，样式在 `app.css` 末尾；价目、通票开关在 `server/config.json`（带 `status: proposed` 的数字待 Shing 确认）。
 
 ## Sub-features
 

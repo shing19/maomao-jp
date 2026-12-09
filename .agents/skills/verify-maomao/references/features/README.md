@@ -6,7 +6,8 @@
 
 - 第 1 集：369 句字幕、164 张知识卡（`#count` 显示「369 句字幕 · 164 张知识卡」）。时长 22:52（1372.07 秒）。
 - 固定取样时间点：01:42（第 5 句与第一张知识卡都从 102.37 秒开始）、08:49.62（第 132 句，带假名）、14:50.65（全屏白点复现点）。字幕间距另有六个取样秒数，见 subtitles-ruby。
-- 主要选择器：`#v` 视频、`#overlay` 画面日文层、`#timeline` 时间轴、`#track` 进度轨、`#cbar` 画面控制条、`.ctl` 画面下方按钮区、`#jpl-now` 对外契约节点。
+- 级别：第 1 集 164 张卡每张有 `level`（N5 9 / N4 63 / N3 29 / N2 20 / N1 12 / 日常 28 / 其他 3）；第 2 集样本 107 张卡在 `data/season1/`，尚未接入播放器。
+- 主要选择器：`#f-level` 级别筛选、`#f-fold` 折叠、`#v` 视频、`#overlay` 画面日文层、`#timeline` 时间轴、`#track` 进度轨、`#cbar` 画面控制条、`.ctl` 画面下方按钮区、`#jpl-now` 对外契约节点。
 - 页面把 `window.__jpl = { v, st }` 暴露出来，只用于读状态。
 - 宽屏 1440×900 与窄屏 390×844 两档；断点 980px。
 
@@ -33,7 +34,7 @@
 - [timeline-cards](timeline-cards.md)：右侧本集时间轴（字幕 + 知识卡）、筛选、跟随播放、进度轨上的知识卡标记。
 - [playback-controls](playback-controls.md)：画面控制条、下方逐句按钮、倍速、画中画、下载、键盘快捷键、猫猫头像状态。
 - [fullscreen](fullscreen.md)：播放器容器全屏、控制条与指针自动隐藏、「一字幕」扩展空浮层兼容。
-- [public-deploy](public-deploy.md)：公开站打包、显式路由、HEVC 优先与 H.264 回退、Range 直出。
+- [public-deploy](public-deploy.md)：公开站打包、显式路由、单 HEVC 源与不支持时的提示卡、Range 直出。
 - [data-pipeline](data-pipeline.md)：ASS→字幕、知识卡合并、烧录中文位置离线量取。
 - [api-health](api-health.md)：`/api/health`、SQLite 迁移与表结构、点数流水只追加、余额等于流水之和、运维发码命令。
 - [video-access](video-access.md)：每季第 1 集免费、付费集 403 / 有权益才给、Range 保留、设备 cookie 会话与 `/api/activate`。

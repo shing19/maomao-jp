@@ -24,6 +24,12 @@
       <button data-f="sub" aria-pressed="false">字幕</button>
       <button data-f="card" aria-pressed="false">知识卡</button>
     </div>
+    <label class="rate lv-filter">级别
+      <select id="f-level" aria-label="按 JLPT 级别筛选知识卡"><option value="all" selected>全部</option><option>N5</option><option>N4</option><option>N3</option><option>N2</option><option>N1</option><option value="日常">日常</option><option value="其他">其他</option></select>
+    </label>
+    <label class="rate lv-filter">折叠
+      <select id="f-fold" aria-label="把低级别知识卡折叠成一行"><option value="none">不折叠</option><option value="n5" selected>N5</option><option value="n4">N5–N4</option><option value="n3">N5–N3</option></select>
+    </label>
   </div>
 </header>
 <main class="layout">
@@ -77,5 +83,6 @@
 <script src="qrcode.js"></script>
 <script src="paywall.js"></script>
 <script src="zimu-fullscreen.js"></script>
+<script src="hevc-gate.js"></script>
 </body>
 </html>

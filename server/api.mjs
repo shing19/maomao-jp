@@ -1,5 +1,5 @@
 // HTTP API 层：/api/health、/api/catalog、/api/me、POST /api/activate|unbind|recover、订单 /api/orders、支付回调 /pay/alipay/notify 与 /pay/stripe/webhook、
-// 付费视频 /video/s{季}/e{集}/{h264|hevc}.mp4。
+// 付费视频 /video/s{季}/e{集}/hevc.mp4（第 1 季起只有 HEVC 一份，见 decisions D18）。
 // 做成「处理函数工厂」，不绑死某个服务：本机 server.mjs 与 deploy/server.mjs 都可以在自己的路由前调用 handle(req, res)，
 // 返回 true 表示已处理。数据目录（视频、数据库）只走环境变量，不进仓库。
 import fs from 'node:fs';
@@ -19,7 +19,8 @@ const COOKIE = 'maomao_device', VID = 'maomao_vid';   // VID：未绑定时也�
 const ORDER_RE = /^\/api\/orders\/([0-9A-HJKMNP-TV-Z]{12})(\/abandon)?$/;
 const MIN = 60_000;
 const DATA_RE = /^\/api\/data\/s([1-9]\d?)\/e(\d{2})\/(subs|cards|zh-top)\.json$/;   // 第 2 集起的字幕、知识卡：和视频同一套权益校验
-const VIDEO_RE = /^\/video\/s([1-9]\d?)\/e(\d{2})\/(h264|hevc)\.mp4$/;
+// 只有 hevc.mp4 是正式源：h264 路径不匹配，落到外层服务得 404
+const VIDEO_RE = /^\/video\/s([1-9]\d?)\/e(\d{2})\/(hevc)\.mp4$/;
 const JSON_HEAD = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
 
 export const videoPath = (dataDir, season, episode, codec) => path.join(dataDir, 'video', `s${season}`, `e${String(episode).padStart(2, '0')}`, `${codec}.mp4`);
@@ -70,7 +71,7 @@ export function createApi({ db, config, dataDir, secureCookie = false, pay = { m
     let dbOk = false, version = null;
     try { db.prepare('SELECT 1').get(); version = schemaVersion(db); dbOk = version === latestVersion(); } catch {}
     const files = (codec) => { let n = 0; for (const s of config.seasons) for (let e = 1; e <= s.episodes; e++) if (fs.existsSync(videoPath(dataDir, s.id, e, codec))) n++; return n; };
-    const body = { ok: dbOk, db: dbOk ? 'ok' : 'error', schema_version: version, schema_latest: latestVersion(), video: { h264: files('h264'), hevc: files('hevc') } };
+    const body = { ok: dbOk, db: dbOk ? 'ok' : 'error', schema_version: version, schema_latest: latestVersion(), video: { hevc: files('hevc') } };
     sendJson(res, dbOk ? 200 : 503, body);
   }
 
@@ -132,7 +133,7 @@ export function createApi({ db, config, dataDir, secureCookie = false, pay = { m
     sendJson(res, 400, { status: 'invalid' });   // 没绑定、码不对：同一个回答
   }
 
-  // 订单号找回（D12）：作废旧码、签发新码并绑定当前设备；每订单 24 小时 1 次，每 IP 每小时 10 次；全程记审计
+  // 订单号找回（D19）：作废旧码、签发新码并绑定当前设备；每订单 24 小时 1 次，每 IP 每小时 10 次；全程记审计
   async function recoverRoute(req, res) {
     const j = await readJson(req);
     if (!j) return sendJson(res, 400, { error: 'bad_request' });
@@ -236,7 +237,7 @@ export function createApi({ db, config, dataDir, secureCookie = false, pay = { m
     }
     const file = videoPath(dataDir, season, episode, codec);
     fs.stat(file, (err, stat) => {
-      if (err || !stat.isFile()) { log('video_missing', { route: p, code: err?.code ?? 'ENOTFILE' }); res.writeHead(404, { 'cache-control': 'no-store' }); return res.end(); }
+      if (err || !stat.isFile()) { log('video_missing', { route: p, code: err?.code ?? 'ENOTFILE' }); res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }); return res.end('video file not available'); }   // 有权益但文件还没上传：明确的 404，不是 403/500
       let range;
       if (req.method === 'GET' && req.headers.range !== undefined) {   // RFC 9110：Range 只对 GET 有定义
         range = parseRange(req.headers.range, stat.size);

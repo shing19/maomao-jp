@@ -4,7 +4,7 @@
 //     结账币种与金额必须等于页面价（https://docs.stripe.com/payments/currencies/localize-prices/adaptive-pricing ）
 //   · 回调：Stripe-Signature = `t=<时间戳>,v1=<HMAC-SHA256(secret, "<t>.<原始请求体>")>`，5 分钟时间窗（https://docs.stripe.com/webhooks#verify-manually ）
 //   · 退款：POST /v1/refunds，payment_intent + Idempotency-Key；关单：sessions/{id}/expire
-// 币种：猫猫教室价目是人民币。Stripe 的 presentment currency 含 CNY，美国账户可以收 CNY 并结算成 USD（换汇费约 1%，见 docs/decisions.md D16）；
+// 币种：猫猫教室价目是人民币。Stripe 的 presentment currency 含 CNY，美国账户可以收 CNY 并结算成 USD（换汇费约 1%，见 docs/decisions.md D23）；
 // 如果 Shing 的账户不能以 CNY 对卡收款，把 config.payment.stripe.currency 改成 usd，按 cnyPerUsd 折算，订单里记的是实际扣款币种与金额。
 import crypto from 'node:crypto';
 import { EXPIRED, FAILED, IGNORED, NETWORK, PAID, PENDING, REFUNDED, DISPUTED, REJECTED, UNAVAILABLE, ChannelError, InvalidNotification, PaymentChannel } from './channel.mjs';

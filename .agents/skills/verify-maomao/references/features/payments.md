@@ -1,6 +1,6 @@
 # 支付（支付宝当面付直连、Stripe Checkout、点数购买）
 
-购买由用户在结账框里选**支付宝**（默认）或 **Stripe（银行卡）**；价目是人民币。通道是适配器注册表：支付宝当面付（`alipay.trade.precreate` 出二维码，异步通知 RSA2 验签，`query` 补单，`refund` 退款）与 Stripe Checkout（托管付款页，webhook 验签）。回调验签、金额与币种核对、幂等入账、回调丢失补单、点数套餐入账写 `points_ledger`。接入、密钥存放、上线清单见 `docs/payments.md`，决策 D16。**真实通道默认关，没有真实密钥，全部用 mock 测。**
+购买由用户在结账框里选**支付宝**（默认）或 **Stripe（银行卡）**；价目是人民币。通道是适配器注册表：支付宝当面付（`alipay.trade.precreate` 出二维码，异步通知 RSA2 验签，`query` 补单，`refund` 退款）与 Stripe Checkout（托管付款页，webhook 验签）。回调验签、金额与币种核对、幂等入账、回调丢失补单、点数套餐入账写 `points_ledger`。接入、密钥存放、上线清单见 `docs/payments.md`，决策 D23。**真实通道默认关，没有真实密钥，全部用 mock 测。**
 
 ## Sub-features
 
