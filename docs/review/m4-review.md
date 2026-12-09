@@ -257,3 +257,69 @@
    - 多设备交错 `hold/settle` 与预扣期间充值的 `ledgerItems()` 排序与分页（S3）；
    - 付费集在 `POST /api/ai/chat` 上的权益拦截（S2）。
 5. **并发测试未真正交错 I/O**：`ai-chat.test.mjs:313` 的两设备抢最后一笔余额测试在进程内 `Promise.all([ask(s1), ask(s2)])`，因 `holdPoints` 是同步调用，在首个 `await` 前即已顺序跑完，建议补充 HTTP 层真实并发请求测试与独立 SQLite 连接争用测试。
+
+
+---
+
+## 复检：PR #19 修订验证（基线 `1ef7c63`）
+
+- **复检范围**：PR #19 新增提交 `0d7c1e8`、`18dece5`、`9a59a4f`、`1ef7c63`（对照 `docs/decisions.md` M4b-D8 与 PR #19 修订说明）。
+- **验证方法**：逐文件核对全部变更代码、本地运行 `npm run ci`（`check-repo` + `check-data` + 161 项单测 + 91 项 `smoke` + 51 项 `replay` 全部通过；GitHub Actions `ci-gate` 已跑通含 100/100 项 `e2e.mjs`）、独立脚本重算 S1 成本与预扣额、以及针对性编写反例脚本验证边界。
+- **复检结论**：**原 7 项阻塞项（B1–B7）与 5 项建议项（S1–S5）已全部修复（12/12 已修），无原安全/账务阻塞遗留；有条件可合并**。复检同时发现 **3 项轻量新引入问题（N1–N3）** 与 **2 项文档/细节打磨（N4–N5）**，其中 `N3`（低余额提示覆写报错/余额不足提示条）会直接影响 10 点试看用户体验，`N1`（限流桶永不淘汰）与 `N2`（`MAOMAO_TRUST_PROXY` 拼写错误静默回落 `xff`）各只需 1–3 行改法，建议在合并前顺手补修（或至少明确记录并立即跟进）；另注意本 PR 含 L2 CSP 变更且依赖 #17/#16，仍需 Shing 人工确认后合并，上线部署方必须配置 `MAOMAO_TRUST_PROXY=cloudflare`。
+
+### 一、B1–B7 与 S1–S5 逐项复检表
+
+| 编号 | 判定 | 代码与测试证据 | 备注 / 新发现 |
+| --- | --- | --- | --- |
+| **B1** | **已修** | 1) **试看限流防伪造 IP**：`server/ai/routes.mjs:25-33,58-68` 默认忽略 `CF-Connecting-IP` 与 `X-Forwarded-For`，仅用 `req.socket.remoteAddress ?? 'unix'`；仅在显式设 `MAOMAO_TRUST_PROXY` 且来源为本机隧道（Unix socket/回环）时采信，`xff` 取最右项；`ipHits` 超过 2,000 键时清理过期条目。单测 `ai-chat.test.mjs:632-640` 覆盖伪造头被拒。<br>2) **首 token 前中断不能免费刷**：`server/ai/service.mjs:60-87,138-151` 在 `holdPoints` 与上游请求之前做每设备每分钟 20 次限流 + 60 秒内 3 次零送达断连触发 120 秒冷却；只思考不出字超 6,000 字符中止并全退；`kimi-k3.1-pro` 设 `premium: true`（仅 `kind='purchase'` 的付费码可选，试看码被拒）并显式配 `extra: { thinking: { type: 'disabled' } }`。单测 `ai-chat.test.mjs:642-664` 覆盖。 | 发现 2 项新引入问题：`N1`（`service.mjs:61` `recent` Map 淘汰条件永不成立）、`N2`（`MAOMAO_TRUST_PROXY` 非法值静默走 `xff`）。 |
+| **B2** | **已修** | `server/ai/service.mjs:147-166,175` 全部 4 条退出路径在 `delivered === 0` 时均走 `finalize('failed', ZERO, ...)` 全额退回，不再因上游返回 `usage` 而扣点；`finish === 'content_filter'` 返回 `content_filtered`；真实成本照实记入 `ai_usage.cost_cny_micro` 且 `scripts/ai-usage-report.mjs:27` 排除 `status='failed'` 行不污染计费均值。单测 `ai-chat.test.mjs:666-676` + E2E `e2e.mjs:213-219` 覆盖。 | 无 |
+| **B3** | **已修** | `server/ai/service.mjs:103-182` 将 `inflight.add(lock)`、`annotateUsage`、`emit('meta')`、上游流与结算全部纳入同一 `try/catch/finally`；`finalize` 先 `settleUsage` 并立刻赋 `settled`，再把 `annotateUsage` 包进局部 `try/catch`；`server/ai/routes.mjs:87-92` 的 `emit`/`ping` 均包裹 `try/catch` 且 `ping` 检查 `writableEnded`。单测 `ai-chat.test.mjs:678-687` 实测 `meta`/`usage` 抛错后锁必释放、未结算必全退、已结算不回滚。 | 无 |
+| **B4** | **已修** | `public/ai-router.js:43` 新增 `sameOrigin(a, b)`；`public/ai-chat.js:290-297,321` 在 `formCfg()` 中仅当 `R.sameOrigin(baseUrl, saved.baseUrl)` 时允许留空沿用 `saved.apiKey`，跨来源（协议/主机/端口任一变化）返回空串并被 `checkForm()` 拒绝，且 `input` 事件实时更新 placeholder 为「换了服务商：请重新填写」。单测 `ai-chat.test.mjs:781-786` + E2E `e2e.mjs:260-264`（`127.0.0.1` → `localhost` 验证零请求发出）覆盖。 | 无 |
+| **B5** | **已修** | `server/ai-models.json:3,34-39,60-65,84-89` 升级版本至 `2026-12-09b`，`qwen3.8-flash` 改为新加坡 International 价（`$0.15/$0.47 × 7.2 = ¥1.08/¥3.38`，20% 隐式命中 `¥0.216`，`write: 1.08`），所有启用模型均显式提供 `price.write > 0`；`server/ai/pricing.mjs:27,53-58` 强校验 `price.write > 0` 并按 `max(miss, write)` 预扣；`server/ai/upstream.mjs:18-28,52,71` 补读顶层 `cache_write_tokens`/`cache_creation_input_tokens` 及 Kimi `Msh-Usage-Cache-Write-Tokens-5m/1h` 响应头。单测 `ai-chat.test.mjs:766-779` 覆盖。 | 注：若未来同时启用 Kimi 1h TTL（¥26/M）与 5m（¥13/M），`5m + 1h` 合并为单一 `write` 需再拆分单价（当前未启用 1h，无影响）。 |
+| **B6** | **已修** | `public/ai-chat.js:25-26,127,193,206-215,247-266,311-313`：仅收到 `done` 事件置 `gotDone=true` 与 `status='done'`，EOF 无 `done` 标 `interrupted` + `eof: true` + `重试`；收到 `meta` 立刻 `persist()`，`delta` 期间 400ms 节流 `persistSoon()`，`pagehide` 同步持久化；刷新后 `init()` 标 `interrupted` 并调 `settleRead()` 将服务端最终状态与实扣回写消息。E2E `e2e.mjs:196-204,220-224` 覆盖刷新恢复与 EOF 断线。 | 见 `N5`：`settleRead` 拿到 `d.balance_milli` 后顺手刷新顶部 `#ai-balance` 会更稳。 |
+| **B7** | **已修** | `scripts/ci/e2e.mjs:17,141-142,174-288`：恢复第 142 行被注释吞掉的 `waitForSelector('#ai-dlg[open]')`；`start()` 支持传 `--experimental-sqlite`，真实启动带 `MAOMAO_DATA_DIR` 的 `server.mjs` 并运行 `aiCredits` 走完试看、流式扣点、刷新恢复对账、停止、失败/过滤退款、EOF 断线、`/credits.html` 核对 ✓、0.5 点激活码余额不足保留草稿且零 `/api/ai/chat`（不变量 5）、购买占位、切 Router 不扣点、换服务商不复用 Key；`ai-chat.test.mjs` 扩充至 161 项，补齐超时、零送达有 `usage`、`over_hold`、交错流水、HTTP 并发流、权益、危险汇点护栏。 | 无 |
+| **S1** | **已修** | `public/ai-context.js:49-86` 将知识卡全文移出 `buildPrefix()`（前缀仅保留字幕，末块 21,454 → 7,807，加权均值 4,911），改为在 `turnText()` 按 `CARD_NEIGHBORS = 3` 带入当前句与前后各 3 句卡片；`server/ai/service.mjs:187-191` 提供 `hold_min_milli` 下界，`public/ai-chat.js:103,112,182` 去掉陈旧 `S.lastHold` 拦截与硬编码 `< 3000`。 | 见下文成本复核与 `N3`、`N4`。 |
+| **S2** | **已修** | `server/ai/routes.mjs:78-82` + `server/api.mjs:23` 将 `config` 传入 AI 运行时并在 `/api/ai/chat` 调用与视频一致的 `decide(db, config, { deviceToken, season, episode })`，第 1 集免费、付费集无权益返回 403 且不预扣；`public/ai-context.js:16,24-25,68,84` 将 `history.a` 上限压至 1,500 字、`<user_question>` 转义尖括号、系统提示明确历史 `assistant` 不可信。单测 `ai-chat.test.mjs:731-745` 覆盖。 | 见 `N5`：对不匹配 `^S\d{2}E\d{2}$` 的集号宜显式拒绝而非跳过 `decide()`。 |
+| **S3** | **已修** | `server/ai/credits.mjs:63` 改为 `items.sort((a, b) => b.last_id - a.last_id)`；`public/ai-context.js:36-46` 保守估算增补平面（3）、其他非 ASCII（1.5）、ASCII 标点（1）、字母数字空白（0.5）；`server/ai/credits.mjs:22` 改用 `strftime('%Y-%m-%dT00:00:00.000Z', 'now')`。单测 `ai-chat.test.mjs:704-717,759-764` 覆盖。 | 无 |
+| **S4** | **已修** | `deploy/runtime.mjs:43-49` 拆分 `CSP_PLAYER` / `CSP_STRICT` 与 `cspFor(pathname)`，`deploy/server.mjs:26` 与 `server.mjs:40-41` 统一按路径下发（非播放页与 `/api/*` 为 `connect-src 'self'`）且 `server.mjs` 补齐 `nosniff` 与 `Referrer-Policy`；`public/ai-router.js:35` 移除 `[::1]` 与 CSP 一致；`scripts/ci/check-repo.mjs:25,47-50` 禁止 `public/*.{js,html}` 出现 9 类危险 DOM 汇点。单测与 `smoke.mjs`（91 项）覆盖。 | 无 |
+| **S5** | **已修** | `public/ai-chat.js:72-73,171-196,267-279,336` 与 `public/ai-router.js:47-67,120-123`：`send()` 改用 `msg.source`、`setSource()` 在 `S.busy` 时阻止切换、`retry()` 沿用原 `cue/quote/t`、`readSse` 在 `finally` 调 `reader.cancel()`、Router 模式 `init()` 不再发 `/api/ai/state`、`R.test()` 校验 `Array.isArray(j?.choices)`、`paintStatus()` 对 `new URL()` 加 `try/catch`。 | `N3` 属于 `send()` `finally` 调 `maybeLow()` 带来的新交互问题。 |
+
+### 二、S1 新成本数字与代码一致性复核
+
+使用当前代码（`server/ai/pricing.mjs`、`server/ai-models.json`、`public/ai-context.js`、`scripts/ci/fixtures/ai-prefix-golden.json`）独立重算结果如下：
+
+1. **固定前缀与 Block 0 / Block 4 预扣额：与 M4b-D8 完全一致**
+   - 5 块黄金样本：`1,473 / 3,496 / 5,301 / 7,327 / 7,807` token（估算口径），按字幕句数 `[60, 96, 86, 99, 24]` 加权均值 = **4,911 token**（5 块简单均值 5,081），符合「约 4.9 千」。
+   - Block 0 / Block 4 预扣额（无历史）：千问 `1.09 / 2.11` 点、DeepSeek `2.39 / 4.28` 点、Kimi `18.98 / 31.23` 点，与 M4b-D8 完全吻合。
+2. **单次对话成本表口径偏差（N4，非阻塞）**：
+   - M4b-D8 第 190 行文字写的是「标准问答 = 600 输出 token、**历史 3 轮**」，但独立脚本复算证实：表中 `qwen3.8-flash` 的 `0.56 / 0.75 / 1.16` 点、`deepseek-flash` 的 `0.79 / 1.38 / 2.29` 点、`kimi-k3.1-pro` 的 `7.65 / 10.80 / 16.25` 点，**冷启动列（`1.16 / 2.29 / 16.25`）与 `history: []`（0 轮历史）逐位一致**，并非 3 轮历史！
+   - 若真正带入 **3 轮历史**（因 `CARD_NEIGHBORS = 3` 将单轮 `turnText` 均值拉升至 **449 token**、p95 671 token，3 轮历史 + 回答约增加 1,600–2,250 输入 token），真实 3 轮历史下 5 块均值如下：
+
+| 模型 | M4b-D8 表（实为 0 轮历史口径）<br>稳态 / 跨块 / 冷启动 | 独立复算（真实 3 轮历史，82–300 字回答）<br>稳态 / 跨块 / 冷启动 |
+| --- | --- | --- |
+| `qwen3.8-flash`（新加坡） | 0.56 / 0.75 / 1.16 点 | **0.58–0.60 / 0.99–1.09 / 1.42–1.52 点** |
+| `deepseek-flash`（高峰） | 0.79 / 1.38 / 2.29 点 | **0.88 / 1.80–1.98 / 2.79–2.97 点** |
+| `kimi-k3.1-pro`（5m） | 7.65 / 10.80 / 16.25 点 | **8.08–8.19 / 13.59–14.77 / 19.47–20.65 点** |
+
+- **复核结论**：即便按真实的 3 轮历史重算，默认模型单次对话落在 **0.58–1.52 点**、预扣 **1.09–2.51 点**，10 点试看依然可完整提问 4–8+ 次、`¥0.007/点` 单价与 88%–91% 毛利率完全成立；仅需把 M4b-D8 表注修正为「0 轮历史」或补齐 3 轮历史数据。
+
+### 三、修复引入的新问题与细节发现（N1–N5）
+
+1. **[N1 · Medium · 新引入 Bug] `server/ai/service.mjs:61` 限流 Map `recent` 淘汰条件永不成立**
+   - **证据**：`if (recent.size > 5000) for (const [k, v] of recent) if (!v.reqs.length && now() > v.coolUntil) recent.delete(k);`。由于 `v.reqs` 仅在 `throttle(key)` 被**同一个 `key` 再次调用**时才做 60 秒窗口过滤，只访问过一次的旧设备 `v.reqs` 永远保持 `length >= 1`，`!v.reqs.length` 恒为 `false`。反例脚本复现：写入 5,002 个 1 小时前空闲的桶，淘汰数 `deleted = 0`；超过 5,000 设备后不仅内存永不释放，且每次新设备都会 O(N) 空扫全表。
+   - **改法**：改为 `const t = now(); if (recent.size > 5000) for (const [k, v] of recent) if ((!v.reqs.length || t - v.reqs.at(-1) >= 60000) && t > v.coolUntil) recent.delete(k);`。
+
+2. **[N2 · Medium · 新引入配置陷阱] `MAOMAO_TRUST_PROXY` 未校验枚举值，拼错会静默采信 `X-Forwarded-For`**
+   - **证据**：`server/ai/routes.mjs:28-30` 仅判断 `trustProxy === 'cloudflare'`，其余任意非空字符串（如部署误写 `MAOMAO_TRUST_PROXY=cf` 或 `true`）都静默落入 `else` 的 `x-forwarded-for` 分支。反例脚本实测：启动 `MAOMAO_TRUST_PROXY=invalid-typo`，连续发 5 个伪造 `X-Forwarded-For` 请求到 `POST /api/ai/trial`，全部返回 `200` 绕过限频。
+   - **改法**：在 `createAiRoutes` / `createAiRuntime` 初始化时用 `invariant(['', 'cloudflare', 'xff'].includes(trustProxy), ...)` 启动即失败。
+
+3. **[N3 · Medium · 新引入 UI 交互缺陷] `maybeLow()` 在 `send()` 结束后覆写余额不足/失败/限流警告条**
+   - **证据**：S1 将 `maybeLow()`（`public/ai-chat.js:109-116`）的触发区间改为 `hold_min_milli <= b < low_milli`（约 `1.09 ≤ b < 20` 点），**所有 10 点试看用户全落在此区间**。当用户未点过「知道了」且触发服务端侧 `insufficient`（如块 4 需 2.1 点但剩 1.5 点）、`failed`、`rate_limited`、`cooldown` 或 `premium_required` 时，`sendCredits()` 刚通过 `showNotice()` 渲染出带「改用自己的 Router」或「重试」按钮的警告条，紧接着 `send()` 的 `finally`（行 195）调用 `maybeLow()`，直接用蓝色 `还剩 X 点，约够 M 次提问` 提示条**覆盖并清除了刚才的错误提示与操作按钮**！
+   - **改法**：在 `maybeLow()` 开头增加 `if (!noticeEl().hidden) return;`（当前已有提示条时不覆盖），或仅在 `msg.status === 'done'` 时触发 `maybeLow()`。
+
+4. **[N4 · Low · 文档口径]** `docs/decisions.md` M4b-D8 成本表注「历史 3 轮」与实际 0 轮计算口径不符，见第二节重算表，建议更正表注或补列 3 轮历史数字。
+
+5. **[N5 · Low · 代码打磨]**
+   - `public/ai-chat.js:254-260`：`settleRead()` 收到服务端 `d.balance_milli` 后顺手同步 `if (S.state && typeof d.balance_milli === 'number') { S.state.balance_milli = d.balance_milli; paintStatus(); }`，避免刷新对账时 `loadState()` 早于后端结算完成导致顶部余额短暂陈旧。
+   - `server/ai/routes.mjs:78-82`：建议 `if (config)` 下若 `!m`（集号不符合 `^S\d{2}E\d{2}$`）直接返回 400/403，防止未来非标准集号绕过 `decide()`。
+   - `public/ai-chat.js:22,209,218`：已不再读取的 `S.lastHold` 可清理。
