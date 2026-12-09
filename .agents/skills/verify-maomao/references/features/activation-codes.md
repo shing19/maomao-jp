@@ -1,6 +1,6 @@
 # 激活码与设备
 
-不做账号：付款后发激活码并绑定当前浏览器（HttpOnly cookie + 服务端设备记录），换设备输入激活码，设备上限与换绑频率限制，丢码用订单号找回。设计见 `docs/state-charts/activation-and-devices.md`，决策 `docs/decisions.md` D12（服务端只存哈希，找回 = 作废旧码、签发新码）、D13。
+不做账号：付款后发激活码并绑定当前浏览器（HttpOnly cookie + 服务端设备记录），换设备输入激活码，设备上限与换绑频率限制，丢码用订单号找回。设计见 `docs/state-charts/activation-and-devices.md`，决策 `docs/decisions.md` D19（服务端只存哈希，找回 = 作废旧码、签发新码）、D20。
 
 ## Sub-features
 
@@ -19,7 +19,7 @@
 
 ## 驱动与验证
 
-- 自动：`scripts/ci/paywall.test.mjs` 里【激活1…5】【找回 D12】系列，加 `backend.test.mjs`（两连接抢位）；每条状态图不变量至少一条
+- 自动：`scripts/ci/paywall.test.mjs` 里【激活1…5】【找回 D19】系列，加 `backend.test.mjs`（两连接抢位）；每条状态图不变量至少一条
 - 手工（远端预览 + 无头 Chrome，每个「浏览器」一个新 user-data-dir）：A 买到码 → B、C 输入码（第 2 集可播）→ D 输入码被拒（设备已满）→ D 用 A 的订单号找回（拿到新码，A 刷新后第 2 集重新锁上，旧码激活被拒）→ D 解绑（复制前按钮灰）
 - 必须截图：发码页、设备已满页、找回页与新码、解绑前（灰按钮）与复制后
 
@@ -33,8 +33,10 @@
 - 激活码、订单令牌、设备令牌不进日志与审计（测试检查了 stdout 与 `audit_log`）；截图和 PR 里也不要出现真实码——开发预览的码是假数据，也不要贴。
 - 数字（3 台、30 天 3 次、60 天、5/15 分钟、20/小时、10/小时、24 小时）都是配置，待 Shing 确认，别写进代码。
 - 找回不占换绑次数，也不看设备上限：它把旧码的设备全部移除。
-- 领取可重试（评审 B5）：码与首个设备令牌由订单令牌推出，首次领取后 30 分钟内同一订单令牌再取得到**同一个码**；窗口过后、码被找回换掉后不再有明文，页面要引导找回，**不要删 `jpl.order`**（它的订单号是找回的凭据）。只有 `GET /api/orders/<订单号>` 会领取，HEAD 回 405——给这个路由加任何「只读」动词前先想想会不会触发领取。
+- 领取可重试（评审 B5）：码与首个设备令牌由订单令牌推出，首次领取后 30 分钟内同一订单令牌再取得到**同一个码**；窗口过后服务端不再给出，页面要引导找回，**不要删 `jpl.order`**（它的订单号是找回的凭据）。注意 30 分钟只是服务端策略：**持有订单令牌的人可以离线推出码，令牌在找回换码前等价于激活码**——别把订单令牌写进 URL、日志、告警或截图，领取成功后前端要立即删它（D21）。只有 `GET /api/orders/<订单号>` 会领取，HEAD 回 405——给这个路由加任何「只读」动词前先想想会不会触发领取。
 - 切换激活码（评审 B2）：`activate` / 领取 / 找回三条路径都经 `retireOnSwitch`，原码没额度就保留原绑定；改任何一条都要三条一起测（`paywall.test.mjs` 的 B2 用例）。
 - 权益按订单记录（评审 B1）：`entitlement_grants` 是真相，`entitlements` 是汇总（`recomputeEntitlement`）；直接改 `entitlements` 会在下次重算时被冲掉。
 - 写接口只收同源的 `application/json`（B7）：手工 `curl` 要带 `-H 'content-type: application/json'`；浏览器之外的客户端不带 Origin 会放行。
 - 第 2 集起的字幕与知识卡走 `/api/data/s<季>/e<集>/…`，权益校验同视频；数据放 `$MAOMAO_DATA_DIR/data/`，**不要**加进 `deploy/site-files.json`。
+- 建单限频是原子预占（`limiter.reserve`，复检 N1）：check 与写入之间不能加 `await`；改 `createOrderRoute` 时保留「复用 / 被拒 / 异常就 release」。
+- 告警与日志里订单号只显示后 4 位，完整订单号用 `node server/admin.mjs audit --suffix XXXX`。

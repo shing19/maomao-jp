@@ -62,17 +62,16 @@ ssh hostinger 'cd ~/dev/maomao/m0 && git checkout -q -b <分支名> seed && git 
 ```
 ~/dev/maomao/data/
   maomao.sqlite                      # 数据库（默认路径，MAOMAO_DB 可覆盖）
-  video/s<季>/e<两位集号>/h264.mp4     # 例：video/s1/e02/h264.mp4
-  video/s<季>/e<两位集号>/hevc.mp4     # 可选；没有就只回 H.264
+  video/s<季>/e<两位集号>/hevc.mp4     # 每集只有这一份（HEVC，CRF 28）；例：video/s1/e02/hevc.mp4
 ```
 
 环境文件（只在远端、`chmod 600`、不进仓库；现在没有真实密钥，支付和模型一律 mock）：
 
 ```bash
-ssh hostinger 'umask 077; printf "MAOMAO_DATA_DIR=$HOME/dev/maomao/data\nVIDEO=$HOME/dev/maomao/data/video/s1/e01/h264.mp4\n" > ~/dev/maomao/.env.m0; chmod 600 ~/dev/maomao/.env.m0'
+ssh hostinger 'umask 077; printf "MAOMAO_DATA_DIR=$HOME/dev/maomao/data\nVIDEO=$HOME/dev/maomao/data/video/s1/e01/hevc.mp4\n" > ~/dev/maomao/.env.m0; chmod 600 ~/dev/maomao/.env.m0'
 ```
 
-以后真实密钥（XorPay、模型 API Key）也只放 `~/dev/maomao/.env.*`，不要写进命令行参数、日志、PR 或聊天。
+以后真实密钥（支付宝应用私钥与支付宝公钥、Stripe secret 与 webhook secret、模型 API Key）也只放 `~/dev/maomao/.env.*`，不要写进命令行参数、日志、PR 或聊天。
 
 ### 4. 视频与测试彩条
 
@@ -80,16 +79,19 @@ ssh hostinger 'umask 077; printf "MAOMAO_DATA_DIR=$HOME/dev/maomao/data\nVIDEO=$
 
 ```bash
 ssh hostinger 'mkdir -p ~/dev/maomao/data/video/s1/e0{1,2,3,4}'
-for n in 01 02 03; do rsync -a --partial --inplace ~/Downloads/影/$n.mp4 hostinger:dev/maomao/data/video/s1/e$n/h264.mp4; done
+# 正式视频只有 HEVC：把已压好的 hevc 文件传到 hevc.mp4（压制与上传由 #614 负责）
+rsync -a --partial --inplace <本机 HEVC 文件> hostinger:dev/maomao/data/video/s1/e01/hevc.mp4
 ```
 
-远端没有 ffmpeg，彩条在 Mac 上生成再传（10 秒，H.264 + HEVC 各一份，约 230 KB）：
+早期 M0 回归用的 `~/Downloads/影/01–03.mp4` 是 H.264，已按旧布局传成了 `h264.mp4`，**现在服务端不认它**（h264 路径 404）。这几份旧文件先留在数据目录里，由 #614 清理，不要手动删，也不要改名当 hevc 用（播放器会因为解不了而显示提示卡）。
+
+远端没有 ffmpeg，彩条在 Mac 上生成再传（10 秒 HEVC，约 130 KB）：
 
 ```bash
-D=$(mktemp -d) && scripts/gen-testbars.sh "$D" && rsync -a "$D"/h264.mp4 "$D"/hevc.mp4 hostinger:dev/maomao/data/video/s1/e04/
+D=$(mktemp -d) && scripts/gen-testbars.sh "$D" && rsync -a "$D"/hevc.mp4 hostinger:dev/maomao/data/video/s1/e04/
 ```
 
-M0 的开发数据目录里：第 1–3 集是真实视频（仅 H.264），第 4 集是彩条（H.264 + HEVC）。
+M0 的开发数据目录里：第 4 集 `e04/hevc.mp4` 是彩条（权限、Range、播放都能用它验）；第 1–3 集目前只有旧的 `h264.mp4`，等 #614 补上真实 HEVC。
 
 ## 日常循环：Mac ↔ 远端 ↔ GitHub
 
@@ -123,7 +125,7 @@ git push origin HEAD && gh pr create …
 | `node scripts/ci/check-repo.mjs`、`check-data.mjs` | ✅ | 静态检查与数据校验，与网络无关 |
 | `npm test` | ✅ | 单元 / 性质 / 契约 / 运行时 / **后端存储 / 视频权限**；新测试全程走 Unix socket，不占端口 |
 | `node scripts/ci/smoke.mjs`、`replay.mjs`、`e2e.mjs` | ❌ 待验 | 它们用 TCP 回环起服务再请求，远端会卡住直到超时。**完整 `npm run ci` 以 GitHub Actions 的 `ci-gate` 为准** |
-| 真实外部 API（XorPay、模型）的联调 | ❌ 待验 | 远端不能出站；M0 一律 mock |
+| 真实外部 API（支付宝、Stripe、模型）的联调 | ❌ 待验 | 远端不能出站；M0 一律 mock |
 
 写新测试时：要起 HTTP 服务就监听 Unix socket（见 `scripts/ci/video-access.test.mjs` 里的 `fetch` shim），不要监听 TCP 端口，这样远端和 CI 都能跑。
 
@@ -156,7 +158,7 @@ ssh -N -L 14517:/run/user/59915/maomao-m0.sock hostinger        # 前台；加 -
 curl --noproxy '*' http://127.0.0.1:14517/api/health
 ```
 
-页面里：第 1 集（`/video/01.mp4`，指向 `VIDEO`）直接播放；`/video/s1/e02/h264.mp4` 之类的付费集没有权益返回 403。要看有权益的样子，在远端发一个测试码并从页面请求激活（库里只存哈希，明文只显示这一次）：
+页面里：第 1 集（`/video/01.mp4`，指向 `VIDEO`；开发数据目录第 1 集还没有 HEVC 时，把 `VIDEO` 指到 `e04/hevc.mp4` 彩条）直接播放；`/video/s1/e02/hevc.mp4` 之类的付费集没有权益返回 403。要看有权益的样子，在远端发一个测试码并从页面请求激活（库里只存哈希，明文只显示这一次）：
 
 ```bash
 ssh hostinger 'cd ~/dev/maomao/m0 && source ~/dev/maomao/env.sh && set -a && . ~/dev/maomao/.env.m0 && set +a \
@@ -177,7 +179,7 @@ ssh hostinger 'tmux new -d -s maomao-m3-preview "cd ~/dev/maomao/m3 && scripts/d
 ssh -N -f -L 14527:/run/user/59915/maomao-m3.sock hostinger        # Mac：http://127.0.0.1:14527/
 ```
 
-`MAOMAO_PAYMENT=mock` 让付款框里多一个「模拟支付成功」按钮（进程内假 XorPay，走真实的验签入账路径）。真实 XorPay 的 `XORPAY_AID` / `XORPAY_APP_SECRET` 只放 `.env.*`，见 [payments.md](payments.md)；**生产不要设 mock**。
+`MAOMAO_PAYMENT=mock` 让结账框里有支付宝与银行卡（Stripe）两种方式，付款框里多一个「模拟支付成功」按钮（支付宝），Stripe 路径会跳到本站的假付款页 `/api/dev/stripe/<订单号>`（进程内假支付宝 / 假 Stripe，走真实的签名、验签、入账路径）。真实通道的密钥（`ALIPAY_*`、`STRIPE_*`）只放 `.env.*` 或 `*_FILE` 指向的 600 权限密钥文件，见 [payments.md](payments.md)；**生产不要设 mock**。
 
 ## 不要碰
 
@@ -208,13 +210,14 @@ M0 只在开发机上跑，不上线、不改任何宿主配置。正式上线�
 | --- | --- |
 | 推荐：Unix socket，如 `/run/maomao/web.sock`，属主 `maomao-web`，组为隧道账户所在的共享组，权限 `0660` | cloudflared 的 ingress 写 `service: unix:/run/maomao/web.sock`，**不需要**任何回环 nft 放行，也不占端口。`server.mjs`（`MAOMAO_SOCKET`）与 `deploy/server.mjs`（同名变量）都已支持 |
 | 备选：`127.0.0.1:<端口>` | 需要宿主新增 `ip daddr 127.0.0.1 tcp dport <端口> meta skuid <隧道 uid> accept`（隧道到服务）；若服务自己要连回环（本机探活）还需要对服务 uid 的放行 |
-| XorPay 支付回调 `POST /pay/xorpay/notify`（M3） | 入站，走隧道，不需要出站规则 |
+| 支付宝异步通知 `POST /pay/alipay/notify`、Stripe webhook `POST /pay/stripe/webhook`（M3） | 入站，走隧道，不需要出站规则 |
 
 **出站（我们去连谁，全部 tcp 443，服务不做 DNS）**
 
 | 外部服务（占位，待确认） | 调用位置（计划） | 进程 | 集合 / 规则 |
 | --- | --- | --- | --- |
-| XorPay `xorpay.com` | `create_checkout`（建单）、`query_order`（回调兜底查单）、`refund`（退款） | web | `maomao_xorpay` → web |
+| 支付宝开放平台 `openapi.alipay.com` | `createPayment`（precreate）、`queryOrder`（回调兜底查单）、`refund`、`cancel` | web | `maomao_alipay` → web |
+| Stripe `api.stripe.com` | `createPayment`（Checkout Session）、`queryOrder`、`refund`、`cancel` | web | `maomao_stripe` → web |
 | 阿里云百炼 新加坡 `dashscope-intl.aliyuncs.com` | M4 AI 对话上游（若默认模型走百炼） | web | `maomao_dashscope` → web |
 | DeepSeek `api.deepseek.com` | M4 AI 对话上游（deepseek-flash） | web | `maomao_deepseek` → web |
 

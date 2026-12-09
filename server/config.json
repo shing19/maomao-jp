@@ -81,8 +81,11 @@
     "queryMinIntervalSeconds": 5,
     "lateWindowDays": 7,
     "sweepEveryMinutes": 1,
-    "dormantDays": 25,
-    "dormancyCheckEveryMinutes": 60
+    "defaultMethod": "alipay_f2f",
+    "stripe": {
+      "currency": "cny",
+      "cnyPerUsd": 7.2
+    }
   },
   "claimReplayMinutes": 30
 }

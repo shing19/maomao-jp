@@ -187,7 +187,7 @@
     audit(db, { action: 'recover', outcome: r.status, orderNo: r.status === 'not_found' ? null : orderNo, ... });
     ```
     用户若输入容错字符（如 `O`/`I`/`L`），`recoverByOrder` 内部经 `normalizeCode` 转成 `0`/`1` 并找到订单，但 `audit_log.order_no` 写入了**未规范化的原串**，后续按规范订单号查询审计会漏掉该记录。
-  - 另外，IP 超限被拒（`server/api.mjs:117`）直接返回 429，未记入 `audit_log`（与 D12「全程记审计日志」略有偏差）。
+  - 另外，IP 超限被拒（`server/api.mjs:117`）直接返回 429，未记入 `audit_log`（与 D19「全程记审计日志」略有偏差）。
 - **严重程度**：**P1（阻塞合并）**
 - **改法**：
   1. `recover_ok` 冷却同时按 `code_id` 键控（`limiter.keyOf('recover_code:' + c.id)`），杜绝同码多单交替绕过冷却，并保持 `rate_events.key` 全表哈希化；
@@ -289,7 +289,7 @@
   - `server/api.mjs:24`：`cookieNamed` 正则 `(?:^|;\s*)${name}=([A-Za-z0-9_-]{1,64})` 未锚定结尾 `(?=$|;)`。
   - `server/payments/xorpay.mjs:80, 87, 112, 118`：`expires_in` 未校验 `Number.isFinite(n) && n > 0`（非法值导致 `iso(NaN)` 抛异常）；`this.aid`、`providerRef` 拼入 URL 路径未用 `encodeURIComponent`；`queryOrder` 与 `refund` 未检查 `this.configured` 与 `currency === 'cny'`。
   - `docs/state-charts/content-access.md` 不变量 1 要求付费集字幕和知识卡同样返回 403，后续 M1 批产切勿将第 2+ 集数据加入 `deploy/site-files.json`。
-  - 文档漂移：`docs/state-charts/activation-and-devices.md:11` 仍写设备令牌「写 HttpOnly cookie，同时镜像到 localStorage」（实际 HttpOnly cookie 无法镜像，仅激活码明文副本存 localStorage）；`docs/decisions.md:15` D2 仍写「同订单号每天错 5 次锁 24 小时」（D12 已改为每订单成功冷却 24 小时）。
+  - 文档漂移：`docs/state-charts/activation-and-devices.md:11` 仍写设备令牌「写 HttpOnly cookie，同时镜像到 localStorage」（实际 HttpOnly cookie 无法镜像，仅激活码明文副本存 localStorage）；`docs/decisions.md:15` D2 仍写「同订单号每天错 5 次锁 24 小时」（D19 已改为每订单成功冷却 24 小时）。
 - **严重程度**：**P2（建议修）**
 - **改法**：`readBody` 改用 `Buffer[]` 按字节计数并在返回 413 前 `res.end()`；`cookieNamed` 加结尾锚定；补齐 `xorpay.mjs` 参数与有限数校验；同步修正两处文档表述。
 
@@ -319,11 +319,11 @@
 | 编号 | 结论 | 证据 |
 | --- | --- | --- |
 | **B1** 退一单撤销另一单的季 | **已修** | `entitlement_grants` 按订单一行，`recomputeEntitlement` 只看未退款的 grant，`refundOrder` 只置本单 grant 为 refunded 再重算（`store.mjs:121-130、186-200`）。反例测试【B1 全排列】：单季 A、同季重复单 B、通票 C 三单，**6 种退款顺序 × 每步** 检查第 1 季（有任何一单在就可看，`/api/me` 与视频一致）、第 2 季（只来自通票 C，随 C 退而撤销）；全退才 403。迁移 003 把旧 `entitlements.order_id` 回填成 grant。 |
-| **B2** 三条切换码路径受换绑配额约束 | **已修** | `activate`、`claimOrder`、`recoverByOrder` 三处都调 `retireOnSwitch`（`store.mjs:70-73`）：原码 `rebindUsage.left > 0` 才释放（记一次 `self`），额度用完则保留原绑定占着位。我追了每条路径：`activate` 的 full / limited 提前返回发生在 retire 之前，失败不扣额度；找回时同码设备已被先全部移除，`liveDevice` 为空，是空操作；领取回放分支不换绑也不腾位。唯一「不计额度」的释放是 `recovery` / `stale`，是设计（D12、60 天）。开发者的测试【B2】三条路径各有断言（我读过，不是空断言）。 |
+| **B2** 三条切换码路径受换绑配额约束 | **已修** | `activate`、`claimOrder`、`recoverByOrder` 三处都调 `retireOnSwitch`（`store.mjs:70-73`）：原码 `rebindUsage.left > 0` 才释放（记一次 `self`），额度用完则保留原绑定占着位。我追了每条路径：`activate` 的 full / limited 提前返回发生在 retire 之前，失败不扣额度；找回时同码设备已被先全部移除，`liveDevice` 为空，是空操作；领取回放分支不换绑也不腾位。唯一「不计额度」的释放是 `recovery` / `stale`，是设计（D19、60 天）。开发者的测试【B2】三条路径各有断言（我读过，不是空断言）。 |
 | **B3** 退款不会重复 | **已修** | `payment_events(order_no, kind)` 唯一占位，与「是否已有占位」在同一个 `BEGIN IMMEDIATE` 里；`xorpay.mjs` 检查 `res.ok`（网关非 2xx → NETWORK → `unknown` 锁住）；通道返回非 ok 才删占位可重试；`succeeded` 但本站没写成时再跑只补站内状态。反例测试【B3 并发】：同一进程 `Promise.all` 两个 `refund`，通道只收到 **1** 次退款请求，另一个得到 `locked`。残留见 N4（P3）。 |
 | **B4** 畸形签名 400 | **已修** | 先转 Buffer 比字节长度并要求 32 位十六进制（`xorpay.mjs`）。反例测试【B4 变体】：`'😀'×16`、`'中'×32`、尾部零宽字符、`z×32`、`\0×32`、`%×32`、**重复 `sign` 字段**（后者生效）全部 400；大写合法十六进制仍 200（宽容）。超长（>8 KiB）请求体回 413，不是 500。 |
 | **B5** 领取 | **已修（设计可接受，有边界说明，见 4.2）** | HEAD 回 405、只有 GET 领取（`api.mjs`）；码与设备令牌由订单令牌 HMAC 推出；窗口 `now - claimed_at <= 30 分钟`，边界测试：恰好 30:00 内含，30:00.001 起不给；找回后（`rotated_at`）、设备已移除后不再推出；区分 `attached` / `alreadyClaimed`；前端只在 404 才删订单、断网什么都不删。 |
-| **B6** 告警 | **已修** | 休眠检查改为每小时一次（`sweepTick` + `state.running` 防重入），同一告警 24 小时只通知一次（`notified_at`），坏日期校验为合法日历日且不崩，入账立即解除休眠告警；告警出口：日志 `ops_alert` + `admin.mjs alerts` + `MAOMAO_ALERT_WEBHOOK` 占位。注意：生产**仍然没有真实告警出口**，要上线前决定（开发者已在 D14 与 docs 里写明，不是遗漏）。 |
+| **B6** 告警 | **已修** | 休眠检查改为每小时一次（`sweepTick` + `state.running` 防重入），同一告警 24 小时只通知一次（`notified_at`），坏日期校验为合法日历日且不崩，入账立即解除休眠告警；告警出口：日志 `ops_alert` + `admin.mjs alerts` + `MAOMAO_ALERT_WEBHOOK` 占位。注意：生产**仍然没有真实告警出口**，要上线前决定（开发者已在 D21 与 docs 里写明，不是遗漏）。 |
 | **B7** CSRF / 限频 / 响应头 | **部分修 → 见 N1** | CSRF 部分**已修**：所有 `POST /api/*` 要求 `application/json`（415）与同源 `Origin`（403）；变体测试【B7 变体】：`Origin` 为 `https://maomao.example.evil.com`、`null`、子域、`Sec-Fetch-Site: same-site`、`text/plain`、`application/json-patch+json`、`/abandon`、`/api/dev/mock-pay` 全部被拒，同源通过。`server.mjs` 的安全头已加。**限频部分有缺陷**：`/api/unbind` 的失败限频有效；`/api/orders` 的每 IP 限频先 `check`、`await` 通道下单、**再 `record`**，并发请求全部通过检查（N1）。 |
 | **B8** 找回冷却按 code_id | **已修** | `coolKey = keyOf('recover_code:' + c.id)`，事务内先查后写；审计 `order_no` 取规范化值；IP 超限也记审计。开发者测试覆盖同码两单交替找回。 |
 | **R1** 测试质量 | **已修** | 真并发 8 进程（变异验证：`tx()` 去掉事务会变红）；`e2e-paywall.mjs` 已进 CI（CI 结果见 4.5）；`admin refund` 各分支、B1–B8 各有测试。 |
@@ -342,13 +342,13 @@
 
 **Q4 畸形签名 400？** 是（B4 变体测试）。
 
-**Q5 B5 新设计安全吗？窗口内订单令牌泄露的后果？** 总体**可接受**，但 D14 的描述需要更精确（P3-1）。分析：
+**Q5 B5 新设计安全吗？窗口内订单令牌泄露的后果？** 总体**可接受**，但 D21 的描述需要更精确（P3-1）。分析：
 - 持有 `订单号 + 订单令牌` 的人，窗口内（首次领取后 30 分钟）可以拿到**明文码 + 和受害者同一个设备令牌**（测试【B5 泄露】：窃取方浏览器拿到的 cookie 与受害者相同，共用同一个设备行，不占新位，能看付费集）。受害者不会察觉（码没变）。
 - 窗口只是**服务端的拒绝策略，不是密码学边界**：码 = HMAC(订单令牌, 订单号)，任何持有令牌的人在窗口外照样能离线算出同一个码，并用 `/api/activate` 激活（占一个新设备位）。测试同样断言了这一点。所以「窗口过后只能走订单号找回」只对**没有令牌的人**成立；对令牌持有者，令牌等价于激活码，直到找回换码（`rotated_at` 之后推出的码不再匹配库里的哈希）。
-- 这不比既有的 D12 更糟：持有订单号的人本来就能 `POST /api/recover`，拿到新码、踢掉所有设备。差别是：找回有 IP / 冷却限频且会让受害者的旧码失效（受害者能发现），而令牌推导是**静默的、无限频的**。令牌是 128 位随机数，没法在线猜。
+- 这不比既有的 D19 更糟：持有订单号的人本来就能 `POST /api/recover`，拿到新码、踢掉所有设备。差别是：找回有 IP / 冷却限频且会让受害者的旧码失效（受害者能发现），而令牌推导是**静默的、无限频的**。令牌是 128 位随机数，没法在线猜。
 - 令牌的暴露面：`jpl.order`（localStorage）在领取成功后立即删除；`alreadyClaimed` 无码副本时保留到下次启动（`done: true`，下次 `boot` 删除）；令牌走请求头 `X-Order-Token`，不进 URL、不进日志（`reqFields` 不含头）。CSP `script-src 'self'` 挡住注入脚本读 localStorage。
 - 另一个副作用：设备令牌也由订单令牌推出，所以 `HttpOnly` cookie 对「能读到 `jpl.order` 的 XSS」不再是屏障（和明文码 `jpl.code` 镜像本来就在 localStorage 里是同一等级）。
-- **建议（可选，非阻塞）**：HMAC 的密钥里掺一个服务端 pepper（`HMAC(pepper‖token)`），窗口就成了真边界、令牌泄露在窗口外不再等于码泄露；代价是服务端要保管一个密钥且轮换会让窗口内的重取失效，与 D14「服务端不保存任何密钥」的取舍相反，所以留给 Shing 决定。不做的话，把 D14 的「窗口过后不再推出」改成「窗口过后服务端不再给出；令牌持有者可离线推出，令牌等同于激活码，领取成功后前端即删」即可。
+- **建议（可选，非阻塞）**：HMAC 的密钥里掺一个服务端 pepper（`HMAC(pepper‖token)`），窗口就成了真边界、令牌泄露在窗口外不再等于码泄露；代价是服务端要保管一个密钥且轮换会让窗口内的重取失效，与 D21「服务端不保存任何密钥」的取舍相反，所以留给 Shing 决定。不做的话，把 D21 的「窗口过后不再推出」改成「窗口过后服务端不再给出；令牌持有者可离线推出，令牌等同于激活码，领取成功后前端即删」即可。
 
 **Q6 CSRF 与限流？** CSRF 已修（B7 变体测试）；限流：激活失败、解绑失败、找回有效；**建单限频有并发绕过（N1）**。
 
@@ -365,12 +365,12 @@
 - **严重程度**：P1（单 IP 一分钟内能造出任意多笔 XorPay 订单与 orders 行，XorPay 侧还会产生订单与可能的限流 / 风控）。修法很小，建议合并前修。
 
 #### P3 级观察（可合并后跟进）
-- **P3-1** D14 / `store.mjs` 注释对「窗口」的描述过强，见 Q5。
+- **P3-1** D21 / `store.mjs` 注释对「窗口」的描述过强，见 Q5。
 - **P3-2** `unbind` 的 `limited`（换绑额度用完）与 `activate` 的 `rebind_limited` 每次请求都写一行 `audit_log` 且不计入任何限频；已持有有效设备 cookie 与码的用户（或其 cookie 被盗者）可以无限制地刷这两个接口把审计表写大。B7 里「只记失败」只对 `invalid` 成立。建议这两种结果也计入 `unbind_fail_ip` / `act_fail_ip`，或审计合并去重。
 - **P3-3** 回放会重设 cookie：窗口内某个旧标签页的轮询重取，会把浏览器的 `maomao_device` 改回首个设备的令牌（设备仍在线时）——用户若刚用别的码激活并且原绑定因额度用完被保留，会被悄悄切回原码。窗口只有 30 分钟，影响小。可在回放时若请求已带有效的、属于别的码的 cookie 就不再下发设备令牌。
-- **P3-4** 告警正文含订单号（`payment_anomaly`、`duplicate_season_payment`），会进 stdout 日志 `ops_alert` 并经 `MAOMAO_ALERT_WEBHOOK` 发往第三方；订单号是 D12 的找回凭据。建议告警里只放订单号的后 4 位，完整号用 `admin.mjs alerts` 查。
+- **P3-4** 告警正文含订单号（`payment_anomaly`、`duplicate_season_payment`），会进 stdout 日志 `ops_alert` 并经 `MAOMAO_ALERT_WEBHOOK` 发往第三方；订单号是 D19 的找回凭据。建议告警里只放订单号的后 4 位，完整号用 `admin.mjs alerts` 查。
 - **P3-5** 退款：通道返回 HTTP 200 但 `status` 非 ok（例如 `alipay_api_error`）被当作「明确失败，删占位可重试」。XorPay 文档对该码是否可能已部分处理没有明说；保守做法是只把 `order_error`、`price_error`、`sign_error` 视为明确失败，其余与网络错误同样锁住。
-- **P3-6** `deploy/server.mjs`（公网包）的 CSP 还没加 `img-src https://xorpay.com`，开发者已在 D14 / `docs/payments.md` 写明「上线时同步」，上线检查单别漏。
+- **P3-6** `deploy/server.mjs`（公网包）的 CSP 还没加 `img-src https://xorpay.com`，开发者已在 D21 / `docs/payments.md` 写明「上线时同步」，上线检查单别漏。
 
 ### 4.4 复检执行记录
 1. `npm test`（修复提交）：169/169 通过；加入复检测试后 177 条：176 通过、0 失败、1 todo（N1）。

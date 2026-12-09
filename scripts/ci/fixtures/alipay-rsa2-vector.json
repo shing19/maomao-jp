@@ -1,0 +1,26 @@
+{
+ "_note": "openssl 生成的 RSA2（SHA256withRSA PKCS#1 v1.5）样例：测试密钥对只在生成时用过，仓库里只有公钥",
+ "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA14FDFzL6eqbd0MSfsX80\nGrL4zP8f1CGCAtH4KBKd7E18nBSJqioJGBp5O+atDXVdXXDvNtrw0LaurpB0U2/v\nNW7X2kz3qbCq5dT6Qw4AbWKlM9d+WQU5kpeEdMTB7XUAvRlCT+oW/4zHwEyaNPUm\nZ7e2BG5RWQDJ8thEKFuADlIUwnZV8KaMxPGngrfx11tWEmunFY7OzL9n98cq7j/G\nJ/fcMKQg9Ku3l5mvKpZCoFev4AgM1/hnE5+tpYVbJoMPmhvifMjedxI1Qmee20D3\n5H8bjENscST8oN99cbCooBohToeQDuFO78N+ZcChV70Izf7DXgtNv9RUw0lwVG7t\nlQIDAQAB\n-----END PUBLIC KEY-----\n",
+ "canonical": "app_id=2021000000000001&buyer_id=2088000000000001&charset=utf-8&fund_bill_list=[{\"amount\":\"18.00\",\"fundChannel\":\"ALIPAYACCOUNT\"}]&gmt_payment=2026-12-09 12:00:00&notify_id=2026120900222120000000001&notify_time=2026-12-09 12:00:00&notify_type=trade_status_sync&out_trade_no=0E2MJ0MH2QGS&receipt_amount=18.00&seller_id=2088000000000002&subject=猫猫陪你学日语 第一季&total_amount=18.00&trade_no=2026120922001400000000000001&trade_status=TRADE_SUCCESS&version=1.0",
+ "params": {
+  "notify_time": "2026-12-09 12:00:00",
+  "notify_type": "trade_status_sync",
+  "notify_id": "2026120900222120000000001",
+  "app_id": "2021000000000001",
+  "charset": "utf-8",
+  "version": "1.0",
+  "sign_type": "RSA2",
+  "trade_no": "2026120922001400000000000001",
+  "out_trade_no": "0E2MJ0MH2QGS",
+  "buyer_id": "2088000000000001",
+  "seller_id": "2088000000000002",
+  "trade_status": "TRADE_SUCCESS",
+  "total_amount": "18.00",
+  "receipt_amount": "18.00",
+  "subject": "猫猫陪你学日语 第一季",
+  "gmt_payment": "2026-12-09 12:00:00",
+  "fund_bill_list": "[{\"amount\":\"18.00\",\"fundChannel\":\"ALIPAYACCOUNT\"}]",
+  "empty_field": "",
+  "sign": "DVJCM83et8h1SioF3HbcPM0r34IwFSqL498cf5iPbzqKWcvSohBb+Bvmyv0gPjpTAh7ju0SPniMrp+PVxkTHOEwH1UDGTiEGK8+cYFrXv+wKucwy9KqqebTG26yWNZ3T50vPifu6vhzlQ17pufxG54jRJ18K6eUnpYw+jZwj6RftnQ+VSi1fkBW1j0mq+MsHZkJMunptvhRLX3JF4kI7J1UHfO813d4TJH5eYt0qYDe2X93rn0zgORS7a6gBAmCakVF0xMhX2oO/BwoeMoUMtvU4jKam5um09HkXN+/bvrZU1CpQl+0Yw7kgwj+fo8dpne1ioVLH/+8PN1aF5rzQ5Q=="
+ }
+}

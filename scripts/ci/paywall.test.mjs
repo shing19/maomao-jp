@@ -1,6 +1,6 @@
 // 付费墙端到端（HTTP，Unix socket）：购买 → 回调 / 补单 → 领取 → 激活码与设备 → 换绑 → 找回 → 退款。
-// 每条测试名里的【…】是 docs/state-charts/ 里对应的不变量编号：激活码与设备 = 激活N，内容访问 = 内容N，D12 = 找回。
-// 支付全程用进程内假 XorPay（mock 通道），回调走真实的验签与入账路径；时间由 clock 控制，限频与冷却不用真的等。
+// 每条测试名里的【…】是 docs/state-charts/ 里对应的不变量编号：激活码与设备 = 激活N，内容访问 = 内容N，D19 = 找回。
+// 支付全程用进程内假支付宝与假 Stripe（mock 通道），回调走真实的验签与入账路径；时间由 clock 控制，限频与冷却不用真的等。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -20,17 +20,17 @@ import { refund as adminRefund } from '../../server/admin.mjs';
 
 const T0 = Date.parse('2026-12-09T08:00:00Z'), DAY = 86400_000, MIN = 60_000;
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
-const ep = (s, e) => `/video/s${s}/e${String(e).padStart(2, '0')}/h264.mp4`;
+const ep = (s, e) => `/video/s${s}/e${String(e).padStart(2, '0')}/hevc.mp4`;
 const cfg = (patch = {}) => ({ ...loadConfig(), seasons: [{ id: 1, status: 'live', episodes: 3 }, { id: 2, status: 'soon', episodes: 0 }, { id: 3, status: 'soon', episodes: 0 }], ...patch });
 
 // 一个「浏览器」：自己的 cookie 罐、自己的 IP、自己的订单令牌（对应页面 localStorage 里的 jpl.order）
 class Browser {
   constructor(app, ip = '10.0.0.1') { this.app = app; this.ip = ip; this.jar = new Map(); this.order = null; }
   get device() { return this.jar.get('maomao_device'); }
-  async req(method, p, { json, form, headers = {} } = {}) {
+  async req(method, p, { json, form, rawBody, headers = {} } = {}) {
     const cookie = [...this.jar].map(([k, v]) => `${k}=${v}`).join('; ');
-    const body = json !== undefined ? JSON.stringify(json) : form ? new URLSearchParams(form).toString() : undefined;
-    const r = await fetch(this.app.base + p, { method, body, headers: { 'user-agent': UA, 'cf-connecting-ip': this.ip, ...(cookie && { cookie }), ...(form ? { 'content-type': 'application/x-www-form-urlencoded' } : method === 'POST' ? { 'content-type': 'application/json' } : {}), ...headers } });
+    const body = rawBody !== undefined ? rawBody : json !== undefined ? JSON.stringify(json) : form ? new URLSearchParams(form).toString() : undefined;
+    const r = await fetch(this.app.base + p, { method, body, headers: { 'user-agent': UA, 'cf-connecting-ip': this.ip, ...(cookie && { cookie }), ...(form ? { 'content-type': 'application/x-www-form-urlencoded' } : method === 'POST' && rawBody === undefined ? { 'content-type': 'application/json' } : {}), ...headers } });
     for (const c of r.headers.getSetCookie()) { const [kv, ...attrs] = c.split('; '); const [k, v] = [kv.slice(0, kv.indexOf('=')), kv.slice(kv.indexOf('=') + 1)]; if (attrs.includes('Max-Age=0')) this.jar.delete(k); else this.jar.set(k, v); }
     const text = Buffer.from(await r.arrayBuffer()).toString();
     let j = null; try { j = JSON.parse(text); } catch { /* 不是 JSON */ }
@@ -47,7 +47,7 @@ class Browser {
     return r;
   }
   poll(order = this.order) { return this.req('GET', `/api/orders/${order.orderNo}`, { headers: { 'x-order-token': order.token } }); }
-  // 买家在支付宝付款，XorPay 把回调打到我们这里（deliver=false 模拟回调丢失）
+  // 买家在支付宝付款，支付宝把异步通知打到我们这里（deliver=false 模拟回调丢失）
   async pay(order = this.order, { deliver = true } = {}) { const form = this.app.pay.fake.pay(order.orderNo); return deliver ? this.app.notify(form) : form; }
   // 下单 → 付款 → 回调 → 轮询领取，返回首次领取的响应
   async buy(body = { plan: 'season', season: 1 }) { const c = await this.checkout(body); assert.equal(c.status, 200, c.text); await this.pay(); const p = await this.poll(); assert.equal(p.json.status, 'claimed', p.text); this.order = null; return { ...p, orderNo: c.json.orderNo }; }
@@ -55,15 +55,16 @@ class Browser {
 
 async function boot({ config = cfg(), mode = 'mock', start = T0 } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maomao-pw-'));
-  for (let e = 1; e <= 3; e++) { const f = videoPath(dir, 1, e, 'h264'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.alloc(2000, e)); }
+  for (let e = 1; e <= 3; e++) { const f = videoPath(dir, 1, e, 'hevc'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.alloc(2000, e)); }
   const db = openDb(':memory:'); migrate(db);
   const clock = { t: start, now() { return this.t; } };
-  const pay = paymentFromEnv({ MAOMAO_PAYMENT: mode });
+  const pay = paymentFromEnv({ MAOMAO_PAYMENT: mode }, { now: () => clock.t });
   const alerts = [];
   const api = createApi({ db, config, dataDir: dir, pay, clock: () => clock.t, trustProxy: true, publicUrl: 'https://maomao.example', onAlert: (a) => alerts.push(a) });
   const { srv, base } = await listen((req, res) => { if (!api.handle(req, res)) { res.writeHead(404); res.end('static'); } });
   const app = { db, api, pay, clock, base, config, alerts, dir, close: () => { srv.close(); db.close(); } };
-  app.notify = (form, headers = {}) => new Browser(app, '203.0.113.9').req('POST', '/pay/xorpay/notify', { form, headers });
+  app.notify = (form, headers = {}) => new Browser(app, '203.0.113.9').req('POST', '/pay/alipay/notify', { form, headers });
+  app.notifyStripe = (msg, headers = {}) => new Browser(app, '203.0.113.10').req('POST', '/pay/stripe/webhook', { rawBody: msg.body, headers: { ...msg.headers, ...headers } });
   app.browser = (ip) => new Browser(app, ip);
   return app;
 }
@@ -77,7 +78,7 @@ test('【内容1 / 激活1】买单季：建单 → 回调 → 轮询领取，�
   const c = await b.checkout({ plan: 'season', season: 1 });
   assert.equal(c.status, 200);
   assert.match(c.json.orderNo, /^[0-9A-HJKMNP-TV-Z]{12}$/);
-  assert.equal(c.json.amountCents, 1800); assert.match(c.json.qr, /^https:\/\/qr\.alipay\.com\//); assert.match(c.json.h5.scheme, /^alipays:\/\//); assert.match(c.json.qrImage, /^\/api\/dev\/qr\//);
+  assert.deepEqual([c.json.amountCents, c.json.currency, c.json.method], [1800, 'cny', 'alipay_f2f'], '默认支付宝'); assert.match(c.json.qr, /^https:\/\/qr\.alipay\.com\//); assert.match(c.json.h5.scheme, /^alipays:\/\//); assert.equal(c.json.redirectUrl, null);
   assert.equal((await b.poll()).json.status, 'pending');
   assert.equal(await b.video(1, 2), 403, '回调之前仍然 403');
   assert.equal((await b.pay()).status, 200);
@@ -120,9 +121,9 @@ test('【激活1】回调丢失：页面轮询触发 query_order 补单，结果
   const b = app.browser();
   const c = await b.checkout({ plan: 'season', season: 1 });
   assert.equal((await b.poll()).json.status, 'pending');
-  const queries = () => app.pay.fake.calls('/api/query2/').length;
+  const queries = () => app.pay.fake.calls('alipay.trade.query').length;
   assert.equal(queries(), 1, '第一次轮询查了一次单');
-  await b.poll(); assert.equal(queries(), 1, '5 秒内再轮询不重复打扰 XorPay');
+  await b.poll(); assert.equal(queries(), 1, '5 秒内再轮询不重复打扰支付宝');
   const form = await b.pay(undefined, { deliver: false });   // 付了钱，但回调没送到
   app.clock.t += 6_000;
   const p = await b.poll();
@@ -137,7 +138,7 @@ test('【激活1】回调丢失：页面轮询触发 query_order 补单，结果
 test('【激活1】没人轮询时服务端自己补单：创建后 30 分钟内每分钟查一次，之后 24 小时内每小时一次；超过 24 小时不再查', withApp({}, async (app) => {
   const b = app.browser();
   await b.checkout({ plan: 'season', season: 1 });
-  const queries = () => app.pay.fake.calls('/api/query2/').length;
+  const queries = () => app.pay.fake.calls('alipay.trade.query').length;
   assert.equal((await app.api.sweep()).checked, 1); assert.equal(queries(), 1);
   assert.equal((await app.api.sweep()).checked, 0, '同一分钟不重复查');
   app.clock.t += MIN; assert.equal((await app.api.sweep()).checked, 1);
@@ -158,30 +159,34 @@ test('回调安全：验签失败 400 不入账；金额不符 200 但不发放�
   const b = app.browser();
   const c = await b.checkout({ plan: 'season', season: 1 });
   const good = app.pay.fake.pay(c.json.orderNo);
-  assert.deepEqual([(await app.notify({ ...good, sign: '0'.repeat(32) })).status, (await app.notify({ ...good, pay_price: '0.01' })).status, (await app.notify({ ...good, aoid: '' })).status], [400, 400, 400]);
+  assert.deepEqual([(await app.notify({ ...good, sign: 'A'.repeat(344) })).status, (await app.notify({ ...good, total_amount: '0.01' })).status, (await app.notify({ ...good, sign: '' })).status, (await app.notify({ ...good, sign_type: 'RSA' })).status], [400, 400, 400, 400]);
   assert.equal(n(app.db, "SELECT COUNT(*) n FROM orders WHERE status != 'created'"), 0);
-  // 验签通过但金额不一致（用对的密钥给 0.01 元签名）
-  const cheap = app.pay.fake.notifyForm(c.json.orderNo, { payPrice: '0.01' });
-  assert.equal((await app.notify(cheap)).status, 200, '应答成功：不能让通道无限重试');
+  // 验签通过但金额不一致（用支付宝的密钥给 0.01 元签名）
+  const cheap = app.pay.fake.notifyForm(c.json.orderNo, { totalAmount: '0.01' });
+  assert.equal((await app.notify(cheap)).status, 200, '应答 success：不能让通道无限重试');
   assert.equal(n(app.db, "SELECT COUNT(*) n FROM orders WHERE status != 'created'"), 0, '金额不符：不发放');
   assert.equal(n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE action = 'notify' AND outcome = 'amount_mismatch'"), 1);
   assert.ok(activeAlerts(app.db).some((a) => a.kind === 'payment_anomaly')); assert.ok(app.alerts.length >= 1);
+  // 别的商户的真实通知（签名正确、app_id / seller_id 不是我们的）：400，记审计，告警
+  assert.equal((await app.notify(app.pay.fake.notifyForm(c.json.orderNo, { appId: '2021999999999999' }))).status, 400);
+  assert.equal((await app.notify(app.pay.fake.notifyForm(c.json.orderNo, { sellerId: '2088999999999999' }))).status, 400);
+  assert.equal(n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE outcome IN ('app_id_mismatch', 'seller_id_mismatch')"), 2);
   // 未知订单
-  app.pay.fake.orders.set('ZZZZZZZZZZZZ', { keyed: 'k', aoid: 'aoidX', price: '18.00', more: '', paid: true, refunded: 0 });
+  app.pay.fake.orders.set('ZZZZZZZZZZZZ', { total_amount: '18.00', subject: 'x', tradeNo: 'T-ZZ', paid: true, closed: false, refunded: 0, refundReqs: new Map() });
   assert.equal((await app.notify(app.pay.fake.notifyForm('ZZZZZZZZZZZZ'))).status, 200);
   assert.equal(n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE outcome = 'unknown_order'"), 1);
   // 之后正确的回调仍然生效
   assert.equal((await app.notify(good)).status, 200);
   assert.equal((await b.poll()).json.status, 'claimed');
-  // 没配通道（默认）：回调 503、建单 503、不存在模拟付款入口
+  // 没配通道（默认）：回调路由不存在、建单 503、不存在模拟付款入口
   const off = await boot({ mode: 'off' });
   try {
     const ob = off.browser();
-    assert.equal((await off.notify(good)).status, 503);
+    assert.equal((await off.notify(good)).status, 404);
     assert.equal((await ob.checkout({ plan: 'season', season: 1 })).status, 503);
     assert.equal((await ob.req('POST', '/api/dev/mock-pay', { json: { order_no: 'X' } })).status, 404);
-    assert.equal((await ob.req('GET', '/api/dev/qr/ABCDEFGHJKMN.svg')).status, 404);
-    assert.deepEqual((await ob.req('GET', '/api/catalog')).json.payment, { enabled: false, mock: false });
+    assert.equal((await ob.req('GET', '/api/dev/stripe/ABCDEFGHJKMN')).status, 404);
+    assert.deepEqual((await ob.req('GET', '/api/catalog')).json.payment, { enabled: false, mock: false, default: null, methods: [] });
   } finally { off.close(); }
 }));
 
@@ -265,7 +270,7 @@ test('【内容3】预付的季上线后无需任何操作就能看：配置里�
     await b.buy({ plan: 'pass' });
     assert.equal(await b.video(2, 2), 404, '第 2 季未上线：没有这个视频，不是 403 也不是 206');
     config.seasons[1] = { id: 2, status: 'live', episodes: 3 };
-    const f = videoPath(app.dir, 2, 2, 'h264'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.alloc(2000, 7));
+    const f = videoPath(app.dir, 2, 2, 'hevc'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.alloc(2000, 7));
     assert.equal(await b.video(2, 2), 206, '上线当天：已预付的用户不需要任何操作');
     assert.equal(await app.browser('10.20.0.1').video(2, 2), 403, '没买的人：403');
     assert.equal(await b.video(3, 2), 404, '第 3 季还没上线');
@@ -477,9 +482,9 @@ test('【B2】这台浏览器原来绑着别的码，再输入另一个码：原
   assert.equal(n(app.db, "SELECT COUNT(*) n FROM devices WHERE code_id = 1 AND removed_reason = 'self'"), 1, '并计入原码的换绑');
 }));
 
-// ---------- 订单号找回（D12） ----------
+// ---------- 订单号找回（D19） ----------
 
-test('【找回 D12】订单号找回：作废旧码、签发新码并绑定当前设备；旧码和旧设备立刻失效；权益与点数保留；库里仍然没有明文；记审计', withApp({}, async (app) => {
+test('【找回 D19】订单号找回：作废旧码、签发新码并绑定当前设备；旧码和旧设备立刻失效；权益与点数保留；库里仍然没有明文；记审计', withApp({}, async (app) => {
   const owner = app.browser('10.9.0.1');
   const bought = await owner.buy();
   const oldCode = bought.json.code;
@@ -507,7 +512,7 @@ test('【找回 D12】订单号找回：作废旧码、签发新码并绑定当�
   assert.equal((await lost.me()).rebind.used, 0);
 }));
 
-test('【找回 D12】付款后还没领取（关了页面、清了缓存）也能用订单号找回；订单随后是已领取', withApp({}, async (app) => {
+test('【找回 D19】付款后还没领取（关了页面、清了缓存）也能用订单号找回；订单随后是已领取', withApp({}, async (app) => {
   const b = app.browser('10.10.0.1');
   const c = await b.checkout({ plan: 'season', season: 1 }); await b.pay();
   const fresh = app.browser('10.10.0.2');
@@ -519,7 +524,7 @@ test('【找回 D12】付款后还没领取（关了页面、清了缓存）也�
   assert.equal(n(app.db, 'SELECT COUNT(*) n FROM codes'), 1);
 }));
 
-test('【找回 D12】限频：每订单 24 小时成功 1 次（第 2 次被拒且不改码）；每 IP 每小时 10 次；未付款 / 不存在 / 已退款的订单回答完全相同', withApp({}, async (app) => {
+test('【找回 D19】限频：每订单 24 小时成功 1 次（第 2 次被拒且不改码）；每 IP 每小时 10 次；未付款 / 不存在 / 已退款的订单回答完全相同', withApp({}, async (app) => {
   const owner = app.browser('10.11.0.1');
   const bought = await owner.buy();
   const first = app.browser('10.11.0.2');
@@ -542,7 +547,7 @@ test('【找回 D12】限频：每订单 24 小时成功 1 次（第 2 次被拒
   assert.ok(bodies.every((b) => b[0] === 404 && b[1] === bodies[0][1]), JSON.stringify(bodies));
 }));
 
-test('【找回 D12】同一 IP 每小时最多 10 次找回尝试（无论对错）；超限期间继续提交不延长；一小时后恢复', withApp({}, async (app) => {
+test('【找回 D19】同一 IP 每小时最多 10 次找回尝试（无论对错）；超限期间继续提交不延长；一小时后恢复', withApp({}, async (app) => {
   const bought = await app.browser('10.12.0.1').buy();
   const att = app.browser('10.12.9.9');
   for (let i = 0; i < 10; i++) assert.equal((await att.recover('ABCDEFGHJKM' + 'ABCDEFGHJKMNPQRSTVWXYZ'[i])).status, 404);
@@ -571,13 +576,13 @@ test('审计日志只追加（触发器拒绝 UPDATE / DELETE）；日志与响�
     assert.throws(() => app.db.prepare('DELETE FROM audit_log').run(), /append-only/);
     const out = lines.join('');
     for (const secret of [plain(bought.json.code), bought.json.code, b.device ?? '~']) assert.ok(!out.includes(secret));
-    assert.ok(!out.includes('xorpay_mock_secret'));
+    assert.ok(!out.includes('PRIVATE KEY') && !out.includes('whsec_'));
   } finally { process.stdout.write = orig; app.close(); }
 });
 
 test('/api/catalog 暴露价目（来自配置）与支付开关；模拟付款入口只在 mock 模式存在，且只接受已创建的订单', withApp({}, async (app) => {
   const cat = (await app.browser().req('GET', '/api/catalog')).json;
-  assert.deepEqual(cat.payment, { enabled: true, mock: true });
+  assert.deepEqual([cat.payment.enabled, cat.payment.mock, cat.payment.default, cat.payment.methods.map((m) => [m.id, m.label, m.flow, m.currency])], [true, true, 'alipay_f2f', [['alipay_f2f', '支付宝', 'qr', 'cny'], ['stripe_checkout', '银行卡（Stripe）', 'redirect', 'cny']]]);
   assert.equal(cat.catalog.seasonCents, 1800); assert.equal(cat.catalog.packs.length, 3); assert.equal(cat.status, 'proposed'); assert.equal(cat.freeEpisode, 1);
   assert.deepEqual(cat.seasons.map((s) => [s.id, s.status]), [[1, 'live'], [2, 'soon'], [3, 'soon']]);
   const b = app.browser();
@@ -585,21 +590,19 @@ test('/api/catalog 暴露价目（来自配置）与支付开关；模拟付款�
   const c = await b.checkout({ plan: 'season', season: 1 });
   assert.equal((await b.req('POST', '/api/dev/mock-pay', { json: { order_no: c.json.orderNo } })).status, 200);
   assert.equal((await b.poll()).json.status, 'claimed');
-  const svg = await b.req('GET', `/api/dev/qr/${c.json.orderNo}.svg`);
-  assert.equal(svg.status, 200); assert.match(svg.text, /模拟二维码/);
 }));
 
-test('通道下单失败（余额不足 fee_error）：用户只看到「暂时不可用」，不泄露通道细节；订单作废；告警；下次下单成功后告警解除', withApp({}, async (app) => {
+test('通道下单失败（支付宝未签约 ACQ.ACCESS_FORBIDDEN）：用户只看到「暂时不可用」，不泄露通道细节；订单作废；通道告警；下次下单成功后告警解除', withApp({}, async (app) => {
   const b = app.browser();
-  app.pay.fake.payStatus.push('fee_error');
+  app.pay.fake.createOverride.push({ code: '40004', msg: 'Business Failed', sub_code: 'ACQ.ACCESS_FORBIDDEN', sub_msg: '无权限使用该产品' });
   const r = await b.checkout({ plan: 'season', season: 1 });
   assert.deepEqual([r.status, r.json], [503, { status: 'unavailable' }]);
-  assert.ok(!r.text.includes('fee_error'));
-  assert.ok(activeAlerts(app.db).some((a) => a.kind === 'xorpay_balance'));
+  assert.ok(!r.text.includes('ACCESS_FORBIDDEN') && !r.text.includes('alipay'));
+  assert.ok(activeAlerts(app.db).some((a) => a.kind === 'channel_error:alipay_f2f'));
   assert.ok(app.db.prepare('SELECT abandoned_at FROM orders').get().abandoned_at);
   assert.equal((await b.checkout({ plan: 'season', season: 1 })).status, 200);
-  assert.ok(!activeAlerts(app.db).some((a) => a.kind === 'xorpay_balance'));
-  app.pay.fake.failNetwork.add('/api/pay');
+  assert.ok(!activeAlerts(app.db).some((a) => a.kind === 'channel_error:alipay_f2f'));
+  app.pay.fake.failNetwork.add('alipay.trade.precreate');
   assert.equal((await b.checkout({ plan: 'points', pack: 0 })).status, 503);
 }));
 
@@ -624,7 +627,7 @@ async function runServer(env) {
 
 test('server.mjs 真实入口：配了数据目录页面才启用付费墙（meta=on）；买 → 模拟付款 → 领取 → 第 2 集；没配则页面与以前一样（meta=off，没有 API）；默认没有支付通道', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maomao-srv-'));
-  const f = videoPath(dir, 1, 2, 'h264'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.alloc(3000, 2));
+  const f = videoPath(dir, 1, 2, 'hevc'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.alloc(3000, 2));
   const get = async (base, p, init) => { const r = await fetch(base + p, init); return { r, text: Buffer.from(await r.arrayBuffer()).toString() }; };
   const s = await runServer({ MAOMAO_DATA_DIR: dir, MAOMAO_PAYMENT: 'mock', VIDEO: path.join(dir, 'none.mp4') });
   try {
@@ -636,12 +639,12 @@ test('server.mjs 真实入口：配了数据目录页面才启用付费墙（met
     assert.equal(JSON.parse(poll.text).fresh, true);
     const cookie = poll.r.headers.getSetCookie()[0].split(';')[0];
     assert.equal((await get(s.base, ep(1, 2), { headers: { cookie, range: 'bytes=0-3' } })).r.status, 206);
-    assert.doesNotMatch(s.logs(), /maomao_device|xorpay_mock_secret/);
+    assert.doesNotMatch(s.logs(), /maomao_device|PRIVATE KEY|whsec_/);
   } finally { s.stop(); }
   const off = await runServer({ MAOMAO_DATA_DIR: dir, MAOMAO_PAYMENT: undefined, VIDEO: path.join(dir, 'none.mp4') });
   try {
     assert.equal((await get(off.base, '/api/orders', { method: 'POST', body: JSON.stringify({ plan: 'season', season: 1 }) })).r.status, 503, '默认没有支付通道');
-    assert.equal((await get(off.base, '/pay/xorpay/notify', { method: 'POST', body: 'a=b' })).r.status, 503);
+    assert.equal((await get(off.base, '/pay/alipay/notify', { method: 'POST', body: 'a=b' })).r.status, 404, '没有通道：回调路由不存在');
   } finally { off.stop(); }
   const plain = await runServer({ MAOMAO_DATA_DIR: undefined, VIDEO: path.join(dir, 'none.mp4') });
   try {
@@ -655,6 +658,7 @@ test('server.mjs 真实入口：配了数据目录页面才启用付费墙（met
 // =====================================================================================================
 import { sweepTick, apiFromEnv } from '../../server/index.mjs';
 import { raiseAlert } from '../../server/payments/alerts.mjs';
+import { testKeys } from '../../server/payments/fake-alipay.mjs';
 
 const idOf = async (x) => (await x.me()).devices.find((d) => d.current).id;
 // 把一个码绑满 3 台，再用「设备已满时移除别的设备」把换绑额度（30 天 3 次）用完；keep 是不能被移除的那台浏览器。返回仍绑定的浏览器
@@ -738,10 +742,10 @@ test('【B2】切换激活码的三条路径（输入码 / 领取订单 / 订单
 }));
 
 test('【B3】退款防重：网络错误 / 网关 5xx → 结果未知并锁住，再跑只会被拒、不会再发请求；通道明确拒绝才删占位可重试；--manual 收尾；两个人同时跑只发一次', withApp({}, async (app) => {
-  const calls = () => app.pay.fake.calls('/api/refund/').length;
+  const calls = () => app.pay.fake.calls('alipay.trade.refund').length;
   const state = (no) => app.db.prepare("SELECT status FROM payment_events WHERE order_no = ? AND kind = 'refund'").get(no)?.status ?? null;
   const a = await app.browser('10.60.0.1').buy();
-  app.pay.fake.failNetwork.add('/api/refund');
+  app.pay.fake.failNetwork.add('alipay.trade.refund');
   const r1 = await adminRefund(app.db, app.pay.channel, { orderNo: a.orderNo });
   assert.equal(r1.status, 'unknown'); assert.equal(state(a.orderNo), 'unknown'); assert.equal(calls(), 1);
   app.pay.fake.failNetwork.clear();
@@ -751,15 +755,15 @@ test('【B3】退款防重：网络错误 / 网关 5xx → 结果未知并锁住
   const r3 = await adminRefund(app.db, app.pay.channel, { orderNo: a.orderNo, manual: true });
   assert.equal(r3.status, 'refunded'); assert.equal(state(a.orderNo), 'manual'); assert.equal(calls(), 1);
   const b = await app.browser('10.60.0.2').buy();   // 网关 502（HTTP 非 2xx）同样是未知，不是「明确失败」
-  app.pay.fake.httpStatus.set('refund', 502);
+  app.pay.fake.httpStatus.set('alipay.trade.refund', 502);
   assert.equal((await adminRefund(app.db, app.pay.channel, { orderNo: b.orderNo })).status, 'unknown');
   app.pay.fake.httpStatus.clear();
   assert.equal((await adminRefund(app.db, app.pay.channel, { orderNo: b.orderNo })).status, 'locked');
-  const c = await app.browser('10.60.0.3').buy();   // 通道明确拒绝（HTTP 200 + order_error）：删占位，带中文提示，可以重试
-  app.pay.fake.refundStatus = 'order_error';
+  const c = await app.browser('10.60.0.3').buy();   // 通道明确拒绝（业务失败子码 ACQ.TRADE_NOT_EXIST）：删占位，带中文提示，可以重试
+  app.pay.fake.refundOverride = { code: '40004', sub_code: 'ACQ.TRADE_NOT_EXIST' };
   const f = await adminRefund(app.db, app.pay.channel, { orderNo: c.orderNo });
-  assert.deepEqual([f.status, f.code], ['failed', 'order_error']); assert.match(f.hint, /人工退/); assert.equal(state(c.orderNo), null);
-  app.pay.fake.refundStatus = null;
+  assert.deepEqual([f.status, f.code], ['failed', 'ACQ.TRADE_NOT_EXIST']); assert.match(f.hint, /支付宝/); assert.equal(state(c.orderNo), null);
+  app.pay.fake.refundOverride = null;
   assert.equal((await adminRefund(app.db, app.pay.channel, { orderNo: c.orderNo })).status, 'refunded'); assert.equal(state(c.orderNo), 'succeeded');
   const d = await app.browser('10.60.0.4').buy();   // 通道已退、本站状态没写成（进程在中间退出）：再跑只补本站状态，不再发请求
   app.db.prepare("INSERT INTO payment_events (order_no, kind, status, created_at, updated_at) VALUES (?, 'refund', 'succeeded', 'x', 'x')").run(d.orderNo);
@@ -767,7 +771,7 @@ test('【B3】退款防重：网络错误 / 网关 5xx → 结果未知并锁住
   assert.equal((await adminRefund(app.db, app.pay.channel, { orderNo: d.orderNo })).status, 'refunded'); assert.equal(calls(), before);
   const e = await app.browser('10.60.0.5').buy(); const before2 = calls();   // 两个人同时跑
   const both = await Promise.all([adminRefund(app.db, app.pay.channel, { orderNo: e.orderNo }), adminRefund(app.db, app.pay.channel, { orderNo: e.orderNo })]);
-  assert.deepEqual(both.map((x) => x.status).sort(), ['locked', 'refunded']); assert.equal(calls(), before2 + 1, '只向 XorPay 发了一次');
+  assert.deepEqual(both.map((x) => x.status).sort(), ['locked', 'refunded']); assert.equal(calls(), before2 + 1, '只向支付宝发了一次');
   assert.ok(n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE action = 'refund'") >= 5);
 }));
 
@@ -816,32 +820,19 @@ test('【B5】订单挂在已有的码上：领取结果是 attached（前端据
   assert.deepEqual([r.json.attached, r.json.alreadyClaimed, r.json.code], [true, false, null]);
 }));
 
-test('【B6】告警节流与休眠：休眠检查每小时一次、同一告警 24 小时只通知一次；坏日期不崩；真实入账立刻解除休眠告警；告警有出口', async () => {
+test('【B6】定时扫描：重入保护、不再有休眠检查（XorPay 专属，已移除）；通道告警 24 小时只通知一次；告警有出口（日志 + admin alerts + webhook 占位）', async () => {
   const app = await boot();
   try {
-    app.pay.mode = 'xorpay';   // 让 sweepTick 做休眠检查（通道仍是假的）
-    const state = { running: false, lastDormancy: 0 }, env = { XORPAY_LAST_TXN_DATE: '2026-99-99' };
-    const lines = []; const orig = process.stdout.write.bind(process.stdout);
-    process.stdout.write = (c, ...a) => { lines.push(String(c)); return orig(c, ...a); };
-    const dormant = () => app.alerts.filter((a) => a.kind === 'xorpay_dormant').length;
-    try {
-      await sweepTick(app.api, env, state);   // 起点：第一次看到配置
-      app.clock.t += 26 * DAY;
-      await sweepTick(app.api, env, state);
-      assert.equal(dormant(), 1, '满 25 天：通知一次');
-      for (let i = 0; i < 90; i++) { app.clock.t += MIN; await sweepTick(app.api, env, state); }   // 之后 90 分钟、每分钟扫一次
-      assert.equal(dormant(), 1, '24 小时内不重复通知');
-      assert.equal(app.db.prepare("SELECT count FROM ops_alerts WHERE kind = 'xorpay_dormant'").get().count, 2, '90 分钟只检查了 1 次（每小时一次，不是 90 次），次数累加');
-      app.clock.t += 25 * 3600_000; await sweepTick(app.api, env, state);
-      assert.equal(dormant(), 2, '24 小时后再通知一次');
-      assert.ok(!lines.join('').includes('sweep_error'), '坏日期 2026-99-99 没有让定时任务崩溃');
-      assert.ok(lines.join('').includes('bad_last_txn_date'));
-    } finally { process.stdout.write = orig; }
-    assert.ok(activeAlerts(app.db).some((a) => a.kind === 'xorpay_dormant'));
-    await app.browser().buy();   // 真实入账：立刻解除
-    assert.ok(!activeAlerts(app.db).some((a) => a.kind === 'xorpay_dormant'), '有新交易：休眠告警解除');
-    assert.equal(await sweepTick(app.api, {}, { running: true, lastDormancy: 0 }), false, '重入保护');
-    const { alertOutlet } = await import('../../server/index.mjs');   // 告警出口：日志 + admin alerts 子命令
+    const state = { running: false };
+    assert.equal(await sweepTick(app.api, {}, state), true);
+    assert.equal(await sweepTick(app.api, {}, { running: true }), false, '重入保护');
+    app.clock.t += 40 * DAY; await sweepTick(app.api, {}, state);
+    assert.equal(app.db.prepare("SELECT COUNT(*) n FROM ops_alerts WHERE kind LIKE '%dormant%'").get().n, 0, '没有休眠告警：它是 XorPay 专属逻辑，已移除');
+    app.pay.fake.createOverride.push(...Array.from({ length: 3 }, () => ({ code: '40004', msg: 'x', sub_code: 'ACQ.ACCESS_FORBIDDEN' })));
+    for (let i = 0; i < 3; i++) await app.browser(`10.30.0.${i}`).checkout({ plan: 'season', season: 1 });
+    assert.equal(app.alerts.filter((a) => a.kind === 'channel_error:alipay_f2f').length, 1, '三次失败只通知一次');
+    assert.equal(app.db.prepare("SELECT count FROM ops_alerts WHERE kind = 'channel_error:alipay_f2f'").get().count, 3);
+    const { alertOutlet } = await import('../../server/index.mjs');
     const seen = []; const orig2 = process.stdout.write.bind(process.stdout); process.stdout.write = (c, ...a) => { seen.push(String(c)); return orig2(c, ...a); };
     try { alertOutlet({})({ kind: 'k', message: 'm' }); } finally { process.stdout.write = orig2; }
     assert.match(seen.join(''), /"event":"ops_alert".*"kind":"k"/);
@@ -866,7 +857,7 @@ test('【B7】CSRF：所有写接口只收同源的 application/json——text/p
   const host = 'maomao.example';   // 同源放行：Origin 与 Host 一致，或等于 MAOMAO_PUBLIC_URL 的源；带参数的 content-type 也认
   assert.equal((await post('/api/activate', { 'content-type': 'application/json; charset=utf-8', origin: `https://${host}`, host, 'sec-fetch-site': 'same-origin' })).status, 200);
   assert.equal((await post('/api/activate', { 'content-type': 'application/json', origin: 'https://maomao.example', host: 'internal.local', 'cf-connecting-ip': '10.80.0.2' })).status, 200, 'Origin 等于公网地址：放行（隧道改写了 Host 的情形）');
-  assert.equal((await app.notify({ aoid: 'x' })).status, 400, '回调走到验签（缺字段 400），而不是被 CSRF 规则拒成 415 / 403');
+  assert.equal((await app.notify({ foo: 'x' })).status, 400, '回调走到验签（缺字段 400），而不是被 CSRF 规则拒成 415 / 403');
 }));
 
 test('【B7】/api/orders 每 IP 每小时 20 个新订单（复用与被拒的不计）；/api/unbind 每 IP 每小时 20 次失败；超限回 429', withApp({}, async (app) => {
@@ -874,7 +865,7 @@ test('【B7】/api/orders 每 IP 每小时 20 个新订单（复用与被拒的�
   for (let i = 0; i < 20; i++) assert.equal((await x.req('POST', '/api/orders', { json: { plan: 'points', pack: 0 } })).status, 200);
   const l = await x.req('POST', '/api/orders', { json: { plan: 'points', pack: 0 } });
   assert.deepEqual([l.status, l.json.status], [429, 'limited']);
-  assert.equal(n(app.db, 'SELECT COUNT(*) n FROM orders'), 20, '超限的请求没有下单、没碰 XorPay');
+  assert.equal(n(app.db, 'SELECT COUNT(*) n FROM orders'), 20, '超限的请求没有下单、没碰支付宝');
   assert.equal((await app.browser('10.81.0.2').req('POST', '/api/orders', { json: { plan: 'points', pack: 0 } })).status, 200, '别的 IP 不受影响');
   app.clock.t += 61 * MIN; assert.equal((await x.req('POST', '/api/orders', { json: { plan: 'points', pack: 0 } })).status, 200, '一小时后恢复');
   const y = app.browser('10.81.0.3'); await y.checkout({ plan: 'season', season: 1 });
@@ -902,35 +893,31 @@ test('【B8】找回冷却按 code_id 计：同一个码下两笔订单不能交
   assert.ok(n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE outcome = 'ip_limited'") >= 1);
 }));
 
-test('【R2】回调异常：平台单号不一致 / 已被别的订单占用 / 币种不符 → 不发放、不覆盖、不 500，记审计并告警；查单 expired 落库后不再重复查', withApp({}, async (app) => {
+test('【R2】回调异常：平台交易号不一致 / 已被别的订单占用 / 币种不符 → 不发放、不覆盖、不 500，记审计并告警；查单 TRADE_CLOSED 落库后不再重复查', withApp({}, async (app) => {
   const x = app.browser('10.83.0.1'), c1 = await x.checkout({ plan: 'season', season: 1 });
   const y = app.browser('10.83.0.2'), c2 = await y.checkout({ plan: 'points', pack: 0 });
-  const rec = app.pay.fake.orders.get(c1.json.orderNo), ref1 = app.db.prepare('SELECT provider_ref FROM orders WHERE order_no = ?').get(c1.json.orderNo).provider_ref;
-  rec.aoid = 'other-aoid';
-  assert.equal((await app.notify(app.pay.fake.notifyForm(c1.json.orderNo))).status, 200);
+  app.db.prepare("UPDATE orders SET provider_ref = 'T-KNOWN' WHERE order_no = ?").run(c1.json.orderNo);   // 建单时已记下的平台交易号（支付宝的 trade_no 通常在付款后才有，这里模拟已有）
+  assert.equal((await app.notify(app.pay.fake.notifyForm(c1.json.orderNo, { tradeNo: 'T-OTHER' }))).status, 200);
   assert.equal(app.db.prepare('SELECT status FROM orders WHERE order_no = ?').get(c1.json.orderNo).status, 'created');
   assert.equal(n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE outcome = 'provider_ref_mismatch'"), 1);
-  app.db.prepare('UPDATE orders SET provider_ref = NULL WHERE order_no = ?').run(c2.json.orderNo);
-  app.pay.fake.orders.get(c2.json.orderNo).aoid = ref1;   // 另一笔订单已占用的平台单号
-  assert.equal((await app.notify(app.pay.fake.notifyForm(c2.json.orderNo))).status, 200, '不能因为 UNIQUE 冲突变成 500 让通道无限重试');
+  assert.equal((await app.notify(app.pay.fake.notifyForm(c2.json.orderNo, { tradeNo: 'T-KNOWN' }))).status, 200, '不能因为 UNIQUE 冲突变成 500 让通道无限重试');
   assert.equal(n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE outcome = 'provider_ref_conflict'"), 1);
   app.db.prepare("UPDATE orders SET currency = 'usd' WHERE order_no = ?").run(c1.json.orderNo);
-  rec.aoid = ref1;
-  assert.equal((await app.notify(app.pay.fake.notifyForm(c1.json.orderNo))).status, 200);
+  assert.equal((await app.notify(app.pay.fake.notifyForm(c1.json.orderNo, { tradeNo: 'T-KNOWN' }))).status, 200);
   assert.equal(n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE outcome = 'currency_mismatch'"), 1);
   assert.equal(n(app.db, "SELECT COUNT(*) n FROM orders WHERE status != 'created'"), 0);
   assert.ok(activeAlerts(app.db).some((a) => a.kind === 'payment_anomaly'));
-  const z = app.browser('10.83.0.3'), c3 = await z.checkout({ plan: 'points', pack: 1 });   // 查单 expired：落库，之后不再查
-  app.pay.fake.queryOverride.set(c3.json.orderNo, 'expire');
+  const z = app.browser('10.83.0.3'), c3 = await z.checkout({ plan: 'points', pack: 1 });   // 查单 TRADE_CLOSED：落库，之后不再查
+  app.pay.fake.statusOverride.set(c3.json.orderNo, 'TRADE_CLOSED');
   assert.equal((await z.poll()).json.status, 'pending');
   assert.ok(app.db.prepare('SELECT expired_at FROM orders WHERE order_no = ?').get(c3.json.orderNo).expired_at);
-  const queries = () => app.pay.fake.calls('/api/query2/').filter((r) => r.query.order_id === c3.json.orderNo).length, q = queries();
+  const queries = () => app.pay.fake.calls('alipay.trade.query').filter((r) => r.biz.out_trade_no === c3.json.orderNo).length, q = queries();
   for (let i = 0; i < 3; i++) { app.clock.t += 61 * MIN; await app.api.sweep(); }
   assert.equal(queries(), q, '过期的单不再被反复查');
   assert.equal((await z.checkout({ plan: 'points', pack: 1 })).json.reused, false, '过期的单不再复用');
 }));
 
-test('【R3】部署防呆：https 公网地址时 cookie 默认带 Secure（显式 =0 才关）；xorpay + Unix socket 没设 MAOMAO_TRUST_PROXY 启动即报错；只认 CF-Connecting-IP，不认可伪造的 X-Forwarded-For', async () => {
+test('【R3】部署防呆：https 公网地址时 cookie 默认带 Secure（显式 =0 才关）；真实通道 + Unix socket 没设 MAOMAO_TRUST_PROXY 启动即报错；只认 CF-Connecting-IP，不认可伪造的 X-Forwarded-For', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maomao-r3-'));
   const cookieOfNew = async (env) => {
     const a = apiFromEnv({ MAOMAO_DATA_DIR: dir, MAOMAO_PAYMENT: 'mock', ...env });
@@ -941,7 +928,8 @@ test('【R3】部署防呆：https 公网地址时 cookie 默认带 Secure（显
   assert.match(await cookieOfNew({ MAOMAO_PUBLIC_URL: 'https://maomao.example' }), /Secure/);
   assert.doesNotMatch(await cookieOfNew({ MAOMAO_PUBLIC_URL: 'https://maomao.example', MAOMAO_COOKIE_SECURE: '0' }), /Secure/);
   assert.doesNotMatch(await cookieOfNew({ MAOMAO_PUBLIC_URL: 'http://127.0.0.1:1' }), /Secure/);
-  const xp = { MAOMAO_DATA_DIR: dir, MAOMAO_PAYMENT: 'xorpay', XORPAY_AID: 'a', XORPAY_APP_SECRET: 's', MAOMAO_SOCKET: '/tmp/x.sock' };
+  const k = testKeys();
+  const xp = { MAOMAO_DATA_DIR: dir, MAOMAO_PAYMENT: 'alipay_f2f', ALIPAY_APP_ID: 'a', ALIPAY_SELLER_ID: 's', ALIPAY_PRIVATE_KEY: k.appPrivate, ALIPAY_PUBLIC_KEY: k.alipayPublicPem, MAOMAO_SOCKET: '/tmp/x.sock' };
   assert.throws(() => apiFromEnv(xp), /MAOMAO_TRUST_PROXY/);
   apiFromEnv({ ...xp, MAOMAO_TRUST_PROXY: '1' }).db.close();
   const app = await boot();
@@ -966,7 +954,7 @@ test('【R4】订单复用条件：放弃的单、目标码与当前激活状态
 }));
 
 test('【R5】输入解析：超限请求体回 413 而不是断连；cookie 名称按结尾锚定（令牌后面带垃圾字符不认）', withApp({}, async (app) => {
-  assert.equal((await app.browser().req('POST', '/pay/xorpay/notify', { form: { a: 'x'.repeat(9000) } })).status, 413);
+  assert.equal((await app.browser().req('POST', '/pay/alipay/notify', { form: { a: 'x'.repeat(70000) } })).status, 413);
   const b = app.browser('10.85.0.1'); const { code } = await issueCode(app); await b.activate(code);
   assert.equal(await b.video(1, 2), 206);
   const tok = b.device;
@@ -985,7 +973,7 @@ test('【R5 / 内容1】第 2 集起的字幕与知识卡和视频同一套权�
   assert.equal((await nobody.req('GET', url(1, 1, 'subs'))).status, 200, '第 1 集免费');
   assert.equal((await nobody.req('GET', url(2, 2, 'subs'))).status, 404, '未上线的季');
   assert.equal((await nobody.req('GET', '/api/data/s1/e02/..%2Fe01%2Fsubs.json')).status, 404, '路径穿越不匹配路由');
-  assert.equal((await nobody.req('GET', ep(1, 2).replace('h264', 'hevc'), { headers: { range: 'bytes=0-9' } })).status, 403, '未授权的 hevc 同样 403');
+  assert.equal((await nobody.req('GET', ep(1, 2).replace('hevc', 'h264'), { headers: { range: 'bytes=0-9' } })).status, 404, 'h264 路径不再提供（只有 HEVC）');
   const owner = app.browser('10.86.0.2'); const bought = await owner.buy();
   const ok = await owner.req('GET', url(1, 2, 'subs')); assert.deepEqual([ok.status, ok.json], [200, [{ id: 's0' }]]);
   assert.match(ok.headers.get('cache-control'), /private/);
@@ -994,4 +982,246 @@ test('【R5 / 内容1】第 2 集起的字幕与知识卡和视频同一套权�
   assert.equal((await owner.req('POST', url(1, 2, 'subs'), { json: {} })).status, 405);
   await adminRefund(app.db, app.pay.channel, { orderNo: bought.orderNo });
   assert.equal((await owner.req('GET', url(1, 2, 'subs'))).status, 403, '退款后立刻 403');
+}));
+
+// =====================================================================================================
+// 复检（N1 与 P3-2…P3-5）的回归测试
+// =====================================================================================================
+import { auditByOrderSuffix } from '../../server/admin.mjs';
+
+test('【N1】/api/orders 限频是原子预占：通道有延迟时并发 40 个只有 20 个能下单，通道只收到 20 次；复用 / 被拒 / 通道出错的请求退回额度', withApp({}, async (app) => {
+  const orig = app.pay.channel.createPayment.bind(app.pay.channel);
+  app.pay.channel.createPayment = async (r) => { await new Promise((ok) => setTimeout(ok, 100)); return orig(r); };
+  const rs = await Promise.all(Array.from({ length: 40 }, () => app.browser('10.90.0.1').req('POST', '/api/orders', { json: { plan: 'points', pack: 0 } })));
+  assert.deepEqual([rs.filter((r) => r.status === 200).length, rs.filter((r) => r.status === 429).length], [20, 20]);
+  assert.equal(app.pay.fake.calls('alipay.trade.precreate').length, 20, '向支付宝只下了 20 单');
+  assert.equal(n(app.db, 'SELECT COUNT(*) n FROM orders'), 20);
+  // 并发的「被拒」请求不占额度：另一个 IP 并发 30 个已上线之外的季，之后仍能下 20 单
+  const rj = await Promise.all(Array.from({ length: 30 }, () => app.browser('10.90.0.2').req('POST', '/api/orders', { json: { plan: 'season', season: 2 } })));
+  assert.ok(rj.every((r) => r.status === 409));
+  const ok2 = await Promise.all(Array.from({ length: 20 }, () => app.browser('10.90.0.2').req('POST', '/api/orders', { json: { plan: 'points', pack: 0 } })));
+  assert.ok(ok2.every((r) => r.status === 200), '被拒的请求退回了额度');
+  // 通道抛未预期异常（500）也退回
+  const bad = app.browser('10.90.0.3');
+  app.pay.channel.createPayment = async () => { throw new Error('boom'); };
+  for (let i = 0; i < 5; i++) assert.equal((await bad.req('POST', '/api/orders', { json: { plan: 'points', pack: 0 } })).status, 500);
+  app.pay.channel.createPayment = orig;
+  const after = await Promise.all(Array.from({ length: 20 }, () => bad.req('POST', '/api/orders', { json: { plan: 'points', pack: 0 } })));
+  assert.ok(after.every((r) => r.status === 200), '出错的请求退回了额度');
+}));
+
+test('【P3-2】换绑额度用完后反复刷 unbind / 激活：计入失败额度，超限后不再写审计（审计表不会被写大）', withApp({}, async (app) => {
+  const A = await issueCode(app);
+  const bound = await bindAndExhaust(app, A.code, '10.91.0');
+  const before = n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE action IN ('unbind', 'activate')");
+  let last;
+  for (let i = 0; i < 40; i++) last = await bound[0].unbind(A.code);
+  assert.equal(last.status, 429);
+  const unbinds = n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE action = 'unbind'");
+  assert.ok(unbinds <= 21, `unbind 审计 ${unbinds} 行`);
+  const nb = app.browser('10.91.5.5'); const full = await nb.activate(A.code); assert.equal(full.status, 409);
+  for (let i = 0; i < 40; i++) await nb.activate(A.code, { remove_device_id: full.json.devices[0].id });
+  assert.ok(n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE outcome = 'rebind_limited'") <= 21);
+  assert.ok(n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE action IN ('unbind', 'activate')") - before < 60);
+}));
+
+test('【P3-3】窗口内旧标签页重取订单：只给码，不把已经换成别的码的浏览器 cookie 悄悄切回首个设备', withApp({}, async (app) => {
+  const b = app.browser('10.92.0.1'); const c = await b.checkout({ plan: 'season', season: 1 }); await b.pay();
+  assert.equal((await b.poll()).json.fresh, true);
+  const Y = await issueCode(app);
+  assert.equal((await b.activate(Y.code)).status, 200);
+  const cookieY = b.device;
+  const stale = await b.poll({ orderNo: c.json.orderNo, token: c.json.orderToken });
+  assert.equal(stale.json.replay, true); assert.ok(stale.json.code);
+  assert.equal(stale.headers.get('set-cookie'), null, '没有下发设备 cookie');
+  assert.equal(b.device, cookieY); assert.equal(await b.video(1, 2), 206);
+}));
+
+test('【P3-4】告警正文只含订单号后 4 位；完整订单号在审计日志里，可按后 4 位查', withApp({}, async (app) => {
+  const b = app.browser('10.93.0.1'); await b.buy({ plan: 'points', pack: 0 });
+  const o1 = await b.checkout({ plan: 'season', season: 1 }); const t1 = { orderNo: o1.json.orderNo, token: o1.json.orderToken };
+  b.order = null; const o2 = await b.checkout({ plan: 'season', season: 1 });
+  await b.pay(t1); await b.pay({ orderNo: o2.json.orderNo, token: o2.json.orderToken });
+  const a = activeAlerts(app.db).find((x) => x.kind === 'payment_anomaly');
+  assert.ok(a.message.includes(o2.json.orderNo.slice(-4)) && !a.message.includes(o2.json.orderNo));
+  assert.ok(!app.alerts.some((x) => x.message.includes(o2.json.orderNo)), 'onAlert（日志 / webhook）里也没有完整订单号');
+  assert.ok(auditByOrderSuffix(app.db, o2.json.orderNo.slice(-4).toLowerCase()).some((r) => r.order_no === o2.json.orderNo));
+}));
+
+test('【P3-5】退款：只有通道明确说「确定没退成功」的失败码才可重试（支付宝：交易不存在、金额不符等业务拒绝）；其他失败码（系统繁忙等）与网络错误一样锁住', withApp({}, async (app) => {
+  const calls = () => app.pay.fake.calls('alipay.trade.refund').length;
+  for (const [code, locked] of [['ACQ.SYSTEM_ERROR', true], ['weird_status', true], ['ACQ.TRADE_NOT_EXIST', false], ['ACQ.REFUND_AMT_NOT_EQUAL_TOTAL', false]]) {
+    const o = await app.browser(`10.94.0.${code.length}`).buy();
+    app.pay.fake.refundOverride = { code: '40004', sub_code: code };
+    const before = calls(), r = await adminRefund(app.db, app.pay.channel, { orderNo: o.orderNo });
+    assert.equal(r.status, locked ? 'unknown' : 'failed', code);
+    app.pay.fake.refundOverride = null;
+    const again = await adminRefund(app.db, app.pay.channel, { orderNo: o.orderNo });
+    if (locked) { assert.equal(again.status, 'locked', code); assert.equal(calls(), before + 1, '锁住后不再发请求'); }
+    else assert.equal(again.status, 'refunded', code);
+  }
+}));
+
+// =====================================================================================================
+// 支付通道改造（D23）：用户在结账页选支付宝（默认）或 Stripe（卡）；两条路径的端到端、对账与退款
+// =====================================================================================================
+const stripeFake = (app) => app.pay.fakes.stripe_checkout;
+async function buyStripe(b, body = { plan: 'season', season: 1 }) {
+  const c = await b.checkout({ ...body, method: 'stripe_checkout' }); assert.equal(c.status, 200, c.text);
+  const o = { orderNo: c.json.orderNo, token: c.json.orderToken };
+  const r = await b.app.notifyStripe(stripeFake(b.app).pay(o.orderNo)); assert.equal(r.status, 200, r.text);
+  b.order = o; const p = await b.poll(o); b.order = null;
+  return { checkout: c, poll: p, orderNo: o.orderNo };
+}
+
+test('【支付方式】默认支付宝；/api/catalog 列出可选方式；未知 / 未启用的方式 400；只启用一个通道时另一个不能选', withApp({}, async (app) => {
+  const cat = (await app.browser().req('GET', '/api/catalog')).json.payment;
+  assert.equal(cat.default, 'alipay_f2f'); assert.deepEqual(cat.methods.map((m) => m.id), ['alipay_f2f', 'stripe_checkout']);
+  const b = app.browser('10.95.0.1');
+  assert.equal((await b.req('POST', '/api/orders', { json: { plan: 'season', season: 1 } })).json.method, 'alipay_f2f', '不传 method：默认支付宝');
+  for (const method of ['xorpay', 'wechat', '', 5, null, 'ALIPAY_F2F']) { const r = await b.req('POST', '/api/orders', { json: { plan: 'season', season: 1, method } }); assert.ok(r.status === 400 || r.json.method === 'alipay_f2f', JSON.stringify(method)); }
+  assert.deepEqual([(await b.req('POST', '/api/orders', { json: { plan: 'season', season: 1, method: 'xorpay' } })).status, (await b.req('POST', '/api/orders', { json: { plan: 'season', season: 1, method: 'xorpay' } })).json.error], [400, 'bad_method']);
+  const s = await b.req('POST', '/api/orders', { json: { plan: 'season', season: 1, method: 'stripe_checkout' } });
+  assert.deepEqual([s.status, s.json.method, s.json.qr, s.json.h5, s.json.amountCents, s.json.currency], [200, 'stripe_checkout', null, null, 1800, 'cny']); assert.match(s.json.redirectUrl, /^\/api\/dev\/stripe\/[0-9A-Z]{12}$/);
+  app.pay.channels.delete('stripe_checkout');   // 只启用支付宝
+  assert.equal((await b.req('POST', '/api/orders', { json: { plan: 'season', season: 1, method: 'stripe_checkout' } })).json.error, 'bad_method');
+  assert.deepEqual((await app.browser().req('GET', '/api/catalog')).json.payment.methods.map((m) => m.id), ['alipay_f2f']);
+}));
+
+test('【Stripe 路径】建单（人民币标价）→ webhook → 领取 → 第 2 集可看；回调重发只入账一次；订单记下 PaymentIntent；退款走 Stripe（按订单通道、PaymentIntent、幂等键）', withApp({}, async (app) => {
+  const b = app.browser('10.96.0.1');
+  const { checkout, poll, orderNo } = await buyStripe(b);
+  assert.deepEqual([checkout.json.currency, checkout.json.amountCents, checkout.json.method], ['cny', 1800, 'stripe_checkout']);
+  assert.equal(poll.json.fresh, true); assert.equal(await b.video(1, 2), 206);
+  const o = app.db.prepare('SELECT provider, currency, amount_cents, provider_ref, payment_ref, status FROM orders WHERE order_no = ?').get(orderNo);
+  assert.deepEqual({ ...o }, { provider: 'stripe_checkout', currency: 'cny', amount_cents: 1800, provider_ref: 'cs_test_00000001', payment_ref: 'pi_test_00000001', status: 'claimed' });
+  const fk = stripeFake(app), msg = fk.webhook('checkout.session.completed', fk.sessionObject(fk.byOrder.get(orderNo)), { eventId: 'evt_replay' });
+  for (let i = 0; i < 3; i++) assert.equal((await app.notifyStripe(msg)).status, 200, 'Stripe 要 2xx 才停止重试');
+  assert.deepEqual([n(app.db, 'SELECT COUNT(*) n FROM codes'), n(app.db, "SELECT COUNT(*) n FROM points_ledger WHERE kind = 'purchase'")], [1, 1]);
+  // 退款：走订单所属的通道（Stripe），用 PaymentIntent，带 Idempotency-Key
+  const r = await adminRefund(app.db, app.pay, { orderNo });
+  assert.equal(r.status, 'refunded');
+  const sent = fk.calls('/v1/refunds'); assert.equal(sent.length, 1);
+  assert.deepEqual([sent[0].form.payment_intent, sent[0].form.amount, sent[0].headers['idempotency-key']], ['pi_test_00000001', '1800', `refund-${orderNo}`]);
+  assert.equal(await b.video(1, 2), 403);
+  assert.equal(app.pay.fake.calls('alipay.trade.refund').length, 0, '没有碰支付宝');
+}));
+
+test('【Stripe 路径】webhook 安全：错签名 / 篡改 body / 过期时间戳 400；金额或币种不符不发放并告警；别的通道的订单不入账；拒付与退款通知只记审计与告警', withApp({}, async (app) => {
+  const b = app.browser('10.96.1.1'); const c = await b.checkout({ plan: 'season', season: 1, method: 'stripe_checkout' }); const fk = stripeFake(app);
+  const sess = fk.sessionObject(fk.byOrder.get(c.json.orderNo));
+  const paid = fk.webhook('checkout.session.completed', { ...sess, payment_status: 'paid' });
+  assert.equal((await app.notifyStripe({ ...paid, body: paid.body.replace('1800', '1') })).status, 400, '篡改 body');
+  assert.equal((await app.notifyStripe(fk.webhook('checkout.session.completed', sess, { secret: 'whsec_wrong' }))).status, 400);
+  assert.equal((await app.notifyStripe(fk.webhook('checkout.session.completed', sess, { t: Math.floor(app.clock.t / 1000) - 3600 }))).status, 400, '一小时前的事件（重放）');
+  assert.equal((await app.notifyStripe({ body: paid.body, headers: {} })).status, 400);
+  assert.equal(n(app.db, "SELECT COUNT(*) n FROM orders WHERE status != 'created'"), 0);
+  // 金额 / 币种不符
+  assert.equal((await app.notifyStripe(fk.webhook('checkout.session.completed', { ...sess, payment_status: 'paid', amount_total: 100 }))).status, 200);
+  assert.equal((await app.notifyStripe(fk.webhook('checkout.session.completed', { ...sess, payment_status: 'paid', currency: 'usd' }))).status, 200);
+  assert.deepEqual([n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE outcome = 'amount_mismatch'"), n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE outcome = 'currency_mismatch'"), n(app.db, "SELECT COUNT(*) n FROM orders WHERE status != 'created'")], [1, 1, 0]);
+  assert.ok(activeAlerts(app.db).some((a) => a.kind === 'payment_anomaly'));
+  // 支付宝订单的号被塞进 Stripe webhook：通道对不上，不入账
+  const ali = await app.browser('10.96.1.2').checkout({ plan: 'points', pack: 0 });
+  const fake = fk.webhook('checkout.session.completed', { ...sess, metadata: { order_id: ali.json.orderNo }, client_reference_id: ali.json.orderNo, payment_status: 'paid', amount_total: 3800 });
+  assert.equal((await app.notifyStripe(fake)).status, 200);
+  assert.equal(n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE outcome = 'channel_mismatch'"), 1); assert.equal(app.db.prepare('SELECT status FROM orders WHERE order_no = ?').get(ali.json.orderNo).status, 'created');
+  // 正确的付款仍然生效；之后的拒付 / 退款通知只记审计与告警，不改订单
+  assert.equal((await app.notifyStripe(paid)).status, 200); assert.equal((await b.poll({ orderNo: c.json.orderNo, token: c.json.orderToken })).json.status, 'claimed');
+  const alertsBefore = app.alerts.length;
+  assert.equal((await app.notifyStripe(fk.webhook('charge.dispute.created', { id: 'dp_1', payment_intent: 'pi_x', reason: 'fraudulent', metadata: { order_id: c.json.orderNo } }))).status, 200);
+  assert.equal((await app.notifyStripe(fk.webhook('charge.refunded', { id: 'ch_1', amount: 1800, amount_refunded: 1800, refunded: true, metadata: { order_id: c.json.orderNo } }))).status, 200);
+  assert.deepEqual([n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE outcome IN ('disputed', 'refunded')"), app.db.prepare('SELECT status FROM orders WHERE order_no = ?').get(c.json.orderNo).status], [2, 'claimed']);
+  assert.ok(app.alerts.length >= alertsBefore);
+}));
+
+test('【Stripe 路径】webhook 丢了：轮询 / 定时扫描用 sessions.retrieve 补单，带金额核对，并记下 PaymentIntent', withApp({}, async (app) => {
+  const b = app.browser('10.96.2.1'); const c = await b.checkout({ plan: 'season', season: 1, method: 'stripe_checkout' }); const fk = stripeFake(app);
+  assert.equal((await b.poll()).json.status, 'pending');
+  fk.pay(c.json.orderNo);   // 付了钱，webhook 没送到
+  app.clock.t += 6_000;
+  const p = await b.poll(); assert.deepEqual([p.json.status, p.json.fresh], ['claimed', true]);
+  assert.equal(app.db.prepare('SELECT payment_ref FROM orders WHERE order_no = ?').get(c.json.orderNo).payment_ref, 'pi_test_00000001');
+  assert.equal(n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE action = 'query' AND outcome = 'paid'"), 1);
+  assert.equal((await app.notifyStripe(fk.pay(c.json.orderNo))).status, 200, '迟到的 webhook：重复，不再发码'); assert.equal(n(app.db, 'SELECT COUNT(*) n FROM codes'), 1);
+  // 查单带回的金额与订单不符：不入账
+  const x = app.browser('10.96.2.2'); const c2 = await x.checkout({ plan: 'season', season: 1, method: 'stripe_checkout' });
+  fk.pay(c2.json.orderNo); fk.byOrder.get(c2.json.orderNo).amount = 100;
+  app.clock.t += 6_000; await x.poll();
+  assert.equal(app.db.prepare('SELECT status FROM orders WHERE order_no = ?').get(c2.json.orderNo).status, 'created'); assert.equal(n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE action = 'query' AND outcome = 'amount_mismatch'"), 1);
+  // 定时扫描也补单
+  const y = app.browser('10.96.2.3'); const c3 = await y.checkout({ plan: 'points', pack: 0, method: 'stripe_checkout' }); fk.pay(c3.json.orderNo);
+  app.clock.t += 2 * MIN; await app.api.sweep();
+  assert.equal(app.db.prepare('SELECT status FROM orders WHERE order_no = ?').get(c3.json.orderNo).status, 'paid');
+}));
+
+test('【Stripe 路径】Stripe 建单失败（密钥无效 401）：用户只看到「暂时不可用」；通道告警按通道名；其他通道不受影响', withApp({}, async (app) => {
+  const b = app.browser('10.96.3.1'); const fk = stripeFake(app);
+  fk.createError.push({ status: 401, error: { type: 'invalid_request_error', code: 'api_key_invalid', message: 'Invalid API Key provided: sk_test_***' } });
+  const r = await b.checkout({ plan: 'season', season: 1, method: 'stripe_checkout' });
+  assert.deepEqual([r.status, r.json], [503, { status: 'unavailable' }]); assert.ok(!r.text.includes('sk_test'));
+  assert.ok(activeAlerts(app.db).some((a) => a.kind === 'channel_error:stripe_checkout') && !activeAlerts(app.db).some((a) => a.kind === 'channel_error:alipay_f2f'));
+  assert.equal((await b.checkout({ plan: 'season', season: 1, method: 'alipay_f2f' })).status, 200);
+  assert.equal((await b.checkout({ plan: 'season', season: 1, method: 'stripe_checkout' })).status, 200);
+  assert.ok(!activeAlerts(app.db).some((a) => a.kind === 'channel_error:stripe_checkout'), '下次成功后解除');
+}));
+
+test('【换方式】同一方案换支付方式：新建订单（不复用另一个通道的单）；同一方式刷新复用；各自金额与币种记在订单里', withApp({}, async (app) => {
+  const b = app.browser('10.97.0.1');
+  const a1 = await b.checkout({ plan: 'season', season: 1, method: 'alipay_f2f' });
+  const s1 = await b.checkout({ plan: 'season', season: 1, method: 'stripe_checkout' });
+  assert.notEqual(s1.json.orderNo, a1.json.orderNo); assert.equal(s1.json.reused, false);
+  b.order = { orderNo: s1.json.orderNo, token: s1.json.orderToken };
+  assert.equal((await b.checkout({ plan: 'season', season: 1, method: 'stripe_checkout' })).json.reused, true);
+  assert.equal((await b.checkout({ plan: 'season', season: 1, method: 'alipay_f2f' })).json.reused, false, '换回支付宝：不复用 Stripe 的单');
+  assert.deepEqual(app.db.prepare('SELECT provider, currency, amount_cents FROM orders ORDER BY id').all().map((r) => ({ ...r })), [{ provider: 'alipay_f2f', currency: 'cny', amount_cents: 1800 }, { provider: 'stripe_checkout', currency: 'cny', amount_cents: 1800 }, { provider: 'alipay_f2f', currency: 'cny', amount_cents: 1800 }]);
+}));
+
+test('【Stripe 美元回退】config.payment.stripe.currency = usd：按 cnyPerUsd 折算（美分，至少 50）；订单记美元金额；webhook 按美元核对；支付宝仍是人民币', async () => {
+  const config = cfg(); config.payment = { ...config.payment, stripe: { currency: 'usd', cnyPerUsd: 7.2 } };
+  const app = await boot({ config });
+  try {
+    const cat = (await app.browser().req('GET', '/api/catalog')).json.payment.methods;
+    assert.deepEqual(cat.map((m) => [m.id, m.currency, m.cnyPerUsd]), [['alipay_f2f', 'cny', 7.2], ['stripe_checkout', 'usd', 7.2]]);
+    const b = app.browser('10.98.0.1');
+    const c = await b.checkout({ plan: 'season', season: 1, method: 'stripe_checkout' });
+    assert.deepEqual([c.json.amountCents, c.json.currency], [250, 'usd'], '1800 分 ÷ 7.2 = 250 美分');
+    assert.equal(stripeFake(app).calls('/v1/checkout/sessions')[0].form.line_items[0].price_data.currency, 'usd');
+    const x = app.browser('10.98.0.2'); const cn = await x.checkout({ plan: 'points', pack: 0, method: 'stripe_checkout' }); assert.deepEqual([cn.json.amountCents, cn.json.currency], [528, 'usd']);
+    const msg = stripeFake(app).pay(c.json.orderNo); assert.equal((await app.notifyStripe(msg)).status, 200);
+    assert.equal((await b.poll({ orderNo: c.json.orderNo, token: c.json.orderToken })).json.status, 'claimed');
+    const cny = await app.browser('10.98.0.3').checkout({ plan: 'season', season: 1, method: 'alipay_f2f' }); assert.deepEqual([cny.json.amountCents, cny.json.currency], [1800, 'cny']);
+    // 美元订单收到人民币金额的 webhook：币种不符，不入账
+    const y = app.browser('10.98.0.4'); const cy = await y.checkout({ plan: 'season', season: 1, method: 'stripe_checkout' }); const fk = stripeFake(app);
+    assert.equal((await app.notifyStripe(fk.webhook('checkout.session.completed', { ...fk.sessionObject(fk.byOrder.get(cy.json.orderNo)), payment_status: 'paid', amount_total: 1800, currency: 'cny' }))).status, 200);
+    assert.equal(app.db.prepare('SELECT status FROM orders WHERE order_no = ?').get(cy.json.orderNo).status, 'created');
+  } finally { app.close(); }
+});
+
+test('【支付宝退款】走订单所属通道：用 trade_no（回调记下的 provider_ref）、out_request_no 幂等键、订单币种；本站占位锁照旧', withApp({}, async (app) => {
+  const b = app.browser('10.99.0.1'); const bought = await b.buy();
+  const trade = app.db.prepare('SELECT provider_ref FROM orders WHERE order_no = ?').get(bought.orderNo).provider_ref; assert.match(trade, /^2026120922001400/);
+  assert.equal((await adminRefund(app.db, app.pay, { orderNo: bought.orderNo })).status, 'refunded');
+  const sent = app.pay.fake.calls('alipay.trade.refund'); assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].biz, { trade_no: trade, refund_amount: '18.00', out_request_no: `refund-${bought.orderNo}`, refund_reason: '用户申请退款' });
+  assert.equal(stripeFake(app).calls('/v1/refunds').length, 0);
+  // 回调丢失、靠查单补单的支付宝订单：provider_ref 由查单结果补上，退款同样用 trade_no
+  const x = app.browser('10.99.0.2'); const c = await x.checkout({ plan: 'season', season: 1 }); app.pay.fake.pay(c.json.orderNo);
+  app.clock.t += 6_000; assert.equal((await x.poll()).json.status, 'claimed');
+  assert.equal(app.db.prepare('SELECT provider_ref FROM orders WHERE order_no = ?').get(c.json.orderNo).provider_ref, app.pay.fake.orders.get(c.json.orderNo).tradeNo);
+  // 查单带回的金额与订单不符：不入账
+  const y = app.browser('10.99.0.3'); const c2 = await y.checkout({ plan: 'season', season: 1 }); app.pay.fake.pay(c2.json.orderNo); app.pay.fake.orders.get(c2.json.orderNo).total_amount = '0.01';
+  app.clock.t += 6_000; await y.poll();
+  assert.equal(app.db.prepare('SELECT status FROM orders WHERE order_no = ?').get(c2.json.orderNo).status, 'created'); assert.equal(n(app.db, "SELECT COUNT(*) n FROM audit_log WHERE action = 'query' AND outcome = 'amount_mismatch'"), 1);
+}));
+
+test('【目录与路由】XorPay 已移除：旧回调路径 404、MAOMAO_PAYMENT=xorpay 启动报错；两个回调路径各自只收自己的通道；stripe 回调体按原始字节验签', withApp({}, async (app) => {
+  assert.equal((await app.browser().req('POST', '/pay/xorpay/notify', { form: { a: '1' } })).status, 404);
+  assert.throws(() => paymentFromEnv({ MAOMAO_PAYMENT: 'xorpay' }), /XorPay 通道已移除/);
+  const fk = stripeFake(app), b = app.browser('10.99.1.1'); const c = await b.checkout({ plan: 'season', season: 1, method: 'stripe_checkout' });
+  const msg = fk.pay(c.json.orderNo);
+  assert.equal((await app.notify(msg.body ? { body: msg.body } : {})).status, 400, 'Stripe 的报文发到支付宝回调路径：验签不过');
+  const reformatted = { body: JSON.stringify(JSON.parse(msg.body), null, 1), headers: msg.headers };
+  assert.equal((await app.notifyStripe(reformatted)).status, 400, '同样内容、不同空白：签名对不上');
+  assert.equal((await app.notifyStripe(msg)).status, 200);
 }));

@@ -1,5 +1,5 @@
-// HTTP API 层：/api/health、/api/catalog、/api/me、POST /api/activate|unbind|recover、订单 /api/orders、支付回调 /pay/xorpay/notify、
-// 付费视频 /video/s{季}/e{集}/{h264|hevc}.mp4。
+// HTTP API 层：/api/health、/api/catalog、/api/me、POST /api/activate|unbind|recover、订单 /api/orders、支付回调 /pay/alipay/notify 与 /pay/stripe/webhook、
+// 付费视频 /video/s{季}/e{集}/hevc.mp4（第 1 季起只有 HEVC 一份，见 decisions D18）。
 // 做成「处理函数工厂」，不绑死某个服务：本机 server.mjs 与 deploy/server.mjs 都可以在自己的路由前调用 handle(req, res)，
 // 返回 true 表示已处理。数据目录（视频、数据库）只走环境变量，不进仓库。
 import fs from 'node:fs';
@@ -11,14 +11,16 @@ import { latestVersion, schemaVersion } from './db.mjs';
 import { decide } from './access.mjs';
 import { newToken, activate, audit, balanceMilli, deviceSession, entitledSeasons, listDevices, rebindUsage, recoverByOrder, touchDevice, unbindDevice } from './store.mjs';
 import { publicCatalog } from './plans.mjs';
-import { abandon, createCheckout, handleNotify, pollOrder, sweepPending } from './orders.mjs';
+import { abandon, channelOf, createCheckout, defaultMethod, enabledChannels, handleNotify, pollOrder, sweepPending } from './orders.mjs';
+import { chargeFor } from './plans.mjs';
 import * as limiter from './ratelimit.mjs';
 
 const COOKIE = 'maomao_device', VID = 'maomao_vid';   // VID：未绑定时也有的浏览器标识，只用于错误次数限频
 const ORDER_RE = /^\/api\/orders\/([0-9A-HJKMNP-TV-Z]{12})(\/abandon)?$/;
 const MIN = 60_000;
 const DATA_RE = /^\/api\/data\/s([1-9]\d?)\/e(\d{2})\/(subs|cards|zh-top)\.json$/;   // 第 2 集起的字幕、知识卡：和视频同一套权益校验
-const VIDEO_RE = /^\/video\/s([1-9]\d?)\/e(\d{2})\/(h264|hevc)\.mp4$/;
+// 只有 hevc.mp4 是正式源：h264 路径不匹配，落到外层服务得 404
+const VIDEO_RE = /^\/video\/s([1-9]\d?)\/e(\d{2})\/(hevc)\.mp4$/;
 const JSON_HEAD = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
 
 export const videoPath = (dataDir, season, episode, codec) => path.join(dataDir, 'video', `s${season}`, `e${String(episode).padStart(2, '0')}`, `${codec}.mp4`);
@@ -41,9 +43,10 @@ const readBody = (req, limit = 4096) => new Promise((resolve, reject) => {
 const readJson = async (req) => { try { const j = JSON.parse(await readBody(req)); return j !== null && typeof j === 'object' && !Array.isArray(j) ? j : null; } catch { return null; } };
 
 // pay = paymentFromEnv() 的结果；publicUrl 用来拼回调地址；clock 可注入（测试控制时间）；trustProxy：隧道后面信任 CF-Connecting-IP 来取客户端 IP
-export function createApi({ db, config, dataDir, secureCookie = false, pay = { mode: 'off', channel: null, fake: null }, publicUrl = 'http://mock.invalid', clock = Date.now, trustProxy = false, onAlert }) {
+export function createApi({ db, config, dataDir, secureCookie = false, pay = { mode: 'off', channels: new Map(), fakes: null, channel: null, fake: null }, publicUrl = 'http://mock.invalid', clock = Date.now, trustProxy = false, onAlert }) {
   const known = (p) => p.startsWith('/api/') || p.startsWith('/pay/') || VIDEO_RE.test(p);
-  const ctx = { db, config, pay, notifyUrl: `${publicUrl.replace(/\/+$/, '')}/pay/xorpay/notify`, now: clock, onAlert };
+  const base = publicUrl.replace(/\/+$/, '');
+  const ctx = { db, config, pay, notifyUrl: (ch) => base + ch.notifyPath, returnUrl: `${base}/?pay=return`, cancelUrl: `${base}/?pay=cancel`, now: clock, onAlert };
   const lim = config.limits;
   // 隧道后面只信 CF-Connecting-IP（X-Forwarded-For 客户端可以伪造）；没设信任时用 socket 对端地址，Unix socket 上没有就都算 'local'（所以生产要设 MAOMAO_TRUST_PROXY=1）
   const ipOf = (req) => (trustProxy ? String(req.headers['cf-connecting-ip'] ?? '') : '') || req.socket?.remoteAddress || 'local';
@@ -68,14 +71,21 @@ export function createApi({ db, config, dataDir, secureCookie = false, pay = { m
     let dbOk = false, version = null;
     try { db.prepare('SELECT 1').get(); version = schemaVersion(db); dbOk = version === latestVersion(); } catch {}
     const files = (codec) => { let n = 0; for (const s of config.seasons) for (let e = 1; e <= s.episodes; e++) if (fs.existsSync(videoPath(dataDir, s.id, e, codec))) n++; return n; };
-    const body = { ok: dbOk, db: dbOk ? 'ok' : 'error', schema_version: version, schema_latest: latestVersion(), video: { h264: files('h264'), hevc: files('hevc') } };
+    const body = { ok: dbOk, db: dbOk ? 'ok' : 'error', schema_version: version, schema_latest: latestVersion(), video: { hevc: files('hevc') } };
     sendJson(res, dbOk ? 200 : 503, body);
+  }
+
+  // 结账框用：有哪些支付方式、默认哪个、每个方式的扣款币种（Stripe 可能折算成美元，页面据此显示）
+  function paymentInfo() {
+    const chs = enabledChannels(ctx);
+    return { enabled: chs.length > 0, mock: pay.mode === 'mock', default: defaultMethod(ctx),
+      methods: chs.map((c) => ({ id: c.name, label: c.label, flow: c.capabilities.flows.includes('qr') ? 'qr' : 'redirect', currency: chargeFor(config, c.name, 100).currency, cnyPerUsd: config.payment?.stripe?.cnyPerUsd ?? null })) };
   }
 
   function catalog(res) {
     sendJson(res, 200, { seasons: config.seasons.map((s) => ({ id: s.id, status: s.status, episodes: s.status === 'live' ? Array.from({ length: s.episodes }, (_, i) => ({ episode: i + 1, free: i + 1 === config.freeEpisode })) : [] })), prices: config.prices, status: config.status,
       freeEpisode: config.freeEpisode, deviceLimit: config.deviceLimit, rebind: config.rebind, catalog: publicCatalog(config),
-      payment: { enabled: Boolean(pay.channel?.enabled), mock: pay.mode === 'mock' } });
+      payment: paymentInfo() });
   }
 
   function me(req, res) {
@@ -103,7 +113,7 @@ export function createApi({ db, config, dataDir, secureCookie = false, pay = { m
       return sendJson(res, 200, { status: 'ok', seasons: entitledSeasons(db, r.codeId) }, { 'set-cookie': [setCookie(r.deviceToken), ...set] });
     }
     if (r.status === 'full') return sendJson(res, 409, { status: 'full', devices: r.devices.map((d) => ({ id: d.id, name: d.name, bound_at: d.bound_at, last_used_at: d.last_used_at })), rebind: r.rebind }, set.length ? { 'set-cookie': set } : {});
-    if (r.status === 'limited') { audit(db, { action: 'activate', outcome: 'rebind_limited', codeId: null, ipHash: ip, now }); return limited(res, r, { reason: 'rebind' }); }
+    if (r.status === 'limited') { limiter.record(db, 'act_fail_dev', devKey, now); limiter.record(db, 'act_fail_ip', ip, now); audit(db, { action: 'activate', outcome: 'rebind_limited', codeId: null, ipHash: ip, now }); return limited(res, r, { reason: 'rebind' }); }   // 计入失败额度：超限后不再写审计（复检 P3-2）
     limiter.record(db, 'act_fail_dev', devKey, now); limiter.record(db, 'act_fail_ip', ip, now);
     audit(db, { action: 'activate', outcome: 'invalid', ipHash: ip, now });
     sendJson(res, 400, { status: 'invalid' }, set.length ? { 'set-cookie': set } : {});   // 码不存在、已失效、格式错误：同一个回答，不泄露码是否存在
@@ -116,14 +126,14 @@ export function createApi({ db, config, dataDir, secureCookie = false, pay = { m
     const l = limiter.check(db, 'unbind_fail_ip', ip, { max: fu.max, windowMs: fu.windowMinutes * MIN }, now);
     if (l.limited) return limited(res, l);
     const r = unbindDevice(db, { deviceToken: cookieOf(req), code: j.code, rebind: config.rebind, now });
-    if (r.status === 'invalid') limiter.record(db, 'unbind_fail_ip', ip, now);   // 只记失败：既防猜码，也防把 audit_log 写爆
+    if (r.status === 'invalid' || r.status === 'limited') limiter.record(db, 'unbind_fail_ip', ip, now);   // 失败与换绑额度用完都计入：既防猜码，也防把 audit_log 写爆（复检 P3-2）
     audit(db, { action: 'unbind', outcome: r.status, codeId: r.codeId ?? null, ipHash: ip, now });
     if (r.status === 'ok') return sendJson(res, 200, { status: 'ok' }, { 'set-cookie': clearCookie() });
     if (r.status === 'limited') return limited(res, r, { reason: 'rebind' });
     sendJson(res, 400, { status: 'invalid' });   // 没绑定、码不对：同一个回答
   }
 
-  // 订单号找回（D12）：作废旧码、签发新码并绑定当前设备；每订单 24 小时 1 次，每 IP 每小时 10 次；全程记审计
+  // 订单号找回（D19）：作废旧码、签发新码并绑定当前设备；每订单 24 小时 1 次，每 IP 每小时 10 次；全程记审计
   async function recoverRoute(req, res) {
     const j = await readJson(req);
     if (!j) return sendJson(res, 400, { error: 'bad_request' });
@@ -145,10 +155,14 @@ export function createApi({ db, config, dataDir, secureCookie = false, pay = { m
     if (!j) return sendJson(res, 400, { error: 'bad_request' });
     const reuse = j.reuse && typeof j.reuse === 'object' ? { orderNo: j.reuse.orderNo, token: j.reuse.token } : null;
     const now = clock(), ip = ipKey(req), lo = lim.orderPerIp;
-    const l = limiter.check(db, 'order_ip', ip, { max: lo.max, windowMs: lo.windowMinutes * MIN }, now);   // 每个新建订单都会向 XorPay 下单：不限频会被拿来打爆通道、撑大 orders 表
-    if (l.limited) return limited(res, l);
-    const r = await createCheckout(ctx, { plan: j.plan, season: j.season, pack: j.pack, reuse, deviceToken: cookieOf(req) });
-    if (!r.reused && r.status !== 'rejected') limiter.record(db, 'order_ip', ip, now);   // 复用已有订单与被拒的请求（没碰通道）不计额度
+    // 每个新建订单都会向支付通道下单：不限频会被拿来打爆通道、撑大 orders 表。先同步预占一笔额度（检查与写入之间没有 await），
+    // 否则通道有延迟时并发请求全部通过检查（复检 N1）；最终没碰通道（复用已有订单 / 被拒 / 出异常）的再退回
+    const g = limiter.reserve(db, 'order_ip', ip, { max: lo.max, windowMs: lo.windowMinutes * MIN }, now);
+    if (g.limited) return limited(res, g);
+    let r;
+    try { r = await createCheckout(ctx, { plan: j.plan, season: j.season, pack: j.pack, method: typeof j.method === 'string' ? j.method : undefined, reuse, deviceToken: cookieOf(req) }); }
+    catch (e) { limiter.release(db, g.id); throw e; }
+    if (r.reused || r.status === 'rejected') limiter.release(db, g.id);
     if (r.status === 'unavailable') return sendJson(res, 503, { status: 'unavailable' });
     if (r.status === 'rejected') return sendJson(res, r.error === 'already_unlocked' || r.error === 'not_for_sale' ? 409 : 400, { status: 'rejected', error: r.error });
     sendJson(res, 200, r);
@@ -163,29 +177,36 @@ export function createApi({ db, config, dataDir, secureCookie = false, pay = { m
     sendJson(res, 200, pub, deviceToken ? { 'set-cookie': setCookie(deviceToken) } : {});
   }
 
-  async function notifyRoute(req, res) {
+  // 支付通道回调：路径决定通道（/pay/alipay/notify → alipay_f2f，/pay/stripe/webhook → stripe_checkout）。
+  // 请求体按原始字节交给通道（Stripe 验签要原始字节），表单（支付宝）另外解析一份
+  async function notifyRoute(req, res, channel) {
     let raw;
-    try { raw = await readBody(req, 8192); } catch { res.writeHead(413); return res.end(); }
-    const r = handleNotify(ctx, { body: Buffer.from(raw), headers: req.headers, form: Object.fromEntries(new URLSearchParams(raw)) });
+    try { raw = await readBody(req, 65536); } catch { res.writeHead(413); return res.end(); }
+    const r = handleNotify(ctx, channel.name, { body: Buffer.from(raw), headers: req.headers, form: Object.fromEntries(new URLSearchParams(raw)) });
     res.writeHead(r.status, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
     res.end(r.body);
   }
 
-  // ---- 只在 MAOMAO_PAYMENT=mock 时存在：模拟付款成功（走和真实回调完全相同的验签、入账路径）与假二维码图 ----
+  // ---- 只在 MAOMAO_PAYMENT=mock 时存在：模拟付款成功（走和真实回调完全相同的验签、入账路径）与假的 Stripe 付款页 ----
+  function mockDeliver(orderNo) {
+    const o = db.prepare('SELECT provider FROM orders WHERE order_no = ?').get(orderNo), fake = o && pay.fakes?.[o.provider];
+    if (!fake) return null;
+    const msg = fake.pay(orderNo);
+    return handleNotify(ctx, o.provider, msg.body !== undefined ? { body: Buffer.from(msg.body), headers: msg.headers } : { form: msg });
+  }
   async function devMockPay(req, res) {
     const j = await readJson(req);
-    const id = typeof j?.order_no === 'string' ? j.order_no : '';
-    if (!pay.fake?.orders.has(id)) return sendJson(res, 404, { status: 'not_found' });
-    const form = pay.fake.pay(id);
-    const r = handleNotify(ctx, { body: Buffer.alloc(0), headers: {}, form });
+    const r = mockDeliver(typeof j?.order_no === 'string' ? j.order_no : '');
+    if (!r) return sendJson(res, 404, { status: 'not_found' });
     sendJson(res, 200, { status: r.status === 200 ? 'ok' : 'failed' });
   }
-  function devQr(res, orderNo) {   // 不是真二维码：按订单号生成的示意图案，明确标注「模拟」
-    let h = 0; for (const ch of orderNo) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-    let cells = '';
-    for (let y = 0; y < 21; y++) for (let x = 0; x < 21; x++) { h = (h * 1103515245 + 12345) >>> 0; const finder = (x < 7 && y < 7) || (x > 13 && y < 7) || (x < 7 && y > 13); if (finder ? (x % 14 === 0 || y % 14 === 0 || x % 14 === 6 || y % 14 === 6 || ((x % 14) > 1 && (x % 14) < 5 && (y % 14 > 1) && (y % 14 < 5))) : (h >>> 16) & 1) cells += `<rect x="${x + 2}" y="${y + 2}" width="1" height="1"/>`; }
-    res.writeHead(200, { 'content-type': 'image/svg+xml', 'cache-control': 'no-store' });
-    res.end(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 25 27" width="200" height="216"><rect width="25" height="27" fill="#fff"/><g fill="#111">${cells}</g><text x="12.5" y="25.6" font-size="2.2" text-anchor="middle" fill="#b00" font-family="sans-serif">模拟二维码 · 非真实支付</text></svg>`);
+  // 假的 Stripe Checkout 页：只有一个链接（没有脚本，CSP 不拦），点了等于「付款成功」，再跳回首页
+  function devStripePage(res, orderNo, pay_) {
+    const o = db.prepare('SELECT amount_cents, currency, provider, status FROM orders WHERE order_no = ?').get(orderNo);
+    if (!o || o.provider !== 'stripe_checkout') { res.writeHead(404); return res.end(); }
+    if (pay_) { mockDeliver(orderNo); res.writeHead(302, { location: '/?pay=return', 'cache-control': 'no-store' }); return res.end(); }
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+    res.end(`<!doctype html><meta charset="utf-8"><title>模拟 Stripe 付款页</title><body style="font:16px system-ui;max-width:420px;margin:60px auto;padding:0 16px"><h1>模拟 Stripe Checkout</h1><p>开发预览用的假付款页，不是真的 Stripe。订单 ${orderNo}，金额 ${(o.amount_cents / 100).toFixed(2)} ${o.currency.toUpperCase()}。</p><p><a id="stripe-pay" href="/api/dev/stripe/${orderNo}/pay">模拟支付成功</a> · <a id="stripe-cancel" href="/?pay=cancel">取消</a></p>`);
   }
 
   // 第 2 集起的字幕与知识卡（M1 批产数据放在 $MAOMAO_DATA_DIR/data/s<季>/e<集>/{subs,cards,zh-top}.json，不进仓库、不进静态白名单）：
@@ -216,7 +237,7 @@ export function createApi({ db, config, dataDir, secureCookie = false, pay = { m
     }
     const file = videoPath(dataDir, season, episode, codec);
     fs.stat(file, (err, stat) => {
-      if (err || !stat.isFile()) { log('video_missing', { route: p, code: err?.code ?? 'ENOTFILE' }); res.writeHead(404, { 'cache-control': 'no-store' }); return res.end(); }
+      if (err || !stat.isFile()) { log('video_missing', { route: p, code: err?.code ?? 'ENOTFILE' }); res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }); return res.end('video file not available'); }   // 有权益但文件还没上传：明确的 404，不是 403/500
       let range;
       if (req.method === 'GET' && req.headers.range !== undefined) {   // RFC 9110：Range 只对 GET 有定义
         range = parseRange(req.headers.range, stat.size);
@@ -245,7 +266,7 @@ export function createApi({ db, config, dataDir, secureCookie = false, pay = { m
     if (!isApi && !isVideo) return false;
     const get = req.method === 'GET' || req.method === 'HEAD';
     try {
-      if (req.method === 'POST' && p.startsWith('/api/')) {   // 写接口：只收同源的 JSON（/pay/xorpay/notify 是通道服务器发的表单，不在此列）
+      if (req.method === 'POST' && p.startsWith('/api/')) {   // 写接口：只收同源的 JSON（/pay/* 是通道服务器发的回调，不在此列）
         if (!originOk(req)) return sendJson(res, 403, { error: 'bad_origin' }), true;
         if (!/^application\/json\s*(;|$)/i.test(req.headers['content-type'] ?? '')) return sendJson(res, 415, { error: 'unsupported_media_type' }), true;
       }
@@ -265,9 +286,9 @@ export function createApi({ db, config, dataDir, secureCookie = false, pay = { m
         else if (tail && req.method === 'POST') { abandon(ctx, { orderNo, orderToken: req.headers['x-order-token'] }); sendJson(res, 200, { status: 'ok' }); }
         else sendJson(res, 404, { error: 'not_found' });
       }
-      else if (p === '/pay/xorpay/notify' && req.method === 'POST') run(notifyRoute(req, res), res, p);
+      else if (p.startsWith('/pay/') && req.method === 'POST' && [...pay.channels.values()].some((c) => c.notifyPath === p)) run(notifyRoute(req, res, [...pay.channels.values()].find((c) => c.notifyPath === p)), res, p);
       else if (p === '/api/dev/mock-pay' && req.method === 'POST' && pay.mode === 'mock') run(devMockPay(req, res), res, p);
-      else if (/^\/api\/dev\/qr\/[0-9A-Z]{12}\.svg$/.test(p) && get && pay.mode === 'mock') devQr(res, p.slice(12, 24));
+      else if (pay.mode === 'mock' && get && /^\/api\/dev\/stripe\/[0-9A-HJKMNP-TV-Z]{12}(\/pay)?$/.test(p)) devStripePage(res, p.slice(16, 28), p.endsWith('/pay'));
       else sendJson(res, 404, { error: 'not_found' });
     } catch (e) { fail(e, res, p); }
     return true;

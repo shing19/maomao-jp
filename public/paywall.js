@@ -10,11 +10,25 @@
   const ls = { get(k) { try { return JSON.parse(localStorage.getItem('jpl.' + k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem('jpl.' + k, JSON.stringify(v)); } catch { /* 无痕模式等：忽略，页面照常工作 */ } }, del(k) { try { localStorage.removeItem('jpl.' + k); } catch { /* 同上 */ } } };
   const h = (tag, attrs, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v); } for (const c of kids.flat()) if (c != null && c !== false) e.append(c); return e; };
   const httpsUrl = (u) => (/^https:\/\//i.test(String(u ?? '')) ? u : null);   // 付款链接只接受 https（localStorage 里的订单可能被篡改）
+  // 各支付方式的扣款金额：价目是人民币；Stripe 配成美元时按配置的汇率折算显示（服务端按同一公式定金额，订单里记的才是准）
+  const methodById = (id) => st.cat.payment.methods.find((m) => m.id === id);
+  const money = (cents, cur) => (cur === 'usd' ? 'US$' + (cents / 100).toFixed(2) : yuan(cents));
+  const priceFor = (cnyCents, id) => { const m = methodById(id); return m && m.currency === 'usd' ? money(Math.max(50, Math.round(cnyCents / m.cnyPerUsd)), 'usd') : yuan(cnyCents); };
+  const stripeUrlOk = (u) => /^https:\/\/([a-z0-9-]+\.)*stripe\.com\//i.test(String(u ?? '')) || (st.cat.payment.mock && /^\/api\/dev\/stripe\//.test(String(u ?? '')));
+  function qrSvg(text) {   // 把支付宝 qr_code 链接画成二维码（public/qrcode.js，不把链接交给第三方二维码服务）
+    try {
+      const q = window.JplQR.encode(text, { ecc: 'M' }), n = q.size + 8, ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+      for (const [k, v] of Object.entries({ viewBox: `0 0 ${n} ${n}`, width: '200', height: '200', 'shape-rendering': 'crispEdges', role: 'img', 'aria-label': '支付宝付款二维码', id: 'pw-qr', class: 'pw-qr' })) svg.setAttribute(k, v);
+      const bg = document.createElementNS(ns, 'rect'); bg.setAttribute('width', n); bg.setAttribute('height', n); bg.setAttribute('fill', '#fff');
+      const path = document.createElementNS(ns, 'path'); path.setAttribute('d', window.JplQR.pathData(q)); path.setAttribute('fill', '#000');
+      svg.append(bg, path); return svg;
+    } catch { return null; }
+  }
   const yuan = (c) => '¥' + (c % 100 ? (c / 100).toFixed(2) : c / 100);
   const NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
   const seasonName = (n) => `第${NUM[n - 1] ?? n}季`;
   const pad = (n) => String(n).padStart(2, '0');
-  const srcOf = (s, e) => (s === 1 && e === 1 ? '/video/01.mp4' : `/video/s${s}/e${pad(e)}/h264.mp4`);
+  const srcOf = (s, e) => (s === 1 && e === 1 ? '/video/01.mp4' : `/video/s${s}/e${pad(e)}/hevc.mp4`);
   async function api(method, path, body, headers) {
     try {
       const r = await fetch(path, { method, headers: { ...(body !== undefined && { 'content-type': 'application/json' }), ...headers }, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin' });
@@ -22,7 +36,7 @@
       return { status: r.status, json };
     } catch { return { status: 0, json: {} }; }   // 断网：status 0，json 永远是对象，不会 TypeError
   }
-  const st = { cat: null, me: { activated: false, seasons: [] }, season: 1, cur: { season: 1, ep: 1 }, pending: null, poll: null };
+  const st = { method: null, cat: null, me: { activated: false, seasons: [] }, season: 1, cur: { season: 1, ep: 1 }, pending: null, poll: null };
   if (document.querySelector('meta[name=jpl-paywall]')?.content !== 'on') return;
   const dlg = $('#pw-dlg'), eps = $('#eps');
   const unlocked = (season) => st.me.seasons.some((x) => x.season === season);
@@ -98,18 +112,21 @@
     st.pending = want;
     const c = st.cat, p = c.payment.enabled, s = want ? want.season : st.season, info = seasonInfo(s);
     const priced = c.status === 'proposed';
+    const methods = c.payment.methods ?? [];
+    if (!methodById(st.method)) st.method = methodById(ls.get('method')) ? ls.get('method') : c.payment.default;   // 默认选中支付宝；记住用户上一次的选择
     const rows = [];
+    const picker = methods.length > 1 ? h('fieldset', { class: 'pw-methods', id: 'pw-methods' }, h('legend', {}, '支付方式'), methods.map((m) => h('label', { class: 'pw-method' + (st.method === m.id ? ' on' : '') }, h('input', { type: 'radio', name: 'method', value: m.id, checked: st.method === m.id, onchange: () => { st.method = m.id; ls.set('method', m.id); openBuy(want); } }), h('span', {}, m.label)))) : null;
     if (info.status === 'live' && !unlocked(s)) {
       rows.push(h('div', { class: 'pw-opt' }, h('div', {}, h('b', {}, `${seasonName(s)} · 全 ${info.episodes.length} 集`), h('small', {}, `永久观看${c.catalog.seasonBonusPoints ? `，赠 ${c.catalog.seasonBonusPoints} 点 AI 点数` : ''}`)),
-        h('button', { type: 'button', class: 'btn primary', id: 'buy-season', disabled: !p, onclick: () => startPay({ plan: 'season', season: s }) }, `${yuan(c.catalog.seasonCents)} 购买`)));
+        h('button', { type: 'button', class: 'btn primary', id: 'buy-season', disabled: !p, onclick: () => startPay({ plan: 'season', season: s }) }, `${priceFor(c.catalog.seasonCents, st.method)} 购买`)));
     }
     if (c.catalog.pass) {   // 通票只在配置打开后出现；写明含未上线的季与退款条件
       for (const [plan, cents, pts, label] of [['pass', c.catalog.pass.cents, c.catalog.pass.points, '三季通票'], ['pass_points', c.catalog.pass.plusCents, c.catalog.pass.plusPoints, '三季通票（含更多点数）']]) {
         rows.push(h('div', { class: 'pw-opt' }, h('div', {}, h('b', {}, label), h('small', {}, `含第 2、3 季（尚未上线，上线自动解锁），送 ${pts} 点。自购买起满 12 个月仍未上线，可凭订单号申请退还对应份额。`)),
-          h('button', { type: 'button', class: 'btn', id: 'buy-' + plan, disabled: !p, onclick: () => startPay({ plan }) }, `${yuan(cents)} 购买`)));
+          h('button', { type: 'button', class: 'btn', id: 'buy-' + plan, disabled: !p, onclick: () => startPay({ plan }) }, `${priceFor(cents, st.method)} 购买`)));
       }
     }
-    show(want ? `解锁${seasonName(s)}` : '解锁', want ? msg(`第 ${want.ep} 集需要先解锁${seasonName(s)}。每季第 ${c.freeEpisode} 集免费试看。`) : null, ...rows,
+    show(want ? `解锁${seasonName(s)}` : '解锁', want ? msg(`第 ${want.ep} 集需要先解锁${seasonName(s)}。每季第 ${c.freeEpisode} 集免费试看。`) : null, picker, ...rows,
       !p ? msg('支付暂未开放。已有激活码的话，可以在下面输入。', 'warn') : null, priced ? msg('价格是试行价，以最终定价为准。') : null,
       links(linkBtn('已有激活码？输入', openEnter, 'to-enter'), linkBtn('丢了码？用订单号找回', openRecover, 'to-recover')));
   }
@@ -117,23 +134,35 @@
   // ---------- 支付 ----------
   async function startPay(plan) {
     show('正在创建订单…', msg('请稍候'));
-    const r = await api('POST', '/api/orders', { ...plan, reuse: ls.get('order') ? { orderNo: ls.get('order').orderNo, token: ls.get('order').token } : undefined });
+    const r = await api('POST', '/api/orders', { ...plan, method: st.method, reuse: ls.get('order') ? { orderNo: ls.get('order').orderNo, token: ls.get('order').token } : undefined });
     if (r.status === 0) return show('网络不通', msg('没能连上服务器，请检查网络后重试。', 'warn'), links(linkBtn('返回', () => openBuy(st.pending))));
-  if (r.status === 429) return show('操作太频繁', msg(`请 ${wait(r.json)}后再试。`, 'warn'));
-  if (r.status === 503) return show('支付暂时不可用', msg('请稍后再试，或联系我们。', 'warn'), links(linkBtn('返回', () => openBuy(st.pending))));
+    if (r.status === 429) return show('操作太频繁', msg(`请 ${wait(r.json)}后再试。`, 'warn'));
+    if (r.status === 503) return show('支付暂时不可用', msg('请稍后再试，或联系我们。', 'warn'), links(linkBtn('返回', () => openBuy(st.pending))));
     if (r.status === 409) { await refreshMe(); return show('无法购买', msg(r.json.error === 'already_unlocked' ? '这一季已经解锁了。' : '这个方案暂时不能购买。', 'warn')); }
+    if (r.status === 400 && r.json.error === 'bad_method') return show('这种支付方式暂时不可用', msg('请换一种支付方式。', 'warn'), links(linkBtn('返回', () => openBuy(st.pending))));
     if (r.status !== 200 || !r.json.orderNo) return show('出错了', msg('创建订单失败，请重试。', 'warn'));
-    ls.set('order', { orderNo: r.json.orderNo, token: r.json.orderToken, plan: plan.plan, want: st.pending, amountCents: r.json.amountCents, qr: r.json.qr, qrImage: r.json.qrImage, h5: r.json.h5, at: Date.now() });
-    viewPay(ls.get('order'), false);
+    ls.set('order', { orderNo: r.json.orderNo, token: r.json.orderToken, plan: plan.plan, want: st.pending, method: r.json.method, amountCents: r.json.amountCents, currency: r.json.currency, qr: r.json.qr, h5: r.json.h5, redirectUrl: r.json.redirectUrl, at: Date.now() });
+    const o = ls.get('order');
+    if (methodById(o.method)?.flow === 'redirect') return viewRedirect(o);
+    viewPay(o, false);
+  }
+  // 跳转式通道（Stripe Checkout）：去通道托管的付款页，付完由通道跳回本站（?pay=return），页面启动时按 jpl.order 继续轮询
+  function viewRedirect(o) {
+    const ok = stripeUrlOk(o.redirectUrl);
+    show('前往付款', h('p', { class: 'pw-amount' }, money(o.amountCents, o.currency)), h('p', { class: 'pw-orderno' }, '订单号 ', h('code', { id: 'pw-orderno' }, o.orderNo), '（请记下，丢了激活码可以用它找回）'),
+      ok ? msg('正在跳转到 Stripe 付款页…付完会自动回到这里。') : msg('付款链接无效，请取消后重新下单。', 'warn'),
+      ok ? h('a', { class: 'btn primary pw-pay', id: 'stripe-go', href: o.redirectUrl }, '没有自动跳转？点这里') : null,
+      links(linkBtn('取消付款', async () => { await api('POST', `/api/orders/${o.orderNo}/abandon`, {}, { 'x-order-token': o.token }); ls.del('order'); openBuy(st.pending); }, 'pay-cancel')));
+    if (ok) setTimeout(() => location.assign(o.redirectUrl), 50);
   }
   function viewPay(o, confirming) {
     const mock = st.cat.payment.mock;
-    const body = [h('p', { class: 'pw-amount' }, yuan(o.amountCents)), h('p', { class: 'pw-orderno' }, '订单号 ', h('code', { id: 'pw-orderno' }, o.orderNo), '（请记下，丢了激活码可以用它找回）')];
+    const body = [h('p', { class: 'pw-amount' }, money(o.amountCents, o.currency)), h('p', { class: 'pw-orderno' }, '订单号 ', h('code', { id: 'pw-orderno' }, o.orderNo), '（请记下，丢了激活码可以用它找回）')];
     if (!confirming) {
       const direct = httpsUrl(o.h5?.direct ?? o.qr), scheme = direct && /^alipays:\/\//.test(o.h5?.scheme ?? '') ? o.h5.scheme : null;
       if (!direct) body.push(msg('付款链接无效，请取消后重新下单。', 'warn'));
       else if (MOBILE) body.push(h('a', { class: 'btn primary pw-pay', id: 'pay-app', href: direct, target: '_blank', rel: 'noopener' }, '打开支付宝付款'), scheme ? h('p', { class: 'pw-note' }, '拉不起支付宝？', h('a', { href: scheme }, '试试这个链接')) : null);
-      else body.push(h('img', { class: 'pw-qr', id: 'pw-qr', alt: '支付宝付款二维码', src: /^(https:\/\/|\/api\/dev\/qr\/)/.test(o.qrImage ?? '') ? o.qrImage : '', width: 200 }), h('p', { class: 'pw-note' }, '请用支付宝扫码付款'));
+      else { const svg = qrSvg(direct); body.push(svg ?? msg('二维码生成失败，请取消后重试。', 'warn'), h('p', { class: 'pw-note' }, st.cat.payment.mock ? '请用支付宝扫码付款（开发预览：二维码内容是假的）' : '请用支付宝扫码付款')); }
     }
     body.push(h('p', { class: 'pw-note', id: 'pw-status', role: 'status' }, confirming ? '正在确认付款…' : '等待付款…'));
     if (mock) body.push(h('button', { type: 'button', class: 'btn', id: 'mock-pay', onclick: async () => { await api('POST', '/api/dev/mock-pay', { order_no: o.orderNo }); tick(); } }, '模拟支付成功（开发预览）'));

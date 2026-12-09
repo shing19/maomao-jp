@@ -2,7 +2,7 @@
 const $ = (s) => document.querySelector(s);
 const v = $('#v'), playerBox = $('#player'), tl = $('#timeline'), overlay = $('#overlay');
 const store = { get(k, d) { try { const x = localStorage.getItem('jpl.' + k); return x == null ? d : JSON.parse(x); } catch { return d; } }, set(k, x) { try { localStorage.setItem('jpl.' + k, JSON.stringify(x)); } catch {} } };
-const st = { ruby: store.get('ruby', true), follow: store.get('follow', true), filter: store.get('filter', 'all'), subs: [], cards: [], items: [], cur: -1, userScrollUntil: 0 };
+const st = { ruby: store.get('ruby', true), follow: store.get('follow', true), filter: store.get('filter', 'all'), level: store.get('level', 'all'), fold: store.get('fold', 'n5'), subs: [], cards: [], items: [], cur: -1, userScrollUntil: 0 };
 const mmss = (t) => { t = Math.max(0, Math.floor(t)); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
 const togglePlay = () => (v.paused ? v.play() : v.pause());
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -17,9 +17,11 @@ function lineNode(lines) {
   });
   return f;
 }
+const LEVELS = ['N5', 'N4', 'N3', 'N2', 'N1', '日常', '其他'];
+const LEVEL_HINT = { N5: 'JLPT N5', N4: 'JLPT N4', N3: 'JLPT N3', N2: 'JLPT N2', N1: 'JLPT N1', 日常: '口语、俚语、缩略，不在考纲内', 其他: '古风、作品专有或宫廷用语，不在考纲内' };
 function build(subs, cards) {
   const items = subs.map((s) => ({ ...s, kind: 'sub' }));
-  for (const c of cards) items.push({ id: c.id, kind: 'card', start: c.start_ms / 1000, end: c.cue_end_ms / 1000 + 0.4, cueStart: c.cue_start_ms / 1000, readEnd: c.end_ms / 1000, v: c.origin, title: c.phrase, lines: c.explanation.split('\n'), src: c.source_line, cue: c.cue });
+  for (const c of cards) items.push({ id: c.id, kind: 'card', start: c.start_ms / 1000, end: c.cue_end_ms / 1000 + 0.4, cueStart: c.cue_start_ms / 1000, readEnd: c.end_ms / 1000, v: c.origin, title: c.phrase, lines: c.explanation.split('\n'), src: c.source_line, cue: c.cue, level: c.level });
   items.sort((a, b) => a.start - b.start || (a.kind === 'sub' ? -1 : 1));
   st.items = items;
   tl.textContent = '';
@@ -31,10 +33,11 @@ function build(subs, cards) {
       if (/^[♪~～\s]+$/.test(it.plain)) b.classList.add('note');
       b.setAttribute('aria-label', `${mmss(it.start)} 字幕 ${it.plain}`);
     } else {
-      body.append(el('span', 'tag', '知识卡'), el('h3', '', it.title));
+      const lv = el('span', 'lv', it.level); lv.dataset.level = it.level; lv.title = LEVEL_HINT[it.level] || '';
+      body.append(el('span', 'tag', '知识卡'), lv, el('h3', '', it.title));
       it.lines.forEach((l) => body.appendChild(el('p', '', l)));
       b.dataset.cue = it.cue; b.dataset.start = it.start; b.dataset.src = it.src; b.dataset.cardId = it.id;
-      b.setAttribute('aria-label', `${mmss(it.start)} 知识卡 ${it.title}：${it.lines.join(' ')}`);
+      b.dataset.level = it.level; b.setAttribute('aria-label', `${mmss(it.start)} 知识卡 ${it.level} ${it.title}：${it.lines.join(' ')}`);
     }
     b.append(tm, body); if (it.kind === 'sub') b.append(el('i', 'bar')); li.appendChild(b); tl.appendChild(li); it.li = li; it.btn = b; it.bar = b.querySelector('.bar');
   });
@@ -105,7 +108,7 @@ async function seekPlay(t) {
   try { await v.play(); } catch (e) { console.warn('play blocked', e); }
   sync();
 }
-tl.addEventListener('click', (e) => { const b = e.target.closest('.item'); if (!b) return; const it = st.items[+b.dataset.i]; seekPlay(it.start); });
+tl.addEventListener('click', (e) => { const b = e.target.closest('.item'); if (!b) return; const it = st.items[+b.dataset.i]; if (b.classList.contains('folded')) { it.open = true; b.classList.remove('folded'); } seekPlay(it.start); });
 tl.addEventListener('keydown', (e) => {
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const b = e.target.closest('.item'); if (!b) return; e.preventDefault();
   let i = +b.dataset.i; do { i += e.key === 'ArrowDown' ? 1 : -1; } while (st.items[i] && st.items[i].li.hidden); st.items[i]?.btn.focus();
@@ -119,7 +122,23 @@ $('#b-play').onclick = togglePlay;
 const toggle = (id, key, fn) => { const b = $(id); const paint = () => { b.setAttribute('aria-checked', String(st[key])); fn && fn(); }; b.onclick = () => { st[key] = !st[key]; store.set(key, st[key]); paint(); sync(); }; paint(); };
 toggle('#t-ruby', 'ruby', () => document.body.classList.toggle('noruby', !st.ruby));
 toggle('#t-follow', 'follow');
-function setFilter(f) { st.filter = f; store.set('filter', f); document.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.f === f)); st.items.forEach((it) => { it.li.hidden = f !== 'all' && it.kind !== f; }); }
+// 级别筛选只作用于知识卡：选了具体级别后，别的级别的卡与它们的 pin 隐藏，字幕照常显示（对照上下文台词）。
+// 折叠（jpl.fold）：低级别卡压成一行（徽章 + 短语），点击展开并跳播；折叠不影响筛选和 pin。
+const FOLD = { none: [], n5: ['N5'], n4: ['N5', 'N4'], n3: ['N5', 'N4', 'N3'] };
+function applyFilters() {
+  const { filter: f, level: lv } = st, folded = FOLD[st.fold] ?? [];
+  st.items.forEach((it) => {
+    const lvHidden = lv !== 'all' && it.kind === 'card' && it.level !== lv;
+    it.li.hidden = (f !== 'all' && it.kind !== f) || lvHidden;
+    if (it.pin) it.pin.hidden = lvHidden;
+    if (it.kind === 'card') it.btn.classList.toggle('folded', folded.includes(it.level) && !it.open);
+  });
+}
+function setFilter(f) { st.filter = f; store.set('filter', f); document.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.f === f)); applyFilters(); }
+function setFold(f) { if (!FOLD[f]) f = 'n5'; st.fold = f; store.set('fold', f); $('#f-fold').value = f; st.items.forEach((it) => { it.open = false; }); applyFilters(); }
+$('#f-fold').addEventListener('change', (e) => setFold(e.target.value));
+function setLevel(lv) { if (lv !== 'all' && !LEVELS.includes(lv)) lv = 'all'; st.level = lv; store.set('level', lv); $('#f-level').value = lv; applyFilters(); }
+$('#f-level').addEventListener('change', (e) => setLevel(e.target.value));
 document.querySelectorAll('.seg button').forEach((b) => (b.onclick = () => setFilter(b.dataset.f)));
 document.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || /^(SELECT|INPUT|TEXTAREA)$/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;   // 购买框等弹窗打开时不抢键
@@ -128,9 +147,18 @@ document.addEventListener('keydown', (e) => {
 });
 ['timeupdate', 'seeked', 'play', 'pause', 'loadedmetadata'].forEach((n) => v.addEventListener(n, () => { if (n === 'loadedmetadata') layoutPins(); sync(); }));
 (function raf() { if (!v.paused) sync(); requestAnimationFrame(raf); })();
-Promise.all([fetch('/data/subs.json').then((r) => r.json()), fetch('/data/cards.json').then((r) => r.json()), fetch('/data/zh-top.json').then((r) => r.json()).catch(() => ({}))]).then(([subs, c, zh]) => {
+// video_offset_ms = t_video − t_ass：卡片和字幕存的是字幕文件的原始时间轴，换片源只改这个数；
+// 只有 offset_measured !== false 且是有限数时才应用（未实测的集不猜）。第 1 集没有该字段，等于 0。
+function withOffset(subs, deck) {
+  const off = deck.offset_measured === false || !Number.isFinite(deck.video_offset_ms) ? 0 : deck.video_offset_ms;
+  if (!off) return [subs, deck.cards];
+  const sec = (x) => Math.max(0, +(x + off / 1000).toFixed(3)), ms = (x) => Math.max(0, x + off);
+  return [subs.map((x) => ({ ...x, start: sec(x.start), end: sec(x.end) })), deck.cards.map((c) => ({ ...c, start_ms: ms(c.start_ms), end_ms: ms(c.end_ms), cue_start_ms: ms(c.cue_start_ms), cue_end_ms: ms(c.cue_end_ms) }))];
+}
+Promise.all([fetch('/data/subs.json').then((r) => r.json()), fetch('/data/cards.json').then((r) => r.json()), fetch('/data/zh-top.json').then((r) => r.json()).catch(() => ({}))]).then(([rawSubs, c, zh]) => {
   ZH = zh; ZH1 = zh;
-  st.subs = subs; st.cards = c.cards; build(subs, c.cards); setFilter(st.filter); v.playbackRate = +store.get('rate', '1'); $('#rate').value = String(store.get('rate', '1')); layoutPins(); sync();
+  const [subs, cards] = withOffset(rawSubs, c);
+  st.subs = subs; st.cards = cards; build(subs, cards); setFilter(st.filter); setLevel(st.level); setFold(st.fold); v.playbackRate = +store.get('rate', '1'); $('#rate').value = String(store.get('rate', '1')); layoutPins(); sync();
 });
 // 切集（paywall.js 调用）：只有第 1 季第 1 集有字幕与知识卡；其余集先只播视频，时间轴留空并说明
 function setEpisode(season, ep, src, total) {
@@ -151,7 +179,7 @@ function setEpisode(season, ep, src, total) {
   Promise.all([get('subs'), get('cards'), get('zh-top')]).then(([subs2, cards2, zh2]) => {
     if (tok !== epToken) return;   // 已经切到别的集了
     if (!subs2 || !cards2) { $('#count').textContent = '这一集的字幕与知识卡还在制作中'; return; }
-    ZH = zh2 ?? {}; build(subs2, cards2.cards ?? cards2); setFilter(st.filter); sync();
+    ZH = zh2 ?? {}; const [subs3, cards3] = cards2.cards ? withOffset(subs2, cards2) : [subs2, cards2]; build(subs3, cards3); setFilter(st.filter); sync();
   });
 }
 window.__jpl = { v, st, setEpisode };

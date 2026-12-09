@@ -35,9 +35,9 @@ function serveVideo(req, res) {
 // stat 之后文件可能被移走或无权限：读流出错只断这一条连接并记一行，不让进程退出
 const stream = (req, res, r) => fs.createReadStream(VIDEO, r || {}).on('error', (e) => { log('stream_error', { ...reqFields(req, known, res.rangeKind), code: e.code }); res.destroy(); }).pipe(res);
 http.createServer((req, res) => {
-  // 安全响应头（和公网包 deploy/server.mjs 一致；img-src 多放行 xorpay.com，付款二维码图由访客浏览器从那里加载）
+  // 安全响应头（和公网包 deploy/server.mjs 一致；二维码由 public/qrcode.js 在页面里自己画，不加载任何外部图片）
   res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'same-origin');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; img-src 'self' data: https://xorpay.com; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
   res.on('finish', () => { if (res.statusCode >= 400 && res.statusCode !== 404) log('http', { ...reqFields(req, known, res.rangeKind), status: res.statusCode }); });
   let p;
   try { p = new URL(req.url, 'http://x').pathname; } catch { return send(res, 400, 'bad request'); } // 如 `GET http://[`，否则整个进程崩溃
