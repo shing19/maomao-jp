@@ -242,7 +242,7 @@ async function aiCredits(browser, base, dataEnv, routerBase, key) {
   const DRAFT = '为什么这里用「てくれないか」？'; const chats0 = reqs.filter((r) => r.url.endsWith('/api/ai/chat')).length;
   await q.fill('#ai-input', DRAFT); await q.click('#ai-send'); await q.waitForSelector('#ai-notice:not([hidden])');
   const nt = await q.textContent('#ai-notice');
-  t('余额不足：提示「本次约需 X 点，你还有 0.50 点」，三个按钮；草稿原样保留；没有 /api/ai/chat 请求', /余额不足：本次约需 [\d.]+ 点，你还有 0\.50 点/.test(nt) && ['购买点数', '改用自己的 Router', '取消'].every((x) => nt.includes(x)) && (await q.inputValue('#ai-input')) === DRAFT && reqs.filter((r) => r.url.endsWith('/api/ai/chat')).length === chats0, nt);
+  t('余额不足：提示「本次约需 X 点，你还有 0.5 点」，三个按钮；草稿原样保留；没有 /api/ai/chat 请求', /余额不足：本次约需 [\d.]+ 点，你还有 0\.5 点/.test(nt) && ['购买点数', '改用自己的 Router', '取消'].every((x) => nt.includes(x)) && (await q.inputValue('#ai-input')) === DRAFT && reqs.filter((r) => r.url.endsWith('/api/ai/chat')).length === chats0, nt);
   await q.click('#ai-notice button:has-text("购买点数")'); await q.waitForSelector('#buy-dialog[open]'); await q.click('#buy-close');
   t('购买点数：弹出占位购买框（M3 接管 jpl:buy 事件）', !(await q.evaluate(() => document.querySelector('#buy-dialog').open)));
   const ledger0 = (await q.evaluate(() => fetch('/api/credits').then((r) => r.json()))).items.length, bal0 = (await state(q)).balance_milli;
