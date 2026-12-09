@@ -104,3 +104,9 @@
 - **决定**：第一季每集只存一份 HEVC（H.265，CRF 28）视频，网站不再提供 H.264 回退。播放页进入时先检测（`video.canPlayType` 与 `MediaSource.isTypeSupported` 对 `hvc1`、`hev1`），不支持时视频区直接显示提示卡：说明原因，建议换 Safari（Mac、iPhone、iPad）或新版 Chrome、Edge（Windows 需系统支持 HEVC），给「仍然尝试播放」按钮；播放中途 `video.error` 落到同一张卡（按钮「重新尝试」）。字幕列表、知识卡、AI 面板在不支持时照常可用，可以先看字幕学。
 - **理由**：Shing 的取舍——只存一份编码，省存储和带宽（24 集 × 两种编码要翻倍），少维护一套打包与回退验证；现代 Safari、新版 Chrome 与 Edge 基本都能解 HEVC，剩下的少数浏览器用「提示卡 + 字幕照常」兜底，不让学习中断，也不让用户对着黑屏猜原因。
 - **证据**：`docs/product-design/state-charts.md` 图 5；`wireframes.md` §3.7；`features.md` E26、N19；`mapping.md` E26a / E26c；原型 `/design/` 的「演示状态 → 浏览器不支持 HEVC」，验收脚本 `audit-design.mjs` 第 8 节（用桩把检测置为不支持，验证提示卡、字幕与 AI 照常、仍然尝试 → 解码出错 → 重新尝试）。注意：原型里的占位彩条视频本身是 H.264，所以演示开关是模拟；真实 HEVC 播放只能在正式站验证。**实现时**要改 `deploy/build.py`、`deploy/server.mjs` 的路由与 Feature Map public-deploy.md。
+
+## 2026-12-09 · 产品名定为「猫猫教室」
+
+- **决定**：产品名用「猫猫教室」，取代现网的「猫猫陪你学日语」。设计稿（原型与 `/b/` 的界面文案、页面标题、品牌位）、`docs/visual-spec.md`、`docs/product-design/` 全部统一；原型里产品名是一个常量（`design/previews/design/app.js` 的 `PRODUCT`），改名只改一处。
+- **理由**：Shing 拍板；与项目名（#609「猫猫教室」）一致，也更短，适合顶栏品牌位和手机上的窄屏。
+- **证据**：`docs/product-design/mapping.md` E22；实现正式站时要同步改 `public/index.html` 的标题、`<h1>` 与副标题。

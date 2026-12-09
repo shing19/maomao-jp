@@ -9,6 +9,7 @@
     set: function (k, v) { try { localStorage.setItem('maomao-design.' + k, JSON.stringify(v)); } catch (e) {} },
     del: function (k) { try { localStorage.removeItem('maomao-design.' + k); } catch (e) {} }
   };
+  var PRODUCT = '猫猫教室'; // 产品名（Shing 定：猫猫教室）。界面文案、标题、品牌位都从这个常量来
   var DUR = 1372.07, HOLD = 3, PRICE = 18;
   var TITLES = ['猫猫', '焦躁的药师', '幽灵骚动', '恫吓', '暗中活跃', '园游会', '归乡', '麦秆', '自杀还是他杀', '蜂蜜', '二分为一', '宦官与妓女', '外廷勤务', '新淑妃', '脍', '铅', '逛街', '罗汉', '偶然还是必然', '曼陀罗华', '赎身作战', '蓝蔷薇', '凤仙花与酢浆草', '壬氏与猫猫'];
   var PACKS = { p500: { yuan: 38, pts: 500 }, p1000: { yuan: 68, pts: 1000 }, p2200: { yuan: 128, pts: 2200 } };
@@ -644,6 +645,7 @@
   });
   $('#drawers').addEventListener('mouseover', function (e) { var d = e.target.closest('.dr'); if (d) showCab(+d.dataset.i); });
   $('#drawers').addEventListener('focusin', function (e) { var d = e.target.closest('.dr'); if (d) showCab(+d.dataset.i); });
+  document.title = PRODUCT + ' · 完整功能原型'; $$('[data-product]').forEach(function (e) { e.textContent = PRODUCT; }); $('.brand').setAttribute('aria-label', '返回' + PRODUCT + '首页');
   applyTheme(); setRuby(S.ruby); setRate(S.rate); paintPts(); paintHome(); measure(); paintAi(); paintPlay();
   evalHevc();
   route();
