@@ -44,3 +44,5 @@ jobs:
           node scripts/ci/e2e.mjs
       - name: 付费墙浏览器回归（Google Chrome + 真实 server.mjs，MAOMAO_PAYMENT=mock：即将推出、解绑前保存码、刷新恢复订单、领取响应丢失、断网）
         run: node scripts/ci/e2e-paywall.mjs
+      - name: AI 对话浏览器回归（Google Chrome + mock Router + 带后端的 server.mjs：引用四种状态与冻结、三处「问」、流式 / 停止 / 退款 / 断线、Router 直连、设置、手机布局）
+        run: node scripts/ci/e2e-ai.mjs

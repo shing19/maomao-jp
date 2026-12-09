@@ -542,7 +542,7 @@ test('真实通道开关：默认全关（走 mock）；打开后 Key 只出现�
 });
 
 test('不变量 4（后端侧）：自带 Router 的提问根本不会到后端——前端 Router 路径不引用 /api/，也不读写余额；站内路径不引用 Router 的 Key', () => {
-  const src = fs.readFileSync(path.join(root, 'public/ai-chat.js'), 'utf8');
+  const src = fs.readFileSync(path.join(root, 'public/ai.js'), 'utf8');
   const fn = (name, next) => { const i = src.indexOf(`function ${name}(`); assert.ok(i > 0, name); return src.slice(i, src.indexOf(next, i)); };
   const router = fn('sendRouter', '\n  function stop');
   assert.ok(!/\/api\//.test(router) && !/fetch\(/.test(router) && !/balance|loadState|settleRead/.test(router), 'sendRouter 不得触碰 /api/ 或余额');
@@ -781,7 +781,7 @@ test('B5：千问按新加坡价（输入 ¥1.08、命中 ¥0.216、输出 ¥3.3
 test('B4：换了 Base URL 的来源就不能沿用旧 Key——sameOrigin 判定；表单逻辑只在同源时才用已保存的 Key', () => {
   assert.equal(R.sameOrigin('https://api.deepseek.com/v1', 'https://api.deepseek.com/v1/'), true); assert.equal(R.sameOrigin('https://api.deepseek.com/v1', 'https://api.deepseek.com/other'), true, '同一来源不同路径可沿用');
   for (const [a, b] of [['https://api.moonshot.ai/v1', 'https://api.deepseek.com/v1'], ['http://localhost:11434/v1', 'http://localhost:8080/v1'], ['https://a.com', 'http://a.com'], ['not a url', 'https://a.com'], ['https://a.com', '']]) assert.equal(R.sameOrigin(a, b), false, `${a} vs ${b}`);
-  const src = fs.readFileSync(path.join(root, 'public/ai-chat.js'), 'utf8'); const i = src.indexOf('function formCfg('), body = src.slice(i, src.indexOf('function paintKeyHint', i));
+  const src = fs.readFileSync(path.join(root, 'public/ai.js'), 'utf8'); const i = src.indexOf('function formCfg('), body = src.slice(i, src.indexOf('function paintKeyHint', i));
   assert.match(body, /R\.sameOrigin\(baseUrl, saved\.baseUrl\) \? saved\.apiKey : ''/); assert.ok(!/\|\| saved\.apiKey/.test(body), '不能再无条件回退到旧 Key');
 });
 
@@ -825,7 +825,7 @@ test('N2：MAOMAO_TRUST_PROXY 只允许空、cloudflare、xff；拼错启动即�
 });
 
 test('N3：maybeLow 只在没有别的提示条时才显示（不覆盖余额不足 / 出错 / 限流提示及其按钮）', () => {
-  const src = fs.readFileSync(path.join(root, 'public/ai-chat.js'), 'utf8'); const i = src.indexOf('function maybeLow('), body = src.slice(i, src.indexOf('\n  }\n', i));
+  const src = fs.readFileSync(path.join(root, 'public/ai.js'), 'utf8'); const i = src.indexOf('function maybeLow('), body = src.slice(i, src.indexOf('\n  }\n', i));
   assert.match(body, /if \(!noticeEl\(\)\.hidden\) return;/); assert.ok(body.indexOf('noticeEl().hidden') < body.indexOf('showNotice('), '先判断再显示');
   assert.ok(!/lastHold/.test(src), '不再读取的 S.lastHold 已清理');
 });
@@ -834,5 +834,5 @@ test('N5：集号不符合 SxxExx 的配置不会绕过权益校验（400）；s
   const f = path.join(sockDir, 'models-oddep.json'); const c = JSON.parse(JSON.stringify(cfg)); c.episodes.EXTRA = c.episodes.S01E01; fs.writeFileSync(f, JSON.stringify(c));
   const T = await boot({ modelsFile: f, aiOpts: { limits: NO_LIMITS } }); const { cookie } = await T.trial();
   assert.equal((await T.post('/api/ai/chat', Q('q', { episode: 'EXTRA' }), { cookie })).status, 400); assert.equal(rows(T.db, 'SELECT COUNT(*) n FROM ai_usage')[0].n, 0); T.close();
-  assert.match(fs.readFileSync(path.join(root, 'public/ai-chat.js'), 'utf8'), /typeof d\.balance_milli === 'number'\) \{ S\.state\.balance_milli = d\.balance_milli; paintStatus\(\)/);
+  assert.match(fs.readFileSync(path.join(root, 'public/ai.js'), 'utf8'), /typeof d\.balance_milli === 'number'\) \{ S\.state\.balance_milli = d\.balance_milli; paintStatus\(\)/);
 });
