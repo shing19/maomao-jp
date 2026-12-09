@@ -184,6 +184,46 @@ for (const size of Object.keys(SZ)) {
   await p.close();
 }
 
+// 8. 浏览器不支持 HEVC：检测 → 提示卡；字幕、知识卡、AI 照常可用；解码出错落到同一提示
+for (const size of Object.keys(SZ)) {
+  const tag = `${size} 不支持 HEVC`;
+  // 用初始化脚本把 canPlayType / isTypeSupported 都桩成「不支持」，验证真实检测路径（不靠演示开关）
+  const p = await ctx.newPage(); await p.setViewportSize(SZ[size]); p._errs = [];
+  p.on('pageerror', (e) => p._errs.push(e.message));
+  await p.addInitScript(() => { HTMLMediaElement.prototype.canPlayType = () => ''; if (window.MediaSource) MediaSource.isTypeSupported = () => false; });
+  const vreq = []; p.on('request', (r) => { if (/\.mp4/.test(r.url())) vreq.push(r.url()); });
+  await p.goto('about:blank'); await p.goto(`${base}/design/#/watch`, { waitUntil: 'load' }); await p.waitForSelector('#list .row', { state: 'attached' }); await sleep(400);
+  const c = await p.evaluate(() => { const card = document.getElementById('hevc-card'), v = document.getElementById('frame'); return { shown: !card.hidden && card.getBoundingClientRect().height > 60, txt: card.textContent, demo: __mm.hevc.demo, blocked: __mm.hevc.blocked, videoHidden: getComputedStyle(document.getElementById('v')).display === 'none', ov: document.documentElement.scrollWidth - innerWidth, list: document.getElementById('list').getBoundingClientRect().height, btn: document.getElementById('hc-try').getBoundingClientRect().height }; });
+  ok(vreq.length === 0, `${tag}: 检测阶段不对视频文件发任何请求`);
+  ok(c.shown && c.blocked && !c.demo && c.videoHidden, `${tag}: 进入播放页先检测，不支持时视频区直接显示提示卡（不是黑屏）`);
+  ok(/HEVC/.test(c.txt) && /Safari/.test(c.txt) && /Chrome/.test(c.txt) && /Edge/.test(c.txt) && /仍然尝试播放/.test(c.txt) && /字幕列表、知识卡和 AI 对话照常可用/.test(c.txt), `${tag}: 提示卡写明原因、换 Safari / Chrome / Edge、仍然尝试播放、字幕照常可用`);
+  ok(c.ov === 0 && c.btn >= 36 && (size === 'desktop' || c.list >= 160), `${tag}: 无横向滚动，按钮 ≥ 36px，手机上字幕列表仍有 ${Math.round(c.list)}px`);
+  if (shots) await p.screenshot({ path: join(shots, `hevc-unsupported-${size}.png`) });
+  // 字幕列表、知识卡、AI 面板照常可用；点字幕只移动当前句、不播放
+  await p.click('#list .row[data-i="4"]', { position: { x: 80, y: 12 } }); await sleep(300);
+  const r = await p.evaluate(() => ({ cur: __mm.cur, paused: __mm.v.paused, cards: document.querySelectorAll('#list .card-h').length }));
+  ok(r.cur === 4 && r.paused && r.cards === 164, `${tag}: 点字幕行只移动当前句（#5），不播放；知识卡 164 张照常`);
+  await p.click('#list .card-h[data-cue="5"] [data-ask]'); await sleep(250);
+  ok(await p.evaluate(() => document.getElementById('pane-ai').classList.contains('on') && /#5/.test(document.getElementById('ai-quote').textContent)), `${tag}: AI 面板照常可用并引用 #5`);
+  await p.evaluate(() => { document.getElementById('tab-sub').click(); document.activeElement.blur(); }); await p.keyboard.press('Space'); await sleep(200);
+  ok(await p.evaluate(() => __mm.v.paused && !document.getElementById('toast').hidden), `${tag}: 空格 / 播放按钮在被拦时给提示，不报错`);
+  // 仍然尝试：不支持的浏览器上 play 会失败 → 解码出错提示
+  await p.evaluate(() => { window.__tryPlay = 0; HTMLMediaElement.prototype.play = function () { window.__tryPlay++; setTimeout(() => this.dispatchEvent(new Event('error')), 100); return Promise.resolve(); }; });
+  await p.click('#hc-try'); await sleep(500);
+  const e = await p.evaluate(() => ({ title: document.getElementById('hc-title').textContent, btn: document.getElementById('hc-try').textContent, tried: window.__tryPlay, shown: !document.getElementById('hevc-card').hidden }));
+  ok(e.tried === 1 && e.shown && /播放出错/.test(e.title) && /重新尝试/.test(e.btn), `${tag}: 点「仍然尝试播放」后真的尝试了一次；解码出错（video.error）落到同一提示卡「重新尝试」`);
+  await p.close();
+}
+{ // 正常浏览器上，播放中途 video.error 也落到同一提示；演示开关可开可关
+  const p = await open('desktop', '/watch'); await p.evaluate(() => __mm.v.dispatchEvent(new Event('error'))); await sleep(200);
+  ok(await p.evaluate(() => !document.getElementById('hevc-card').hidden && /播放出错/.test(document.getElementById('hc-title').textContent)), '播放中途 video.error → 提示卡');
+  await p.click('#demo-btn'); await p.click('#demo-hevc'); await sleep(200);
+  ok(await p.evaluate(() => __mm.hevc.demo && /不支持这个浏览器|不能播放/.test(document.getElementById('hc-title').textContent)), '演示状态「浏览器不支持 HEVC」打开');
+  await p.click('#demo-btn'); await p.click('#demo-hevc'); await sleep(200);
+  ok(await p.evaluate(() => !__mm.hevc.demo && document.getElementById('hevc-card').hidden), '演示开关关闭后恢复正常');
+  await p.close();
+}
+
 await ctx.close(); rmSync(profile, { recursive: true, force: true });
 console.log(log.join('\n'));
 console.log(fails ? `\n✗ ${fails} 项不通过` : '\n✓ 全部通过');

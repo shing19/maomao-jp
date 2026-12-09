@@ -376,3 +376,15 @@ table.ledger{width:100%;border-collapse:collapse;font-size:14px;min-width:560px}
 #player:fullscreen .cbar{background:#111;color:#fff;padding:6px 14px}
 #player:fullscreen .ctime{color:#ddd}
 #player:fullscreen .btn.icon{color:#fff}#player:fullscreen .btn.icon:hover{background:rgba(255,255,255,.14)}
+
+/* ---- 视频提示卡：浏览器不支持 HEVC / 解码出错（visual-spec §7） ---- */
+.vid.blocked{aspect-ratio:auto;min-height:220px;background:var(--surface);border:1px solid var(--line)}
+.vid.blocked video,.vid.blocked .overlay,.vid.blocked .ph,.vid.blocked .tc{display:none}
+.hevc-card{display:flex;gap:14px;align-items:flex-start;padding:22px 24px;color:var(--text)}
+.hevc-card svg.big{width:28px;height:28px;color:var(--seal);margin-top:2px}
+.hevc-card h3{font-family:var(--font-serif);font-size:19px;letter-spacing:.06em;margin-bottom:6px}
+.hevc-card p{font-size:14px;color:var(--text-2);margin-top:6px}
+.hevc-card p b{color:var(--text)}
+.hevc-card .hc-ok{color:var(--pale-text);background:var(--pale);padding:6px 10px;border-radius:8px;margin-top:10px}
+.hevc-card .hc-acts{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap}
+@media (max-width:980px){.vid.blocked{min-height:0;overflow:auto;max-height:46dvh}.hevc-card{padding:12px 14px;gap:10px}.hevc-card h3{font-size:16px}.hevc-card p{font-size:13px;margin-top:4px}.hevc-card .btn{min-height:40px}}

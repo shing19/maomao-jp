@@ -49,6 +49,7 @@
     <button type="button" data-demo="pts30">点数设为 30</button>
     <button type="button" data-demo="fail">下一次 AI 提问失败（演示退回）</button>
     <button type="button" data-demo="seek">播放跳到 02:40（知识卡附近）</button>
+    <button type="button" data-demo="hevc" id="demo-hevc">浏览器不支持 HEVC：关（点击切换）</button>
   </div>
 </div></div>
 
@@ -102,9 +103,19 @@
     <div class="wl">
       <div class="player" id="player">
         <div class="vid" id="frame">
-          <video id="v" src="video/testbars.mp4" preload="metadata" playsinline></video>
+          <video id="v" preload="none" playsinline></video>
           <span class="ph">占位彩条 · 非动画画面</span><span class="tc" id="tc">00:00</span>
           <div class="overlay" id="overlay" aria-hidden="true"></div>
+          <div class="hevc-card" id="hevc-card" role="alert" hidden>
+            <svg class="i big" aria-hidden="true"><use href="#i-warn"/></svg>
+            <div class="hc-body">
+              <h3 id="hc-title">这个浏览器不能播放本站的视频</h3>
+              <p id="hc-why"></p>
+              <p id="hc-tip"><b>怎么办：</b>换到 <b>Safari</b>（Mac、iPhone、iPad）或新版 <b>Chrome</b>、<b>Edge</b> 打开；Windows 需要系统装有 HEVC 视频扩展并启用硬件解码。</p>
+              <p class="hc-ok">字幕列表、知识卡和 AI 对话照常可用，可以先看字幕学。</p>
+              <div class="hc-acts"><button class="btn primary" id="hc-try">仍然尝试播放</button></div>
+            </div>
+          </div>
         </div>
         <div class="cbar" id="cbar" role="group" aria-label="播放控制条">
           <input class="seekbar" id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="播放进度">

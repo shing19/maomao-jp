@@ -30,7 +30,7 @@
 
 - **决定**：视觉预览只是视觉，缺了原站的核心功能（带时间的字幕列表、点字幕跳转、字幕下挂知识卡）。先做整站产品设计（`docs/product-design/` 的功能清单、线框、状态图、对照表）和一个可点的高保真原型（`/design/`），Shing 确认后再开发；这一步不改 #17、#18、#19 的代码。
 - **理由**：付费墙（#18）、AI 面板（#19）、级别筛选（#12/#14）各自都加了界面，没有整体设计就会互相抢位置；现有功能（Feature Map 的六个功能区）必须一项不漏地落到新界面里。
-- **证据**：`docs/product-design/features.md`（现有 E01–E27、新增 N01–N18）、`mapping.md`（逐项对照，没有去掉任何现有功能）。
+- **证据**：`docs/product-design/features.md`（现有 E01–E27、新增 N01–N18）、`mapping.md`（逐项对照，除 Shing 后来决定去掉的 H.264 回退外，没有去掉任何现有功能）。
 
 ## 2026-12-09 · 播放页布局：视频 ＞ 字幕列表 ＞ AI；右栏用标签面板
 
@@ -98,3 +98,9 @@
 **理由**：JLPT 2010 年改版后官方不公布词表，没有可引用的官方清单，必须自己选源并写清是推定；Tanos 是最广泛采用且许可明确的词表；语法表许可不清，所以只存自编映射，避免版权风险。复核证明自动命中不可信，所以新集不自动落标签。
 
 **证据**：`docs/jlpt-sources.md`（来源比较、规则、第 1 集结果与 20 张抽检）；`data/jlpt/README.md`（许可）；`scripts/ci/jlpt.test.mjs`、`scripts/ci/season.test.mjs`、`scripts/ci/check-season.mjs`、`scripts/ci/e2e.mjs` 的级别徽章与筛选断言。
+
+## 2026-12-09 · 视频只留 HEVC（CRF 28）一份，不再有 H.264 回退；不支持的浏览器显示提示卡
+
+- **决定**：第一季每集只存一份 HEVC（H.265，CRF 28）视频，网站不再提供 H.264 回退。播放页进入时先检测（`video.canPlayType` 与 `MediaSource.isTypeSupported` 对 `hvc1`、`hev1`），不支持时视频区直接显示提示卡：说明原因，建议换 Safari（Mac、iPhone、iPad）或新版 Chrome、Edge（Windows 需系统支持 HEVC），给「仍然尝试播放」按钮；播放中途 `video.error` 落到同一张卡（按钮「重新尝试」）。字幕列表、知识卡、AI 面板在不支持时照常可用，可以先看字幕学。
+- **理由**：Shing 的取舍——只存一份编码，省存储和带宽（24 集 × 两种编码要翻倍），少维护一套打包与回退验证；现代 Safari、新版 Chrome 与 Edge 基本都能解 HEVC，剩下的少数浏览器用「提示卡 + 字幕照常」兜底，不让学习中断，也不让用户对着黑屏猜原因。
+- **证据**：`docs/product-design/state-charts.md` 图 5；`wireframes.md` §3.7；`features.md` E26、N19；`mapping.md` E26a / E26c；原型 `/design/` 的「演示状态 → 浏览器不支持 HEVC」，验收脚本 `audit-design.mjs` 第 8 节（用桩把检测置为不支持，验证提示卡、字幕与 AI 照常、仍然尝试 → 解码出错 → 重新尝试）。注意：原型里的占位彩条视频本身是 H.264，所以演示开关是模拟；真实 HEVC 播放只能在正式站验证。**实现时**要改 `deploy/build.py`、`deploy/server.mjs` 的路由与 Feature Map public-deploy.md。

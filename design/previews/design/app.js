@@ -48,7 +48,7 @@
     cards.forEach(function (c) { cardByCue[c.cue] = c; });
     starts = subs.map(function (s) { return s.start; });
     paintHome(); buildList(); applyFilters(); updateCount(); sync(true);
-    var q = routeQuery(); if (q.t) { v.currentTime = +q.t; }
+    var q = routeQuery(); if (q.t) { setNow(+q.t); }
   }).catch(function (e) { $('#list').innerHTML = '<div class="empty">数据加载失败：' + esc(e.message) + '</div>'; });
 
   // ---------- 路由 ----------
@@ -62,9 +62,10 @@
       var ep = +(path[1] || 1);
       if (ep > 1 && !S.owned) { showView('home'); openDlg('paywall'); return; }
       showView('watch', { ep: ep });
+      if (q.hevc === '0') { hevc.demo = true; evalHevc(); }
       if (q.filter) { S.filter = q.filter; save(); applyFilters(); }
       if (q.tab === 'ai') switchTab('ai'); else if (q.tab === 'sub') switchTab('sub');
-      if (q.t && subs.length) v.currentTime = +q.t;
+      if (q.t && subs.length) setNow(+q.t);
       return;
     }
     showView(['rights', 'credits'].indexOf(name) >= 0 ? name : 'home');
@@ -147,11 +148,46 @@
     $('#c-play').setAttribute('aria-label', p ? '暂停' : '播放'); $('#b-play').setAttribute('aria-label', p ? '暂停' : '播放');
     $('#b-play .lab').textContent = p ? '暂停' : '播放';
   }
-  function togglePlay() { if (v.paused) v.play().catch(function () {}); else v.pause(); }
-  function seekTo(t, play) { v.currentTime = Math.max(0, Math.min(DUR, t)); if (play !== false) v.play().catch(function () {}); sync(true); }
+  // ---- HEVC：第一季每集只有 HEVC 一份，没有 H.264 回退 ----
+  var hevc = { blocked: false, reason: '', demo: false, tries: 0 }, SRC = 'video/testbars.mp4', noSrc = true, cursor = 0;
+  function now() { return noSrc ? cursor : (v.currentTime || 0); }          // 被拦时用「文本游标」代替视频时间
+  function setNow(t) { cursor = t; if (!noSrc) { try { v.currentTime = t; } catch (e) {} } }
+  function attach() { // 检测通过才请求视频；检测本身不发任何视频请求
+    noSrc = false;
+    v.addEventListener('loadedmetadata', function f() { v.removeEventListener('loadedmetadata', f); if (cursor) v.currentTime = cursor; });
+    if (!v.getAttribute('src')) { v.preload = 'metadata'; v.src = SRC; }
+  }
+  function detach() { v.pause(); v.removeAttribute('src'); v.load(); noSrc = true; }
+  var HEVC_TYPES = ['video/mp4; codecs="hvc1.1.6.L120.90"', 'video/mp4; codecs="hev1.1.6.L120.90"'];
+  function hevcSupported() {
+    var c = false; try { c = HEVC_TYPES.some(function (t) { return v.canPlayType(t) !== ''; }); } catch (e) {}
+    var m = false; try { m = !!(window.MediaSource && MediaSource.isTypeSupported && HEVC_TYPES.some(function (t) { return MediaSource.isTypeSupported(t); })); } catch (e) {}
+    return c || m;
+  }
+  function blockVideo(reason, code) {
+    hevc.blocked = true; hevc.reason = reason; if (reason === 'unsupported') detach(); else { cursor = v.currentTime || cursor; noSrc = true; v.pause(); }
+    $('#frame').classList.add('blocked'); $('#hevc-card').hidden = false;
+    $('#hc-title').textContent = reason === 'error' ? '视频播放出错了' : '这个浏览器不能播放本站的视频';
+    $('#hc-why').textContent = reason === 'error' ? '播放时解码失败（video.error，代码 ' + (code || '?') + '）。第一季视频只提供 HEVC（H.265）一种编码，你的浏览器或系统没能解码它。' : '第一季视频只提供 HEVC（H.265）一种编码，你的浏览器或系统不支持解码，所以视频区无法播放。';
+    $('#hc-try').textContent = reason === 'error' ? '重新尝试' : '仍然尝试播放';
+    paintPlay();
+  }
+  function unblockVideo(real) { if (real) attach(); hevc.blocked = false; hevc.reason = ''; $('#frame').classList.remove('blocked'); $('#hevc-card').hidden = true; }
+  function evalHevc() { if (hevc.demo || !hevcSupported()) blockVideo('unsupported'); else unblockVideo(true); $('#demo-hevc').textContent = '浏览器不支持 HEVC：' + (hevc.demo ? '开' : '关') + '（点击切换）'; }
+  $('#hc-try').addEventListener('click', function () {
+    hevc.tries++;
+    if (hevc.demo) { unblockVideo(false); setTimeout(function () { blockVideo('error', 4); }, 350); return; } // 演示：模拟「仍然尝试」后解码失败，不真的请求视频
+    unblockVideo(true); if (v.getAttribute('src')) v.load(); v.play().catch(function () {});
+  });
+  v.addEventListener('error', function () { if (!hevc.demo) blockVideo('error', v.error && v.error.code); });
+  function togglePlay() {
+    if (hevc.blocked) { toast('视频暂时无法播放，先看字幕学吧；或换浏览器 / 点「仍然尝试播放」'); var b = $('#hc-try'); if (b) b.focus(); return; }
+    if (v.paused) v.play().catch(function () {}); else v.pause();
+  }
+  function seekTo(t, play) { setNow(Math.max(0, Math.min(DUR, t))); if (play !== false && !hevc.blocked) v.play().catch(function () {}); sync(true); }
   function curIndex(t) { var lo = 0, hi = starts.length - 1, r = -1; while (lo <= hi) { var m = (lo + hi) >> 1; if (starts[m] <= t) { r = m; lo = m + 1; } else hi = m - 1; } return r; }
   function stepSentence(dir) {
-    var i = curIndex(v.currentTime), j = i + dir;
+    var i = curIndex(now()), j = i + dir;
     while (j >= 0 && j < subs.length && isNote(subs[j])) j += dir;
     if (j < 0) j = 0; if (j >= subs.length) return; seekTo(subs[j].start);
   }
@@ -163,11 +199,11 @@
   $('#c-play').addEventListener('click', togglePlay); $('#b-play').addEventListener('click', togglePlay);
   $('#b-prev').addEventListener('click', function () { stepSentence(-1); });
   $('#b-next').addEventListener('click', function () { stepSentence(1); });
-  $('#b-replay').addEventListener('click', function () { var i = curIndex(v.currentTime); if (i >= 0) seekTo(subs[i].start); });
+  $('#b-replay').addEventListener('click', function () { var i = curIndex(now()); if (i >= 0) seekTo(subs[i].start); });
   function toggleFull() { var p = $('#player'); if (document.fullscreenElement) document.exitFullscreen(); else if (p.requestFullscreen) p.requestFullscreen().catch(function () {}); }
   $('#c-full').addEventListener('click', toggleFull); $('#b-full').addEventListener('click', toggleFull);
   document.addEventListener('fullscreenchange', function () { $('#b-full').textContent = document.fullscreenElement ? '退出全屏' : '全屏'; });
-  $('#seek').addEventListener('input', function () { v.currentTime = this.value / 1000 * DUR; sync(true); });
+  $('#seek').addEventListener('input', function () { setNow(this.value / 1000 * DUR); sync(true); });
   $('#c-mute').addEventListener('click', function () { v.muted = !v.muted; icon($('#c-mute'), v.muted ? 'mute' : 'vol'); });
   $('#c-vol').addEventListener('input', function () { v.volume = this.value / 100; v.muted = this.value === '0'; icon($('#c-mute'), v.muted ? 'mute' : 'vol'); });
   $('#c-more').addEventListener('click', function (e) { e.stopPropagation(); var m = $('#c-menu'); m.hidden = !m.hidden; this.setAttribute('aria-expanded', String(!m.hidden)); });
@@ -258,7 +294,7 @@
   // ---------- 同步：当前句、卡窗口、进度、画面字幕 ----------
   var lastCue = -2;
   function sync(force) {
-    var t = v.currentTime || 0, i = subs.length ? curIndex(t) : -1, s = i >= 0 ? subs[i] : null, inCue = !!(s && t < s.end);
+    var t = now(), i = subs.length ? curIndex(t) : -1, s = i >= 0 ? subs[i] : null, inCue = !!(s && t < s.end);
     $('#tc').textContent = mmss2(t); $('#c-time').textContent = mmss(t) + ' / ' + mmss(DUR);
     var pr = Math.min(1, t / DUR); $('#fill').style.width = pr * 100 + '%'; $('#head').style.left = pr * 100 + '%';
     if (document.activeElement !== $('#seek')) $('#seek').value = Math.round(pr * 1000);
@@ -594,8 +630,9 @@
     if (k === 'reset') { Object.keys(localStorage).filter(function (x) { return x.indexOf('maomao-design.') === 0 && x !== 'maomao-design.theme'; }).forEach(function (x) { localStorage.removeItem(x); }); location.hash = '#/'; location.reload(); return; }
     if (k === 'owned') { if (S.owned) { S.owned = false; } else { unlock(S.code || genCode()); } save(); paintHome(); paintPts(); paintRights(); toast(S.owned ? '已解锁第一季' : '已回到未解锁'); }
     if (k === 'pts1' || k === 'pts30') { var want = k === 'pts1' ? 1 : 30; if (!S.trial) { S.trial = true; } S.ledger = S.ledger.filter(function (r) { return r.kind !== 'hold'; }); var diff = want - balance(); addLedger(diff >= 0 ? 'bonus' : 'refund', '演示：调整点数', '仅演示用', diff); toast('点数已设为 ' + want); hideNotice(); if (curView === 'credits') paintCredits(); }
+    if (k === 'hevc') { hevc.demo = !hevc.demo; if (curView !== 'watch') go('watch'); evalHevc(); toast(hevc.demo ? '已模拟：这个浏览器不支持 HEVC' : '已恢复正常播放'); }
     if (k === 'fail') { S.failNext = true; toast('下一次站内 AI 提问会失败并全额退回'); }
-    if (k === 'seek') { if (curView !== 'watch') go('watch'); setTimeout(function () { if (subs.length) { v.currentTime = 160; sync(true); } }, 60); }
+    if (k === 'seek') { if (curView !== 'watch') go('watch'); setTimeout(function () { if (subs.length) { setNow(160); sync(true); } }, 60); }
     $('#demo-menu').hidden = true; $('#demo-btn').setAttribute('aria-expanded', 'false'); measure();
   }
 
@@ -608,6 +645,7 @@
   $('#drawers').addEventListener('mouseover', function (e) { var d = e.target.closest('.dr'); if (d) showCab(+d.dataset.i); });
   $('#drawers').addEventListener('focusin', function (e) { var d = e.target.closest('.dr'); if (d) showCab(+d.dataset.i); });
   applyTheme(); setRuby(S.ruby); setRate(S.rate); paintPts(); paintHome(); measure(); paintAi(); paintPlay();
+  evalHevc();
   route();
-  window.__mm = { get pay() { return pay; }, get dlg() { return dlg; }, S: S, v: v, ai: ai, get cur() { return curI; }, isFollowPaused: function () { return Date.now() < followPausedUntil; }, seekTo: seekTo };
+  window.__mm = { hevc: hevc, hevcSupported: hevcSupported, get pay() { return pay; }, get dlg() { return dlg; }, S: S, v: v, ai: ai, get cur() { return curI; }, isFollowPaused: function () { return Date.now() < followPausedUntil; }, seekTo: seekTo };
 })();
