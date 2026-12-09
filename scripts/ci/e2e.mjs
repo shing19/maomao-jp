@@ -138,7 +138,7 @@ async function aiPanel(browser, base, label, routerBase, key) {
   await p.fill('#ai-input', '为什么这里用「てくれないか」？'); await p.click('#ai-send');
   await p.waitForSelector('#ai-notice:not([hidden])');
   t('站内点数不可用时提问：给出「改用自己的 Router」，草稿保留，不发请求', (await p.textContent('#ai-notice')).includes('改用自己的 Router') && (await p.inputValue('#ai-input')).length > 0 && (await p.locator('.am').count()) === 0);
-  await p.click('#ai-notice >> text=改用自己的 Router'); await p.waitForSelector('#ai-dlg[open]');
+  await p.click('#ai-notice button:has-text("改用自己的 Router")');   // 不能用 text=：提示文字本身也含这几个字，会点到文字上 await p.waitForSelector('#ai-dlg[open]');
   t('设置框写清存储方式（只存本浏览器、不经猫猫服务器）', (await p.textContent('#ai-dlg')).includes('只保存在这台设备的浏览器里') && (await p.textContent('#ai-dlg')).includes('不会经过猫猫的服务器'));
   await p.fill('#rt-base', 'http://example.com/v1'); await p.fill('#rt-model', 'm'); await p.fill('#rt-key', key); await p.click('#rt-test');
   t('明文 http 的远程地址被校验拒绝', (await p.textContent('#rt-msg')).includes('https'), await p.textContent('#rt-msg'));
