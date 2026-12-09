@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="data:,">
+<meta name="color-scheme" content="light dark">
+<title>猫猫教室 · 设计预览</title>
+<style>
+:root{--bg:#F3EBD8;--card:#FBF6EA;--ink:#2C2A25;--ink2:#5D584C;--line:rgba(44,42,37,.22);--pri:#3C7662;--onpri:#F7F2E3;--fill:#E9DEC4}
+@media (prefers-color-scheme:dark){:root{--bg:#171F1C;--card:#222E29;--ink:#EEE7D3;--ink2:#BDB7A4;--line:rgba(238,231,211,.2);--pri:#7CC4A8;--onpri:#11201A;--fill:#2E3C36}}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.75 "PingFang SC","Hiragino Sans GB","Noto Sans SC",system-ui,sans-serif;min-height:100vh}
+.wrap{max-width:900px;margin:0 auto;padding:44px 20px 56px}
+h1{font-family:"Noto Serif SC","Songti SC",serif;font-size:clamp(26px,4vw,34px);letter-spacing:.08em;line-height:1.3}
+.lead{color:var(--ink2);margin-top:10px;max-width:40em}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:28px}
+.card{display:flex;flex-direction:column;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:22px}
+.card h2{font-family:"Noto Serif SC","Songti SC",serif;font-size:20px;letter-spacing:.08em}
+.card p{color:var(--ink2)}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border-radius:10px;background:var(--pri);color:var(--onpri);font-weight:600;text-decoration:none;margin-top:auto;align-self:flex-start}
+.btn.sec{background:var(--fill);color:var(--ink)}
+.btn:hover{filter:brightness(.93)}
+a:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.note{margin-top:26px;padding-top:14px;border-top:1px dashed var(--line);color:var(--ink2);font-size:13px}
+@media (max-width:720px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>猫猫教室 · 设计预览</h1>
+  <p class="lead">视觉方向已定为 B「药草手帖」（扁平按钮版）。下面两个页面：视觉定稿看组件与配色；完整功能原型把整站的页面、状态和手机布局都做成可点的稿子。</p>
+  <div class="grid">
+    <section class="card"><h2>完整功能原型</h2><p>真实第 1 集字幕与知识卡：点字幕跳转、知识卡挂在字幕下、跟随与暂停跟随、AI 对话、付费墙与激活码、设置与夜读，桌面与手机都能点。支付、AI、激活码都是 mock。</p><a class="btn" href="design/">打开完整原型</a></section>
+    <section class="card"><h2>视觉定稿 · B 药草手帖</h2><p>配色、字体、纸张质感、扁平按钮与组件状态的展示页（规范见仓库 docs/visual-spec.md）。</p><a class="btn sec" href="b/">打开视觉定稿</a></section>
+  </div>
+  <p class="note">纯静态预览：不接后端、不接支付；视频区是彩条占位，不使用动画截图或版权素材；价格为示意。选定后会撤下。</p>
+</main>
+</body>
+</html>
