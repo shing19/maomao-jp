@@ -191,7 +191,7 @@
     var h = '';
     subs.forEach(function (s, i) {
       var note = isNote(s), c = cardByCue[i + 1];
-      h += '<div class="row' + (note ? ' note' : '') + (c ? ' hascard' : '') + '" role="button" tabindex="0" data-i="' + i + '"><span class="tm">' + mmss(s.start) + '</span><span class="ja">' + rubyHtml(s.lines) + '</span>' +
+      h += '<div class="row' + (note ? ' mus' : '') + (c ? ' hascard' : '') + '" role="button" tabindex="0" data-i="' + i + '"><span class="tm">' + mmss(s.start) + '</span><span class="ja">' + rubyHtml(s.lines) + '</span>' +
         (note ? '' : '<button class="btn sm ask-mini" data-ask="' + (i + 1) + '" aria-label="问问猫猫这一句" title="问问猫猫"><svg class="i" aria-hidden="true"><use href="#i-ask"/></svg></button>') + '</div>';
       if (c) h += '<div class="card-h" data-cue="' + c.cue + '" data-lv="' + esc(c.level) + '"><div class="top-r"><span class="lv" data-lv="' + esc(c.level) + '">' + esc(c.level) + '</span><span class="badge">知识卡</span><span class="badge">' + mmss(c.start_ms / 1000) + '</span></div>' +
         '<h4>' + esc(c.phrase) + '</h4><p>' + esc(c.explanation).replace(/\n/g, '<br>') + '</p><div class="acts"><button class="btn sm" data-seek="' + c.start_ms / 1000 + '">跳到原声</button><button class="btn sm" data-ask="' + c.cue + '"><svg class="i" aria-hidden="true"><use href="#i-ask"/></svg>问问猫猫</button></div></div>';
