@@ -87,7 +87,7 @@
 - 证据：`scripts/ci/video-access.test.mjs`（9 条）；远端预览用新 user-data-dir 的 Google Chrome 实测：第 1 集 `currentTime` 前进、第 2 集 `fetch` 403 且 `<video>` 报 `error.code=4`、激活后同一请求 206。
 - 未做（M3）：激活码输入与找回的限速、换绑与「移除一台设备」、订单创建与回调验签；`/api/activate` 现在只有「设备上限 3」「自动释放 60 天未用」和统一的无效码回答。
 
-### D9 · 视频放远端数据目录，按季按集分文件，保留旧路由
+### D9 · 视频放远端数据目录，按季按集分文件，保留旧路由（编码部分已被 D12 取代：只有 HEVC）
 
 - 决定：视频放 `$MAOMAO_DATA_DIR/video/s<季>/e<两位集号>/{h264,hevc}.mp4`，不进仓库；新路由 `/video/s<季>/e<两位集号>/<codec>.mp4`；旧的 `/video/01.mp4`、`/video/h264.mp4`、`/video/hevc.mp4` 保持原样（等于第 1 季第 1 集，免费），公网现状不变。集数、季上线状态、设备上限、价目在 `server/config.json`（价目是 D5 的待确认值，做成配置）。HEVC 与 H.264 双源继续：`<source>` 顺序和 `type` 的 codecs 串由前端决定，服务端只按文件名提供，缺哪个源就 404 让浏览器回退。
 - 理由：权限判断只依赖「季、集号」两个整数（路径用严格正则匹配，不拼用户输入），不会被路径穿越绕过；`..` 先被规范化再判权限（测试覆盖 `%2e%2e`）。旧路由不动，公网包和 CI 冒烟不受影响。
@@ -104,3 +104,10 @@
 
 - 问题：activation-and-devices.md 一边说库里只存激活码哈希，一边说订单号找回成功要「显示该订单对应的激活码」。只存哈希就无法再显示明文。M0 的表按「只存哈希」建（`codes.code_hash`）。
 - 选项：A）找回时作废旧码、重新发一个新码并迁移权益与设备绑定（库里仍只有哈希，但换码后其他设备要重新输入）；B）额外存用服务端密钥 AES-GCM 加密的码密文，找回时解密显示（需要一把长期密钥，泄露库加密钥才等于泄露码）。推荐 A：不增加需要保管的密钥，找回本来就是低频应急；若 Shing 更看重「找回后原码继续可用」再选 B。该选择会改 `codes` 表，M3 开始前定。
+
+### D12 · 第 1 季每集只有 HEVC（CRF 28），不再有 H.264（Shing 2026-12-09 决定）
+
+- 决定：视频只发 `hevc.mp4` 一份。后端路由与 `/api/health` 以 `hevc.mp4` 为唯一正式源（第 1 集免费集也是 HEVC），`/video/s<季>/e<集>/h264.mp4` 不再提供（落到外层服务得 404）；`/api/health` 的 `video` 只统计 `hevc`；有权益或免费但缺 `hevc.mp4` 返回明确的 404（正文 `video file not available`），没权益仍先得 403。公网包 `deploy/build.py` 去掉 `--h264-only` 与双 `<source>`，只写一个带完整 codecs 串的 HEVC `<source>`；`deploy/server.mjs` 只有 `/video/hevc.mp4`，`/video/01.mp4` 指向它。
+- 播放器：新增 `public/hevc-gate.js`，用 `video.canPlayType` 与 `MediaSource.isTypeSupported` 探测 hvc1/hev1；不支持，或视频出错时，视频区盖一张提示卡（建议 Safari、新版 Chrome、Edge），字幕和知识卡照常。文案和样式先简单实现，正式样式按 PR #22 设计稿统一。
+- 理由：单一编码省一半存储与上传（每季 24 集，H.264 约 187 MiB/集、HEVC 约 125 MiB/集，见 pricing.md §6），也去掉「选哪个源」的分支。代价：不能解 HEVC 的浏览器（旧版 Chrome/Edge、没有系统解码器的 Linux、部分 Firefox）看不了视频，所以必须有提示卡而不是黑屏。
+- 证据与影响：`scripts/ci/video-access.test.mjs`（只有 hevc、缺文件 404、h264 路径 404）、`scripts/ci/hevc-gate.test.mjs`、`e2e.mjs` 的 `hevcGate()`、`smoke.mjs`/`replay.mjs` 的单源包；CI 的 Linux Chrome 解不了 HEVC，e2e 测控件时把 type 改成普通 mp4 喂 H.264 灰屏。远端数据目录里旧的 `h264.mp4`（M0 回归用）不删，由 #614 清理。`doctor` 不再比较 `--h264-only` 构建。D9 里「HEVC 与 H.264 双源继续」被本条取代。

@@ -4,7 +4,7 @@
 
 ## Sub-features
 
-- `/api/health`：库可读且 `schema_migrations` 的版本等于代码里最新迁移 → 200 `{ok:true, db:"ok", schema_version, schema_latest, video:{h264:N, hevc:N}}`；否则 503 `{ok:false}`。`Cache-Control: no-store`；响应里没有任何路径
+- `/api/health`：库可读且 `schema_migrations` 的版本等于代码里最新迁移 → 200 `{ok:true, db:"ok", schema_version, schema_latest, video:{hevc:N}}`；否则 503 `{ok:false}`。`Cache-Control: no-store`；响应里没有任何路径
 - 启动：配了 `MAOMAO_DATA_DIR` 才挂载 API，并自动迁移；数据库路径 `MAOMAO_DB`，缺省 `$MAOMAO_DATA_DIR/maomao.sqlite`；不配则 `server.mjs` 与以前完全一样，不加载 `node:sqlite`
 - 迁移：`server/migrations/NNN_name.sql`，编号连续；已应用的文件被改会报错；失败整体回滚。命令 `npm run migrate`
 - 表：`orders`、`codes`（只存哈希）、`devices`（只存令牌哈希）、`entitlements`、`points_ledger`（只追加，触发器拒绝 UPDATE/DELETE，余额不为负）、`ai_usage`（每次对话的 token 与缓存命中）；视图 `code_balances`

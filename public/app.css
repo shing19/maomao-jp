@@ -112,3 +112,6 @@ button,select{font:inherit;letter-spacing:inherit;color:inherit}
 #player:fullscreen.ctl-on .cbar,#player:fullscreen.menu-open .cbar,#player:fullscreen.dragging .cbar,#player:fullscreen .cbar:has(:focus-visible){opacity:1;pointer-events:auto}
 
 .stage{scrollbar-width:none}.stage::-webkit-scrollbar{display:none}
+
+/* HEVC 不支持/加载失败的提示卡（先简单实现，正式样式按 M2 设计稿统一） */
+.hevc-card{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center;color:#fff;background:#141418;line-height:1.7}.hevc-card[hidden]{display:none}.hevc-card b{font-size:18px}.hevc-card span{max-width:34em;font-size:14px;opacity:.9}

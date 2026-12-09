@@ -1,4 +1,4 @@
-// HTTP API 层：/api/health、/api/catalog、/api/me、POST /api/activate、付费视频 /video/s{季}/e{集}/{h264|hevc}.mp4。
+// HTTP API 层：/api/health、/api/catalog、/api/me、POST /api/activate、付费视频 /video/s{季}/e{集}/hevc.mp4（第 1 季起只有 HEVC 一份，见 decisions D12）。
 // 做成「处理函数工厂」，不绑死某个服务：本机 server.mjs 与 deploy/server.mjs 都可以在自己的路由前调用 handle(req, res)，
 // 返回 true 表示已处理。数据目录（视频、数据库）只走环境变量，不进仓库。
 import fs from 'node:fs';
@@ -11,7 +11,8 @@ import { decide } from './access.mjs';
 import { activate, deviceSession, entitledSeasons } from './store.mjs';
 
 const COOKIE = 'maomao_device';
-const VIDEO_RE = /^\/video\/s([1-9]\d?)\/e(\d{2})\/(h264|hevc)\.mp4$/;
+// 只有 hevc.mp4 是正式源：h264 路径不匹配，落到外层服务得 404
+const VIDEO_RE = /^\/video\/s([1-9]\d?)\/e(\d{2})\/(hevc)\.mp4$/;
 const JSON_HEAD = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
 
 export const videoPath = (dataDir, season, episode, codec) => path.join(dataDir, 'video', `s${season}`, `e${String(episode).padStart(2, '0')}`, `${codec}.mp4`);
@@ -26,7 +27,7 @@ export function createApi({ db, config, dataDir, secureCookie = false }) {
     let dbOk = false, version = null;
     try { db.prepare('SELECT 1').get(); version = schemaVersion(db); dbOk = version === latestVersion(); } catch {}
     const files = (codec) => { let n = 0; for (const s of config.seasons) for (let e = 1; e <= s.episodes; e++) if (fs.existsSync(videoPath(dataDir, s.id, e, codec))) n++; return n; };
-    const body = { ok: dbOk, db: dbOk ? 'ok' : 'error', schema_version: version, schema_latest: latestVersion(), video: { h264: files('h264'), hevc: files('hevc') } };
+    const body = { ok: dbOk, db: dbOk ? 'ok' : 'error', schema_version: version, schema_latest: latestVersion(), video: { hevc: files('hevc') } };
     sendJson(res, dbOk ? 200 : 503, body);
   }
 
@@ -62,7 +63,7 @@ export function createApi({ db, config, dataDir, secureCookie = false }) {
     }
     const file = videoPath(dataDir, season, episode, codec);
     fs.stat(file, (err, stat) => {
-      if (err || !stat.isFile()) { log('video_missing', { route: p, code: err?.code ?? 'ENOTFILE' }); res.writeHead(404, { 'cache-control': 'no-store' }); return res.end(); }
+      if (err || !stat.isFile()) { log('video_missing', { route: p, code: err?.code ?? 'ENOTFILE' }); res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }); return res.end('video file not available'); }   // 有权益但文件还没上传：明确的 404，不是 403/500
       let range;
       if (req.method === 'GET' && req.headers.range !== undefined) {   // RFC 9110：Range 只对 GET 有定义
         range = parseRange(req.headers.range, stat.size);

@@ -1,5 +1,6 @@
 // CI 第 5 步：真实浏览器回归（本机 server.mjs 与 build.py 产物 + deploy/server.mjs 两个入口）。
-// 视频用 ffmpeg 现生成的 25 分钟灰屏 H.264（约 0.5 MB，不进仓库）；浏览器默认用系统 Google Chrome（含 H.264）。
+// 视频用 ffmpeg 现生成的 25 分钟灰屏 H.264（约 0.5 MB，不进仓库）；浏览器默认用系统 Google Chrome。
+// 公网包的 <source> 声明 HEVC，而 CI 的 Linux Chrome 不能解 HEVC：测控件时把 type 改成普通 mp4，让它播这份灰屏；HEVC 提示卡单独在 hevcGate() 里测。
 // 依赖：npm i --no-save playwright-core@1.65.2；ffmpeg；可用 E2E_CHANNEL=chromium 改用 Playwright 自带浏览器。
 import fs from 'node:fs';
 import os from 'node:os';
@@ -69,7 +70,7 @@ async function run(browser, label, base, videoPath) {
   await p.waitForFunction(() => document.querySelector('#v').readyState >= 1);
   const src = await p.evaluate(() => new URL(document.querySelector('#v').currentSrc).pathname);
   t(`入口正确（视频 ${videoPath}）`, src === videoPath, src);
-  if (videoPath === '/video/h264.mp4') {
+  if (videoPath === '/video/hevc.mp4') {
     let same = true; try { await p.waitForFunction(() => document.querySelector('#v').readyState >= 1 && document.querySelector('#c-dl').href === document.querySelector('#v').currentSrc, null, { timeout: 5000 }); } catch { same = false; }
     t('公网包下载链接跟随 currentSrc', same);
   }
@@ -150,13 +151,45 @@ async function slowData(browser, base) {
   await p.close();
 }
 
+// 不支持 HEVC 的浏览器不能黑屏：声明 HEVC 的公网包在 canPlayType 与 MediaSource 都不认时显示提示卡；
+// 本机版视频加载失败（这里用缺失的文件）也显示；两种情况字幕和知识卡都照常出现
+async function hevcGate(browser, pub, localMissing) {
+  const ready = (p) => p.waitForFunction(() => document.querySelector('#count').textContent.includes('知识卡'));
+  const q = await browser.newPage();
+  await q.addInitScript(() => { HTMLMediaElement.prototype.canPlayType = () => ''; Object.defineProperty(window, 'MediaSource', { value: undefined, configurable: true }); });
+  await q.goto(pub + '/ep01'); await ready(q);
+  const card = await q.evaluate(() => { const c = document.querySelector('#hevc-card'); const r = c && c.getBoundingClientRect(); return c && { hidden: c.hidden, kind: c.dataset.kind, text: c.textContent, w: Math.round(r.width), h: Math.round(r.height), items: document.querySelectorAll('#timeline .item').length }; });
+  check('[HEVC 提示卡] 不支持 HEVC：公网包显示提示卡并覆盖视频区', !!card && !card.hidden && card.kind === 'unsupported' && card.w > 200 && card.h > 100 && /Safari/.test(card.text) && /Chrome/.test(card.text), JSON.stringify(card));
+  check('[HEVC 提示卡] 不支持 HEVC：字幕和知识卡照常渲染', card && card.items > 100, JSON.stringify(card));
+  await q.screenshot({ path: path.join(tmp, 'hevc-card.png') });
+  await q.close();
+  const ok = await browser.newPage();   // 对照：能解 HEVC（不打桩）的页面里不该出现提示卡
+  await ok.goto(pub + '/ep01'); await ready(ok);
+  const supported = await ok.evaluate(() => !!(document.querySelector('#v').canPlayType('video/mp4; codecs="hvc1.1.6.L120.90, mp4a.40.2"') || (window.MediaSource && MediaSource.isTypeSupported('video/mp4; codecs="hvc1.1.6.L120.90, mp4a.40.2"'))));
+  const shown = await ok.evaluate(() => { const c = document.querySelector('#hevc-card'); return !!c && !c.hidden; });
+  check('[HEVC 提示卡] 浏览器认 HEVC 时不出现提示卡（不认时必须出现）', supported ? !shown : shown, JSON.stringify({ supported, shown }));
+  await ok.close();
+  const e = await browser.newPage();
+  await e.goto(localMissing + '/ep01'); await ready(e);
+  await e.waitForSelector('#hevc-card:not([hidden])', { timeout: 10000 });
+  check('[HEVC 提示卡] 视频加载失败：本机版也显示提示卡', await e.evaluate(() => document.querySelector('#hevc-card').dataset.kind === 'error'));
+  await e.close();
+}
+
 let browser;
 try {
   const video = path.join(tmp, 'test.mp4');
   execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=gray:s=320x180:r=5', '-f', 'lavfi', '-i', 'anullsrc=r=22050:cl=mono', '-t', '1500', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '16k', '-movflags', '+faststart', video]);
   const pkg = path.join(tmp, 'pkg');
-  execFileSync(process.env.PYTHON || 'python3', [path.join(root, 'deploy/build.py'), pkg, '--h264-only'], { stdio: 'inherit' });
-  fs.mkdirSync(path.join(pkg, 'media')); fs.copyFileSync(video, path.join(pkg, 'media/h264.mp4'));
+  execFileSync(process.env.PYTHON || 'python3', [path.join(root, 'deploy/build.py'), pkg], { stdio: 'inherit' });
+  fs.mkdirSync(path.join(pkg, 'media')); fs.copyFileSync(video, path.join(pkg, 'media/hevc.mp4'));
+  const pkgGate = path.join(tmp, 'pkg-gate');   // 原样构建（保留 HEVC type），给提示卡测试用
+  execFileSync(process.env.PYTHON || 'python3', [path.join(root, 'deploy/build.py'), pkgGate], { stdio: 'inherit' });
+  fs.mkdirSync(path.join(pkgGate, 'media')); fs.copyFileSync(video, path.join(pkgGate, 'media/hevc.mp4'));
+  const idx = path.join(pkg, 'site/index.html'), html = fs.readFileSync(idx, 'utf8');
+  const plain = html.replace(/ type='video\/mp4; codecs="hvc1[^']*'/, ' type="video/mp4"');
+  if (plain === html) throw new Error('build.py 的 HEVC <source> 写法变了，e2e 要同步改');
+  fs.writeFileSync(idx, plain);
   const channel = process.env.E2E_CHANNEL || 'chrome';
   browser = await chromium.launch(channel === 'chromium' ? {} : { channel });
   const local = await start(path.join(root, 'server.mjs'), { VIDEO: video });
@@ -164,8 +197,9 @@ try {
   await slowData(browser, local);
   await jplNowContract(browser, local, '本机');
   const pub = await start(path.join(pkg, 'server.mjs'));
-  await run(browser, '公网包', pub, '/video/h264.mp4');
+  await run(browser, '公网包', pub, '/video/hevc.mp4');
   await jplNowContract(browser, pub, '公网包');
+  await hevcGate(browser, await start(path.join(pkgGate, 'server.mjs')), await start(path.join(root, 'server.mjs'), { VIDEO: path.join(tmp, 'missing/01.mp4') }));
 } finally {
   await browser?.close();
   for (const c of children) c.kill();

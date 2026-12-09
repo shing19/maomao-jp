@@ -31,7 +31,7 @@
 - [timeline-cards](timeline-cards.md)：右侧本集时间轴（字幕 + 知识卡）、筛选、跟随播放、进度轨上的知识卡标记。
 - [playback-controls](playback-controls.md)：画面控制条、下方逐句按钮、倍速、画中画、下载、键盘快捷键、猫猫头像状态。
 - [fullscreen](fullscreen.md)：播放器容器全屏、控制条与指针自动隐藏、「一字幕」扩展空浮层兼容。
-- [public-deploy](public-deploy.md)：公开站打包、显式路由、HEVC 优先与 H.264 回退、Range 直出。
+- [public-deploy](public-deploy.md)：公开站打包、显式路由、单 HEVC 源与不支持时的提示卡、Range 直出。
 - [data-pipeline](data-pipeline.md)：ASS→字幕、知识卡合并、烧录中文位置离线量取。
 - [api-health](api-health.md)：`/api/health`、SQLite 迁移与表结构、点数流水只追加、余额等于流水之和、运维发码命令。
 - [video-access](video-access.md)：每季第 1 集免费、付费集 403 / 有权益才给、Range 保留、设备 cookie 会话与 `/api/activate`。
