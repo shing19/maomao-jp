@@ -1,6 +1,7 @@
 // 付费墙前端的浏览器回归（public/paywall.js）：真实 Chrome + 真实 server.mjs（MAOMAO_PAYMENT=mock，临时数据目录与数据库）。
 // 覆盖状态图里只能在页面上看见的不变量：「即将推出」没有购买按钮、解锁页与页脚都有「输入激活码」、刷新不另建订单、
 // 复制之前「确认解绑」是灰的、领取响应丢了页面仍能拿到码、码被领走时不丢订单号。
+// 两条支付路径都走：支付宝（PC 出二维码，页面里自己画）与 Stripe（跳转到托管付款页再回来；mock 的付款页是本站 /api/dev/stripe/<订单号>）。
 // 本机复用已有的服务：BASE=http://127.0.0.1:14527 node scripts/ci/e2e-paywall.mjs（远端预览经 ssh -L；此时不起新服务）。
 // 依赖：npm i --no-save playwright-core@1.65.2；默认用系统 Google Chrome（E2E_CHANNEL=chromium 改用 Playwright 自带）。
 import fs from 'node:fs';
@@ -61,8 +62,11 @@ try {
   // 2. 购买：二维码、刷新不另建订单、模拟付款、发码、第 2 集切换；解绑前保存码
   { const { ctx, page } = await fresh();
     await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
-    await buyDialog(page); await page.click('#buy-season'); await page.waitForSelector('#pw-qr');
-    await until(page, () => document.querySelector('#pw-qr').naturalWidth > 0);
+    await buyDialog(page);
+    check('结账框有支付方式选择，默认选中支付宝', (await page.locator('#pw-methods input[name=method]').count()) === 2 && await page.locator('#pw-methods input[value=alipay_f2f]').isChecked() && !(await page.locator('#pw-methods input[value=stripe_checkout]').isChecked()));
+    check('支付方式标签：支付宝、银行卡（Stripe）', (await page.locator('#pw-methods').textContent()).includes('支付宝') && (await page.locator('#pw-methods').textContent()).includes('银行卡'));
+    await page.click('#buy-season'); await page.waitForSelector('#pw-qr');
+    check('支付宝：页面里画出二维码（svg，深色格不少于 200 个）', (await page.evaluate(() => document.querySelector('#pw-qr').tagName.toLowerCase())) === 'svg' && (await page.evaluate(() => (document.querySelector('#pw-qr path').getAttribute('d').match(/M/g) ?? []).length)) > 200);
     const orderNo = await page.locator('#pw-orderno').textContent();
     await page.reload(); await page.waitForSelector('#pw-status');
     check('内容 4：刷新后继续同一个订单，不另建', (await page.locator('#pw-orderno').textContent()) === orderNo && (await page.locator('#pw-status').textContent()).includes('确认'));
@@ -87,6 +91,33 @@ try {
     await until(other.page, () => document.querySelector('.eps-ep[data-ep="2"]').dataset.state === 'open');
     check('解绑后码仍有效：新上下文输入即解锁', true);
     await other.ctx.close(); await ctx.close(); }
+
+  // 2b. Stripe 路径：选银行卡 → 跳到托管付款页（mock）→ 付款成功回到本站 → 自动继续同一个订单 → 发码 → 第 2 集
+  { const { ctx, page } = await fresh();
+    await buyDialog(page);
+    await page.check('#pw-methods input[value=stripe_checkout]');
+    check('选了银行卡后选择被记住（刷新结账框仍是银行卡）', (await page.locator('#pw-methods input[value=stripe_checkout]').isChecked()) && (await lsGet(page, 'method')) === '"stripe_checkout"');
+    await page.click('#buy-season');
+    await page.waitForURL(/\/api\/dev\/stripe\/[0-9A-Z]{12}$/, { timeout: 15000 });
+    check('Stripe：跳转到付款页（mock 付款页，不出二维码）', (await page.locator('h1').textContent()).includes('Stripe') && (await page.locator('#stripe-pay').count()) === 1);
+    await page.click('#stripe-pay');
+    await page.waitForURL(/\/\?pay=return$/, { timeout: 15000 });
+    await page.waitForSelector('#pw-code', { timeout: 20000 });
+    const code = (await page.locator('#pw-code').textContent()).trim();
+    check('Stripe：付完回到本站，自动继续同一个订单并发码', /^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$/.test(code) && (await lsGet(page, 'order')) === null);
+    await page.click('#pw-done'); await until(page, () => window.__jpl.v.currentSrc.includes('/video/s1/e02/'));
+    check('Stripe：第 2 集解锁并切换', (await page.locator('.eps-ep[data-ep="2"]').getAttribute('data-state')) === 'open');
+    await ctx.close(); }
+  { const { ctx, page } = await fresh();   // 取消路径：在 Stripe 页点取消，回到本站，订单可以放弃，再选支付宝
+    await buyDialog(page); await page.check('#pw-methods input[value=stripe_checkout]'); await page.click('#buy-season');
+    await page.waitForURL(/\/api\/dev\/stripe\//, { timeout: 15000 }); await page.click('#stripe-cancel');
+    await page.waitForURL(/\/\?pay=cancel$/); await page.waitForSelector('#pay-cancel', { timeout: 15000 });
+    check('Stripe：取消回来后订单仍在「支付确认中」，可以放弃', (await page.locator('#pw-status').textContent()).includes('确认'));
+    await page.click('#pay-cancel'); await page.waitForSelector('#buy-season');
+    check('放弃后回到结账框，记住的是银行卡', await page.locator('#pw-methods input[value=stripe_checkout]').isChecked());
+    await page.check('#pw-methods input[value=alipay_f2f]'); await page.click('#buy-season'); await page.waitForSelector('#pw-qr');
+    check('改选支付宝后出二维码', true);
+    await ctx.close(); }
 
   // 3. B5：领取响应丢了（请求到了服务端、响应没回到页面），页面下一次轮询拿到同一个码
   { const { ctx, page } = await fresh();

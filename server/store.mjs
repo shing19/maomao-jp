@@ -85,10 +85,10 @@ function retireOnSwitch(db, live, rebind, now) {
 }
 const liveDevice = (db, deviceToken) => (deviceToken ? db.prepare('SELECT id, code_id FROM devices WHERE token_hash = ? AND removed_at IS NULL').get(hashToken(deviceToken)) ?? null : null);
 
-export function createOrder(db, { plan, amountCents, provider = 'mock', planRef = null, grants = null, targetCodeId = null, expiresAt = null, now = Date.now() }) {
+export function createOrder(db, { plan, amountCents, currency = 'cny', provider = 'mock', planRef = null, grants = null, targetCodeId = null, expiresAt = null, now = Date.now() }) {
   const orderNo = newOrderNo(), token = newToken();
-  const id = Number(db.prepare('INSERT INTO orders (order_no, plan, amount_cents, provider, token_hash, plan_ref, grants_json, target_code_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(orderNo, plan, amountCents, provider, hashToken(token), planRef, grants === null ? null : JSON.stringify(grants), targetCodeId, expiresAt, iso(now)).lastInsertRowid);
+  const id = Number(db.prepare('INSERT INTO orders (order_no, plan, amount_cents, currency, provider, token_hash, plan_ref, grants_json, target_code_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(orderNo, plan, amountCents, currency, provider, hashToken(token), planRef, grants === null ? null : JSON.stringify(grants), targetCodeId, expiresAt, iso(now)).lastInsertRowid);
   return { id, orderNo, token };
 }
 export const orderByNo = (db, orderNo) => db.prepare('SELECT * FROM orders WHERE order_no = ?').get(orderNo) ?? null;
@@ -99,7 +99,7 @@ export const orderWithToken = (db, orderNo, token) => {
 
 // 付款确认的内核（调用方负责事务）：订单置 paid、发码（或挂到已有码）、写权益、记点数流水。
 // deferCode：不生成明文，只放一个占位哈希，由领取（claimOrder）时生成真码——库里永远没有明文，D11。
-function fulfillTx(db, o, { providerRef, grants, deferCode, now }) {
+function fulfillTx(db, o, { providerRef, paymentRef = null, grants, deferCode, now }) {
   let codeId = grants.targetCodeId ?? o.target_code_id ?? null, code = null;
   if (codeId !== null && !db.prepare("SELECT 1 FROM codes WHERE id = ? AND status = 'active'").get(codeId)) codeId = null;   // 目标码已失效：改发新码
   if (codeId === null) {
@@ -107,7 +107,7 @@ function fulfillTx(db, o, { providerRef, grants, deferCode, now }) {
     codeId = Number(db.prepare('INSERT INTO codes (code_hash, created_by_order_id, claimed_at) VALUES (?, ?, ?)')
       .run(deferCode ? pendingHash() : hashCode(normalizeCode(code)), o.id, deferCode ? null : iso(now)).lastInsertRowid);
   }
-  db.prepare('UPDATE orders SET status = \'paid\', code_id = ?, provider_ref = COALESCE(?, provider_ref), paid_at = ? WHERE id = ?').run(codeId, providerRef, iso(now), o.id);
+  db.prepare('UPDATE orders SET status = \'paid\', code_id = ?, provider_ref = COALESCE(?, provider_ref), payment_ref = COALESCE(?, payment_ref), paid_at = ? WHERE id = ?').run(codeId, providerRef, paymentRef, iso(now), o.id);
   const duplicateSeasons = [];
   for (const g of grants.seasons ?? []) {
     if (g.status === 'active' && db.prepare("SELECT 1 FROM entitlement_grants WHERE code_id = ? AND season = ? AND status = 'active'").get(codeId, g.season)) duplicateSeasons.push(g.season);   // 同一季重复付款：都记下，由人工退其中一笔
@@ -143,7 +143,7 @@ export function fulfillOrder(db, { orderNo, amountCents, providerRef = null, gra
 
 // 支付通道回调 / 补偿查单用：权益内容取自建单时的快照（grants_json），不信回调里的任何东西，只信金额与订单号。
 // 返回 { status: 'paid' | 'duplicate' | 'unknown_order' | 'amount_mismatch' | 'late_expired' | 'refunded' }
-export function settleOrder(db, { orderNo, amountCents, currency = null, providerRef = null, lateWindowDays = 7, now = Date.now() }) {
+export function settleOrder(db, { orderNo, amountCents, currency = null, providerRef = null, paymentRef = null, lateWindowDays = 7, now = Date.now() }) {
   return tx(db, () => {
     const o = orderByNo(db, orderNo);
     if (!o) return { status: 'unknown_order' };
@@ -156,7 +156,7 @@ export function settleOrder(db, { orderNo, amountCents, currency = null, provide
     }
     if (o.abandoned_at !== null && now - Date.parse(o.created_at) > lateWindowDays * 86400_000) return { status: 'late_expired', orderId: o.id };   // 图二：放弃的订单只保留 7 天
     const grants = o.grants_json ? JSON.parse(o.grants_json) : { seasons: [], pointsMilli: 0 };
-    const r = fulfillTx(db, o, { providerRef, grants, deferCode: true, now });
+    const r = fulfillTx(db, o, { providerRef, paymentRef, grants, deferCode: true, now });
     return { status: 'paid', orderId: r.orderId, codeId: r.codeId, duplicateSeasons: r.duplicateSeasons };
   });
 }

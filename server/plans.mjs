@@ -46,3 +46,13 @@ export function publicCatalog(config) {
     packs: p.points_packs.map((x, i) => ({ pack: i, cents: x.cents, points: x.points })),
   };
 }
+
+// 各支付方式的实际扣款币种与金额。价目是人民币（分）：支付宝当面付只收人民币；Stripe 默认也按人民币收（Stripe 的 presentment currency 含 CNY，
+// 结算成 USD），如果账户不能对卡收 CNY，把 config.payment.stripe.currency 改成 usd，按 cnyPerUsd 折算（美分，至少 50）。订单里记的是实际扣款的币种与金额。
+export function chargeFor(config, channelName, cnyCents) {
+  if (channelName === 'stripe_checkout' && config.payment?.stripe?.currency === 'usd') {
+    const rate = config.payment.stripe.cnyPerUsd;
+    return { currency: 'usd', amountCents: Math.max(50, Math.round(cnyCents / rate)) };
+  }
+  return { currency: 'cny', amountCents: cnyCents };
+}

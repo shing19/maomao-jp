@@ -35,7 +35,7 @@
 - 证据：[docs/pricing.md](pricing.md)（同类价格表附出处与 2026-12-09 查询日期，AI 成本表与毛利表）。
 - 待确认：通票价格含义、S2/S3 单价、是否提前卖通票、最小点数包、赠送额度、试看范围。
 
-### D6 · 支付手续费按 1.8% 估算
+### D6 · 支付手续费按 1.8% 估算（XorPay 部分已被 D16 取代）
 
 - 决定：走 XorPay 支付宝，通道费 0.6%（线上，保守）加平台费 1.2%（体验版），无固定费。
 - 理由：¥18 的小额单没有固定费，成本可控；通道费 0.38% 与 0.6% 两处说法冲突，待看账单。
@@ -90,7 +90,7 @@
 - 风险（已知）：持有订单号的人可以作废别人的码并抢走权益，防线只有订单号的 60 位熵、IP 限速与 24 小时冷却，以及审计日志可事后追查。订单号会出现在付款页与支付宝账单里，用户应当像对待账单一样保管它。
 - 证据：`scripts/ci/paywall.test.mjs`「找回 D12」四条（含旧码作废、旧设备失效、权益点数保留、库里无明文、冷却、IP 限速、未付款 / 不存在 / 已退款回答相同）。
 
-### D13 · M3 实现的其余决定
+### D13 · M3 实现的其余决定（其中关于 XorPay 的部分已被 D16 取代）
 
 - **设备上限 3、换绑每码滚动 30 天 3 次、60 天未用自动释放：做成配置，待 Shing 确认**（`config.json` 的 `deviceLimit` / `rebind` / `staleDays`）。换绑计次包含「设备已满时移除别的设备」和「本机解绑」两种（只限制前者，解绑一下再让别人进就能绕过）；60 天自动释放与找回造成的移除不计次；同一浏览器从一个码换到另一个码，等于解绑原来的码，计入原码的换绑。限制只拦「移除」，已绑设备照常使用。
 - **价格从配置读，用 docs/pricing.md 的推荐值，待 Shing 确认**：单季 ¥18（赠 50 点）、点数 ¥38/68/128 → 500/1000/2200 点。订单创建时把发放内容存成快照（`orders.grants_json`），之后改价改配置不影响已建订单。三季通票 ¥128（1200 点）/ ¥168（2500 点）做成 `passEnabled` 开关，**默认关**：第二季有明确上线日期之前不上架；打开后已上线的季直接解锁、未上线的季记为预付，已买单季再买通票补差价。预收未上线内容的合规问题 Shing 或法务确认前不要打开。
@@ -125,3 +125,22 @@
 - **P3-4**：告警正文只放订单号后 4 位（告警会进日志和 webhook，订单号是找回凭据）；完整订单号用 `node server/admin.mjs audit --suffix XXXX` 从审计日志查。
 - **P3-5**：退款只有 `order_error`、`price_error`、`sign_error` 视为明确失败（删占位可重试）；其他失败码（如 `alipay_api_error`）与网络错误一样锁住（`unknown`），人工核对后 `--manual`。
 - **P3-6**：`deploy/server.mjs`（公网包）的 CSP `img-src` 已加 `https://xorpay.com`（公网包本身还没有付费 API，加上是为上线时不漏）。
+
+### D16 · 国内收款改为支付宝当面付直连 + Stripe，结账页让用户选（Shing，2026-12-09；取代 D5/D6 里的 XorPay）
+
+- **决定**：不做 ICP 备案，不走 XorPay；用 Shing 的中国大陆公司支付宝签「当面付」，直连支付宝开放平台。结账页让用户自己选**支付宝**或 **Stripe（银行卡）**，猫猫教室价目是人民币，**默认选中支付宝**。支付通道做成适配器注册表（`alipay_f2f`、`stripe_checkout`），XorPay 代码、测试、告警（余额不足、30 天休眠）、文档全部删除；保留通用的幂等入账、退款锁、限频、告警。
+- **支付宝当面付（`alipay.trade.precreate`）**：
+  - 当面付不要求 ICP 备案：签约材料是经营场所照片与经营地址，没有网站和备案（stopmo-stickers `docs/research/cn-payments.md` §2.5，引用 <https://opendocs.alipay.com/open/194/105072>）；企业账号的当面付额度是「无限制 / 长期有效」（<https://opendocs.alipay.com/b/039qjw>）。ICP 备案的网站一般要部署在境内，Hostinger 加备案本来就走不通。
+  - 接口依据支付宝开放平台官方文档：RSA2 签名与公共参数 <https://opendocs.alipay.com/common/02kf5q>，`alipay.trade.precreate` / `query` / `refund` / `close`，异步通知与验签 <https://opendocs.alipay.com/open/203/105286>。实现要点：应用私钥签请求、支付宝公钥验响应（对响应原文子串签名）与通知（去掉 `sign`、`sign_type`，升序拼 `k=v&…`，不做 URL 编码，空值不参与）；通知还要核对 `app_id`、`seller_id`（签名对了也要核：别的商户的真实通知被转发过来时它们不是我们的）、`total_amount` 与订单金额；成功后回纯文本 `success`；`out_request_no` 是退款幂等键；`alipay.trade.query` 在预下单后没人扫码时返回 `ACQ.TRADE_NOT_EXIST`，按未付款处理。PC 页面自己把 `qr_code` 链接画成二维码（`public/qrcode.js`，不交给第三方二维码服务）；手机浏览器给「打开支付宝」按钮（跳转 `qr_code` 链接拉起 App）与 `alipays://` 备用链接。
+  - **风险**：当面付官方定位是线下场所面对面收银，用来卖线上数字商品属于场景与签约信息不符，可能被风控降额或关停（同上 §2.5「风险」，XorPay 也一样，不会因换通道而变小）。关停时用户还能走 Stripe。
+  - **待 Shing 确认**：当面付是否已在商家平台签约；接口加签方式能不能选「公钥」（本实现是公钥模式；若只能选「公钥证书」模式，要加证书序列号与根证书验证，是独立的小改动）；费率（stopmo 调研按自签约 0.6% 估算，¥99 到手 ¥98.4，以签约为准）。
+- **Stripe Checkout**：
+  - **币种（先查清的问题）**：Stripe 的 presentment currency 含 CNY，对所有支持的账户国家可用（stopmo-stickers `docs/stripe.md` 第 27–28 行，依据 Stripe Supported currencies：<https://docs.stripe.com/currencies>；该文档针对支付宝 / 微信钱包核实过，**对「卡」按 CNY 标价没有单独核实**）。美国账户收 CNY 后结算成 USD，**CNY → USD 有约 1% 的换汇费**（stopmo `docs/research/merchant-entity.md` 第 213 行；`payment-fees.md` 第 180、204 行给出 CNY 计价需换汇时的总费率 3.9% + $0.30，美国卡 2.9% + $0.30）。所以默认**直接按人民币标价**，页面价与扣款完全一致，不做汇率折算。`adaptive_pricing` 请求参数里显式关闭，免得 Dashboard 开了 Adaptive Pricing 时 Stripe 把价格换算成访客本币并加 2–4%（参考 stopmo D22 与 `docs/stripe.md`）。
+  - **回退（做成配置）**：如果 Shing 的账户不能对卡收 CNY，把 `config.payment.stripe` 改成 `{"currency": "usd", "cnyPerUsd": 7.2}`，按汇率折算成美分（至少 50），页面按同一公式显示美元价，订单里记实际扣款的币种与金额，webhook 与查单都按订单记录核对。汇率是配置里的固定值（不实时查），改了只影响新订单。
+  - **Stripe 账户**：用哪个账户（stopmo D17 的美国个人账户，还是另开 / 公司主体）待 Shing 确认；2027 年 stopmo 注册 LLC 后迁移时这里同样要换密钥与 webhook secret。
+  - 低价单的固定费占比高：¥18 ≈ US$2.5，2.9% + $0.30 约 15%——它是给没有支付宝的用户的第二选择，不是主力。
+  - 实现：零依赖（Node `fetch` 调 REST、表单编码嵌套参数、自己验 `Stripe-Signature`：`HMAC-SHA256(secret, "<t>.<原始请求体>")`、5 分钟时间窗、支持轮换期的多个 `v1`）；建单用 `price_data` 显式币种与金额、`client_reference_id` 与 `metadata.order_id` 记我们的订单号、`payment_method_types: ['card']`（避免同一单出现第二个人民币入口；较新 API 版本可能不接受，见 docs/payments.md「已知限制」）；订单记下 `payment_intent` 供退款（`refunds` + `Idempotency-Key`）；`charge.refunded`、`charge.dispute.created` 只记审计与告警，不自动改订单。
+- **没有任何真实密钥**：支付宝和 Stripe 都用进程内的 mock（假支付宝按官方接口格式用进程内现生成的 RSA 密钥对签名，假 Stripe 按官方格式签 webhook）与官方文档字段表测试；RSA2 另用 openssl 独立生成的签名样例证明待签串与签名格式和标准实现一致（支付宝文档里的样例签名用的是它自己的沙箱密钥，无法复现）。真实通道由 `MAOMAO_PAYMENT` 开关，默认关；密钥存放见 docs/payments.md。
+- **对其他部分的影响**：回调路径变成 `/pay/alipay/notify` 与 `/pay/stripe/webhook`；`orders` 新增 `payment_ref`、`redirect_url`（迁移 004），`orders.provider` 记通道名；出站放行改为 `openapi.alipay.com:443` 与 `api.stripe.com:443`；公网包 CSP 不再需要放行 `xorpay.com`；`public/qrcode.js` 加进静态白名单；D13 里「回调 / 补单 / 点数」的规则不变，但改为按订单通道取适配器、查单带金额与币种核对。
+- **与贴纸铺对照（待办）**：贴纸铺的 Python 版当面付适配器与支付方式选择器在本决定写成时还没落地（它的工作区分支 `feat/alipay-f2f` 目前只有调研文档提交）；本实现的接口命名对齐它现有的 `channels/base.py`，它落地后需要对照字段命名、`Notification` 的映射与退款幂等的差异。
+- 证据：`scripts/ci/payments.test.mjs`、`paywall.test.mjs`、`qrcode.test.mjs`、`e2e-paywall.mjs`（两条路径的真实 Chrome 回归）。

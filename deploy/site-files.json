@@ -2,6 +2,7 @@
   "index.html",
   "app.js",
   "paywall.js",
+  "qrcode.js",
   "app.css",
   "zimu-fullscreen.js",
   "assets/pet-idle-120.png",

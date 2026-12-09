@@ -1,6 +1,6 @@
 // 付费墙端到端（HTTP，Unix socket）：购买 → 回调 / 补单 → 领取 → 激活码与设备 → 换绑 → 找回 → 退款。
 // 每条测试名里的【…】是 docs/state-charts/ 里对应的不变量编号：激活码与设备 = 激活N，内容访问 = 内容N，D12 = 找回。
-// 支付全程用进程内假 XorPay（mock 通道），回调走真实的验签与入账路径；时间由 clock 控制，限频与冷却不用真的等。
+// 支付全程用进程内假支付宝与假 Stripe（mock 通道），回调走真实的验签与入账路径；时间由 clock 控制，限频与冷却不用真的等。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -27,10 +27,10 @@ const cfg = (patch = {}) => ({ ...loadConfig(), seasons: [{ id: 1, status: 'live
 class Browser {
   constructor(app, ip = '10.0.0.1') { this.app = app; this.ip = ip; this.jar = new Map(); this.order = null; }
   get device() { return this.jar.get('maomao_device'); }
-  async req(method, p, { json, form, headers = {} } = {}) {
+  async req(method, p, { json, form, rawBody, headers = {} } = {}) {
     const cookie = [...this.jar].map(([k, v]) => `${k}=${v}`).join('; ');
-    const body = json !== undefined ? JSON.stringify(json) : form ? new URLSearchParams(form).toString() : undefined;
-    const r = await fetch(this.app.base + p, { method, body, headers: { 'user-agent': UA, 'cf-connecting-ip': this.ip, ...(cookie && { cookie }), ...(form ? { 'content-type': 'application/x-www-form-urlencoded' } : method === 'POST' ? { 'content-type': 'application/json' } : {}), ...headers } });
+    const body = rawBody !== undefined ? rawBody : json !== undefined ? JSON.stringify(json) : form ? new URLSearchParams(form).toString() : undefined;
+    const r = await fetch(this.app.base + p, { method, body, headers: { 'user-agent': UA, 'cf-connecting-ip': this.ip, ...(cookie && { cookie }), ...(form ? { 'content-type': 'application/x-www-form-urlencoded' } : method === 'POST' && rawBody === undefined ? { 'content-type': 'application/json' } : {}), ...headers } });
     for (const c of r.headers.getSetCookie()) { const [kv, ...attrs] = c.split('; '); const [k, v] = [kv.slice(0, kv.indexOf('=')), kv.slice(kv.indexOf('=') + 1)]; if (attrs.includes('Max-Age=0')) this.jar.delete(k); else this.jar.set(k, v); }
     const text = Buffer.from(await r.arrayBuffer()).toString();
     let j = null; try { j = JSON.parse(text); } catch { /* 不是 JSON */ }
@@ -47,7 +47,7 @@ class Browser {
     return r;
   }
   poll(order = this.order) { return this.req('GET', `/api/orders/${order.orderNo}`, { headers: { 'x-order-token': order.token } }); }
-  // 买家在支付宝付款，XorPay 把回调打到我们这里（deliver=false 模拟回调丢失）
+  // 买家在支付宝付款，支付宝把异步通知打到我们这里（deliver=false 模拟回调丢失）
   async pay(order = this.order, { deliver = true } = {}) { const form = this.app.pay.fake.pay(order.orderNo); return deliver ? this.app.notify(form) : form; }
   // 下单 → 付款 → 回调 → 轮询领取，返回首次领取的响应
   async buy(body = { plan: 'season', season: 1 }) { const c = await this.checkout(body); assert.equal(c.status, 200, c.text); await this.pay(); const p = await this.poll(); assert.equal(p.json.status, 'claimed', p.text); this.order = null; return { ...p, orderNo: c.json.orderNo }; }
@@ -58,12 +58,13 @@ async function boot({ config = cfg(), mode = 'mock', start = T0 } = {}) {
   for (let e = 1; e <= 3; e++) { const f = videoPath(dir, 1, e, 'h264'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.alloc(2000, e)); }
   const db = openDb(':memory:'); migrate(db);
   const clock = { t: start, now() { return this.t; } };
-  const pay = paymentFromEnv({ MAOMAO_PAYMENT: mode });
+  const pay = paymentFromEnv({ MAOMAO_PAYMENT: mode }, { now: () => clock.t });
   const alerts = [];
   const api = createApi({ db, config, dataDir: dir, pay, clock: () => clock.t, trustProxy: true, publicUrl: 'https://maomao.example', onAlert: (a) => alerts.push(a) });
   const { srv, base } = await listen((req, res) => { if (!api.handle(req, res)) { res.writeHead(404); res.end('static'); } });
   const app = { db, api, pay, clock, base, config, alerts, dir, close: () => { srv.close(); db.close(); } };
-  app.notify = (form, headers = {}) => new Browser(app, '203.0.113.9').req('POST', '/pay/xorpay/notify', { form, headers });
+  app.notify = (form, headers = {}) => new Browser(app, '203.0.113.9').req('POST', '/pay/alipay/notify', { form, headers });
+  app.notifyStripe = (msg, headers = {}) => new Browser(app, '203.0.113.10').req('POST', '/pay/stripe/webhook', { rawBody: msg.body, headers: { ...msg.headers, ...headers } });
   app.browser = (ip) => new Browser(app, ip);
   return app;
 }
@@ -81,7 +82,7 @@ test('【N1】并发建单：orderPerIp.max=20 应该挡住第 21 个起的下�
     app.pay.channel.createPayment = async (req) => { await new Promise((r) => setTimeout(r, 200)); return orig(req); };
     const rs = await Promise.all(Array.from({ length: 40 }, () => new Browser(app, '10.9.0.1').req('POST', '/api/orders', { json: { plan: 'season', season: 1 } })));
     const ok = rs.filter((r) => r.status === 200).length, lim = rs.filter((r) => r.status === 429).length;
-    console.log('N1 ok=%d limited=%d xorpayCalls=%d', ok, lim, app.pay.fake.requests.filter((q) => q.path.startsWith('/api/pay')).length);
+    console.log('N1 ok=%d limited=%d precreateCalls=%d', ok, lim, app.pay.fake.calls('alipay.trade.precreate').length);
     assert.ok(ok <= 20, `同一 IP 下单通过了 ${ok} 个，超过上限 20`);
   } finally { app.close(); }
 });
@@ -135,21 +136,21 @@ test('【B3 并发】两个运维同时（同一进程 Promise.all）对同一�
   app.pay.channel.refund = async (...a) => { await new Promise((r) => setTimeout(r, 100)); return orig(...a); };
   const rs = await Promise.all([adminRefund(app.db, app.pay.channel, { orderNo: p.orderNo }), adminRefund(app.db, app.pay.channel, { orderNo: p.orderNo })]);
   console.log('B3', rs.map((r) => r.status));
-  assert.equal(app.pay.fake.requests.filter((q) => q.path.startsWith('/api/refund')).length, 1);
+  assert.equal(app.pay.fake.calls('alipay.trade.refund').length, 1);
 }));
 
 // ---- B4 ----
 test('【B4 变体】畸形签名：代理对、零宽字符、数组式重复字段、超长、空白、大写合法十六进制', withApp({}, async (app) => {
   const b = app.browser('10.6.0.1'); const c = await b.checkout({ plan: 'season', season: 1 });
   const good = app.pay.fake.pay(c.json.orderNo);
-  for (const sign of ['😀'.repeat(16), '中'.repeat(32), 'a'.repeat(32) + '​', 'z'.repeat(32), '\0'.repeat(32), '%'.repeat(32)]) {
+  for (const sign of ['😀'.repeat(16), '中'.repeat(32), 'a'.repeat(32) + '​', 'z'.repeat(32), '\0'.repeat(32), '%'.repeat(32), good.sign.slice(0, -1), good.sign + 'AA']) {
     const r = await app.notify({ ...good, sign });
     assert.equal(r.status, 400, `sign=${JSON.stringify(sign).slice(0, 20)} → ${r.status}`);
   }
   const raw = new URLSearchParams({ ...good }).toString() + '&sign=' + '中'.repeat(40);   // 重复 sign：后者生效
-  const r = await fetch(app.base + '/pay/xorpay/notify', { method: 'POST', body: raw, headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+  const r = await fetch(app.base + '/pay/alipay/notify', { method: 'POST', body: raw, headers: { 'content-type': 'application/x-www-form-urlencoded' } });
   assert.equal(r.status, 400);
-  assert.equal((await app.notify({ ...good, sign: good.sign.toUpperCase() })).status, 200, '大写十六进制按文档 md5 小写 hex，宽容接受');
+  assert.equal((await app.notify(good)).status, 200, '合法签名仍然通过');
 }));
 
 // ---- B7 ----
