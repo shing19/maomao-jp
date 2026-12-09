@@ -168,7 +168,7 @@ function setEpisode(season, ep, src, total) {
   v.pause(); v.src = src; v.load();
   $('#c-dl').href = src; $('#c-dl').download = `药屋少女的呢喃-${EPISODE}.mp4`;
   document.querySelector('.brand p').textContent = `药屋少女的呢喃 · 第 ${ep} 集`;
-  document.querySelector('.panel-head h2').textContent = '本集时间轴';
+  document.querySelector('#tab-tl').textContent = '本集时间轴';
   lastSub = -2; overlay.textContent = '';
   const tok = ++epToken;
   if (first) { ZH = ZH1; if (st.subs.length) build(st.subs, st.cards); setFilter(st.filter); sync(); return; }

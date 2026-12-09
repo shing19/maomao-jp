@@ -8,7 +8,7 @@
 - 单一 HEVC 源：`<source src="/video/hevc.mp4" type='video/mp4; codecs="hvc1.1.6.L120.90, mp4a.40.2"'>`，build.py 只写这一个；`public/hevc-gate.js` 用 `video.canPlayType` 与 `MediaSource.isTypeSupported` 探测 hvc1 / hev1，不认就盖一张提示卡（建议 Safari、新版 Chrome / Edge），视频加载出错（`error` 捕获）也盖一张；提示卡只在声明了 HEVC `<source>` 的公网包里做事前判断，本机 `<video src>` 版等真的报错才显示
 - 显式路由：`deploy/server.mjs` 读取发布包里的 `site-files.json` 名单 + `/`、`/ep01`、`/video/hevc.mp4`，`/video/01.mp4` 指向 hevc.mp4；**没有 `/video/h264.mp4`（404）**；其他路径一律 404，只允许 GET/HEAD
 - Range 直出：视频返回 206 和 `Content-Range`（规则同本机版，见下），缓存 `private, max-age=3600`；页面和数据 `no-cache`
-- 安全头：CSP（`script-src 'self'`）、`nosniff`、`Referrer-Policy: same-origin`
+- 安全头：CSP（`script-src 'self'`；M4 起播放页 `connect-src 'self' https: http://localhost:* http://127.0.0.1:*`，给自带 Router 浏览器直连用，L2；其余页面与 `/api/*` 仍是 `connect-src 'self'`）、`nosniff`、`Referrer-Policy: same-origin`。CSP 在 `deploy/runtime.mjs` 的 `cspFor(pathname)`，公网与本机共用，本机同样带 `nosniff` 与 `Referrer-Policy`
 - 本机版：`server.mjs` 只监听 127.0.0.1:4517，同样只提供 `deploy/site-files.json` 里的文件，`data/*` 从 `data/` 读取，其余从 `public/` 读取；Range 与公网共用 `deploy/range.mjs`（RFC 9110：越界 416；语法无效、多段、非 bytes 单位一律忽略并返回整文件 200；单位大小写不敏感）；畸形请求目标返回 400
 
 ## 入口（用户视角）
@@ -25,6 +25,7 @@
 
 ## Gotchas
 
+- 公开站没有后端（`/api/*` 404）：AI 面板只能用自带 Router，站内点数显示「暂不可用」。新增的 `ai-*.js`、`credits.html/js` 都在 `deploy/site-files.json` 里，会被打进发布包；上线接 API 层是另一件事（L2）。
 - Playwright 自带的 Chromium / headless shell 与 CI 的 Linux Chrome 都解不了 HEVC（`canPlayType` 为空）：公网包页面在它们里会显示提示卡而不是播放。以前这里会悄悄回退 H.264，现在没有回退。要在这类浏览器里测播放器控件（e2e 就是这样），得把 `<source>` 的 type 改成普通 mp4 并喂一份 H.264 灰屏；要测真实 HEVC 播放只能用 Mac 上的 Google Chrome / Safari。
 - HEVC 的 `type` 必须写完整的 codecs 串。发布过程中先只写了 `codecs="hvc1"`，随后改为声明 Main 档 Level 4 与 AAC（发布源 commit b16c0319）。改 `build.py` 时保持完整串；`hevc-gate.js` 靠 `type` 里的 `hvc1|hev1` 判断「这页声明了 HEVC」，改写法要同步改它和 e2e。
 - 提示卡文案和样式是先简单实现（`app.css` 末尾的 `.hevc-card`），正式样式等 PR #22 的设计稿统一；不要在它后面再加「回退到 H.264」的逻辑，Shing 决定不再有 H.264。

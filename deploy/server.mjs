@@ -4,7 +4,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {pipeline} from 'node:stream';
 import {parseRange,UNSATISFIABLE} from './range.mjs';
-import {invariant,nonEmpty,portFrom,log,reqFields,rangeKind} from './runtime.mjs';
+import {invariant,nonEmpty,portFrom,log,reqFields,rangeKind,cspFor} from './runtime.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 // 白名单唯一来源：deploy/site-files.json，build.py 把它和本文件一起放进发布包。
@@ -24,7 +24,7 @@ const server=http.createServer((req,res)=>{
   const file=routes.get(req.url.split('?')[0]);
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','same-origin');
-  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+  res.setHeader('Content-Security-Policy',cspFor(req.url.split('?')[0]));
   if (!['GET','HEAD'].includes(req.method)) return res.writeHead(405,{Allow:'GET, HEAD'}).end();
   if (!file) return res.writeHead(404).end();
   fs.stat(file,(err,stat)=>{

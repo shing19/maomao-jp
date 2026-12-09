@@ -39,6 +39,11 @@ try {
   let r = await fetch(base + '/');
   ok(r.status === 200 && (await r.text()).includes('<video'), '公网 / 应返回播放器页面');
   ok(r.headers.get('content-security-policy')?.includes("default-src 'self'") && r.headers.get('x-content-type-options') === 'nosniff', '公网应带 CSP 与 nosniff');
+  const csp = (h) => Object.fromEntries((h ?? '').split(';').map((x) => x.trim().split(/\s+/)).filter((x) => x[0]).map(([k, ...v]) => [k, v.join(' ')]));
+  const wantConnect = "'self' https: http://localhost:* http://127.0.0.1:*";   // L2：自定义 Router 浏览器直连（docs/ai-chat-design.md §4.3）
+  ok(csp(r.headers.get('content-security-policy'))['connect-src'] === wantConnect && csp(r.headers.get('content-security-policy'))['script-src'] === "'self'", '公网 CSP：connect-src 只放开 self / https / 本机回环，script-src 仍只允许同源');
+  r = await fetch(base + '/credits.html'); await r.arrayBuffer();
+  ok(csp(r.headers.get('content-security-policy'))['connect-src'] === "'self'", '公网 CSP：非播放页（扣费流水页）的 connect-src 只有 self');
   r = await fetch(base + '/data/cards.json');
   ok(r.status === 200 && Array.isArray((await r.json()).cards), '公网 /data/cards.json 应可读');
   r = await fetch(base + '/video/hevc.mp4', { headers: { range: 'bytes=0-99' } });
@@ -74,6 +79,11 @@ try {
   r = await fetch(base + '/ep01');
   ok(r.status === 200 && (await r.text()).includes('src="/video/01.mp4"'), '本机 /ep01 应返回播放器页面');
   for (const p of siteFiles) { r = await fetch(base + '/' + p); ok(r.status === 200, `本机 /${p} 应 200`); await r.arrayBuffer(); }
+  r = await fetch(base + '/ep01'); await r.arrayBuffer();
+  ok(csp(r.headers.get('content-security-policy'))['connect-src'] === wantConnect && r.headers.get('x-content-type-options') === 'nosniff' && r.headers.get('referrer-policy') === 'same-origin', '本机播放页：放宽的 connect-src，且带 nosniff 与 Referrer-Policy（与公网一致）');
+  r = await fetch(base + '/credits.html'); await r.arrayBuffer();
+  ok(csp(r.headers.get('content-security-policy'))['connect-src'] === "'self'", '本机非播放页的 connect-src 只有 self');
+  r = await fetch(base + '/api/ai/state'); ok(r.status === 404, '没配 MAOMAO_DATA_DIR 时本机没有 /api/*（AI 站内点数不可用，只能用自己的 Router）'); await r.arrayBuffer();
   r = await fetch(base + '/video/01.mp4', { headers: { range: 'bytes=100-199' } });
   ok(r.status === 206 && r.headers.get('content-range') === `bytes 100-199/${fakeVideo.length}` && (await slice(r, 100, 200)), '本机视频 Range 应返回 206 与正确正文');
   r = await fetch(base + '/video/01.mp4', { method: 'HEAD', headers: { range: 'bytes=0-99' } });

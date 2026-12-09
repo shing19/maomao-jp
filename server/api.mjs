@@ -14,6 +14,7 @@ import { publicCatalog } from './plans.mjs';
 import { abandon, channelOf, createCheckout, defaultMethod, enabledChannels, handleNotify, pollOrder, sweepPending } from './orders.mjs';
 import { chargeFor } from './plans.mjs';
 import * as limiter from './ratelimit.mjs';
+import { createAiRuntime } from './ai/index.mjs';
 
 const COOKIE = 'maomao_device', VID = 'maomao_vid';   // VID：未绑定时也有的浏览器标识，只用于错误次数限频
 const ORDER_RE = /^\/api\/orders\/([0-9A-HJKMNP-TV-Z]{12})(\/abandon)?$/;
@@ -43,7 +44,9 @@ const readBody = (req, limit = 4096) => new Promise((resolve, reject) => {
 const readJson = async (req) => { try { const j = JSON.parse(await readBody(req)); return j !== null && typeof j === 'object' && !Array.isArray(j) ? j : null; } catch { return null; } };
 
 // pay = paymentFromEnv() 的结果；publicUrl 用来拼回调地址；clock 可注入（测试控制时间）；trustProxy：隧道后面信任 CF-Connecting-IP 来取客户端 IP
-export function createApi({ db, config, dataDir, secureCookie = false, pay = { mode: 'off', channels: new Map(), fakes: null, channel: null, fake: null }, publicUrl = 'http://mock.invalid', clock = Date.now, trustProxy = false, onAlert }) {
+export function createApi({ db, config, dataDir, secureCookie = false, pay = { mode: 'off', channels: new Map(), fakes: null, channel: null, fake: null }, publicUrl = 'http://mock.invalid', clock = Date.now, trustProxy = false, onAlert, aiEnv = {}, aiTimers = false, aiOpts = {} }) {
+  // aiEnv：AI 对话的环境变量（默认空 = 全部走本地 mock，不碰任何 Key）；aiTimers：是否起过期预扣清扫定时器（只有真实服务需要）；aiOpts：测试注入 mock / 超时 / ping 间隔
+  const aiRuntime = createAiRuntime({ db, env: aiEnv, config, cookieOf, setCookie: (t) => setCookie(t), timers: aiTimers, ...aiOpts });
   const known = (p) => p.startsWith('/api/') || p.startsWith('/pay/') || VIDEO_RE.test(p);
   const base = publicUrl.replace(/\/+$/, '');
   const ctx = { db, config, pay, notifyUrl: (ch) => base + ch.notifyPath, returnUrl: `${base}/?pay=return`, cancelUrl: `${base}/?pay=cancel`, now: clock, onAlert };
@@ -272,7 +275,8 @@ export function createApi({ db, config, dataDir, secureCookie = false, pay = { m
       }
       if (DATA_RE.test(p)) { if (!get) { res.writeHead(405, { allow: 'GET, HEAD' }); res.end(); } else serveData(req, res, p); return true; }
       if (isVideo) { if (!get) { res.writeHead(405, { allow: 'GET, HEAD' }); res.end(); } else serveVideo(req, res, p); return true; }
-      if (p === '/api/health' && get) health(res);
+      if (aiRuntime.routes.matches(p)) aiRuntime.routes.handle(req, res, p);
+      else if (p === '/api/health' && get) health(res);
       else if (p === '/api/catalog' && get) catalog(res);
       else if (p === '/api/me' && get) me(req, res);
       else if (p === '/api/activate' && req.method === 'POST') run(activateRoute(req, res), res, p);
@@ -293,6 +297,6 @@ export function createApi({ db, config, dataDir, secureCookie = false, pay = { m
     } catch (e) { fail(e, res, p); }
     return true;
   }
-  return { handle, known, ctx, sweep: () => sweepPending(ctx) };
+  return { handle, known, ai: aiRuntime, ctx, sweep: () => sweepPending(ctx) };
 }
 

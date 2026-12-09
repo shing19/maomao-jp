@@ -181,6 +181,10 @@ ssh -N -f -L 14527:/run/user/59915/maomao-m3.sock hostinger        # Mac：http:
 
 `MAOMAO_PAYMENT=mock` 让结账框里有支付宝与银行卡（Stripe）两种方式，付款框里多一个「模拟支付成功」按钮（支付宝），Stripe 路径会跳到本站的假付款页 `/api/dev/stripe/<订单号>`（进程内假支付宝 / 假 Stripe，走真实的签名、验签、入账路径）。真实通道的密钥（`ALIPAY_*`、`STRIPE_*`）只放 `.env.*` 或 `*_FILE` 指向的 600 权限密钥文件，见 [payments.md](payments.md)；**生产不要设 mock**。
 
+### M4：AI 对话的环境变量
+
+全部写进远端 `~/dev/maomao/.env.m4`（chmod 600）：`MAOMAO_AI_REAL`（默认不设 = 全部 mock）、各家 Key（`DASHSCOPE_API_KEY`、`DEEPSEEK_API_KEY`、`MOONSHOT_API_KEY`）、`MAOMAO_AI_MODEL`、`MAOMAO_TRUST_PROXY`（上线放在 cloudflared 后面必须设 `cloudflare`；开发预览走 Unix socket，不设）。
+
 ## 不要碰
 
 - `/opt/ir320/sites/*`、现有 systemd 服务、cloudflared 配置、其他站点和其他用户的目录。

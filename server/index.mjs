@@ -24,10 +24,12 @@ export function apiFromEnv(env = process.env) {
   const config = loadConfig(env.MAOMAO_CONFIG === undefined ? undefined : nonEmpty(env.MAOMAO_CONFIG, 'MAOMAO_CONFIG'));
   const pay = paymentFromEnv(env);   // 默认 off；mock 与 live 见 server/payments/index.mjs
   const secureCookie = env.MAOMAO_COOKIE_SECURE === undefined ? /^https:\/\//i.test(env.MAOMAO_PUBLIC_URL ?? '') : env.MAOMAO_COOKIE_SECURE === '1';
-  const trustProxy = env.MAOMAO_TRUST_PROXY === '1';
+  // MAOMAO_TRUST_PROXY：'1' 与 'cloudflare' 等价（只采信 CF-Connecting-IP）；'xff' 是 AI 层另有的 X-Forwarded-For 模式（M3 的限频不用它）
+  const trustProxy = env.MAOMAO_TRUST_PROXY === '1' || env.MAOMAO_TRUST_PROXY === 'cloudflare';
+  const aiEnv = { ...env, MAOMAO_TRUST_PROXY: env.MAOMAO_TRUST_PROXY === '1' ? 'cloudflare' : env.MAOMAO_TRUST_PROXY };
   // 防呆：Unix socket 上没有对端地址，真实支付又在隧道后面——不设 MAOMAO_TRUST_PROXY=1 全站访客会共用一个 IP，一个人刷满限频全站被锁
   if (pay.mode === 'live' && env.MAOMAO_SOCKET !== undefined && !trustProxy) throw new Error('使用真实支付通道且监听 Unix socket 时必须设置 MAOMAO_TRUST_PROXY=1（否则所有访客共用一个 IP 限频额度）');
-  const api = createApi({ db, config, dataDir, secureCookie, pay, publicUrl: env.MAOMAO_PUBLIC_URL || undefined, trustProxy, onAlert: alertOutlet(env) });
+  const api = createApi({ db, config, dataDir, secureCookie, pay, publicUrl: env.MAOMAO_PUBLIC_URL || undefined, trustProxy, onAlert: alertOutlet(env), aiEnv, aiTimers: true });
   return { db, config, dataDir, pay, ...api, startSweeper: () => startSweeper(api, env) };
 }
 

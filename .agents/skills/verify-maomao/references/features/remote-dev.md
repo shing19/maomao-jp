@@ -22,6 +22,7 @@ Mac 上 `ssh -N -L 14517:/run/user/59915/maomao-m0.sock hostinger`，浏览器�
 
 ## Gotchas
 
+- M4 预览：`~/dev/maomao/.env.m4`（独立数据目录 `data-m4`），socket `/run/user/59915/maomao-m4.sock`，tmux `maomao-m4-preview`；自带 Router 的演示用 `scripts/mock-router.mjs`（socket `maomao-m4-router.sock`，tmux `maomao-m4-router`），Mac 上两个 `-L` 一起转。
 - 远端不能出站，也不能连 `127.0.0.1` 的 TCP（宿主防火墙按服务 UID 放行，是有意的）；Node 和代码都由 Mac 传入，服务和新测试都用 Unix socket。不要用 sudo、不要改防火墙。（2026-12-09，见 decisions D16）
 - 非交互 ssh 不加载 PATH：先 `source ~/dev/maomao/env.sh`，否则 `node: command not found`。
 - 一次 `ssh … <<EOF` 只放一个 heredoc，结束标记要唯一；多写的内容会在 Mac 本机执行。
