@@ -87,7 +87,7 @@ for (const size of Object.keys(SZ)) {
   await p.click('#v-watch [data-f="card"]'); const nCard = await p.evaluate(() => [...document.querySelectorAll('#list .row')].filter((r) => !r.hidden).length);
   ok(nCard === 164, `${tag}: 「知识卡」筛选只留下有卡的 164 句（${nCard}）`);
   await p.selectOption('#f-level', 'N2'); const n2 = await p.evaluate(() => [...document.querySelectorAll('#list .card-h')].filter((c) => !c.hidden).length);
-  ok(n2 === 20, `${tag}: 级别 N2 只剩 20 张卡（${n2}）`);
+  ok(n2 === 21, `${tag}: 级别 N2 只剩 21 张卡（${n2}）`);
   await p.selectOption('#f-level', 'all'); await p.click('#v-watch [data-f="all"]');
   const folded = await p.evaluate(() => [...document.querySelectorAll('#list .card-h.folded')].every((c) => c.dataset.lv === 'N5') && document.querySelectorAll('#list .card-h.folded').length === 9);
   ok(folded, `${tag}: 默认折叠 N5（9 张），折叠卡只显示一行`);

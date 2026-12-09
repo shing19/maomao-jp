@@ -23,7 +23,7 @@
 | `design/previews/b/index.html` | 视觉定稿展示页 |
 | `design/previews/inject.mjs` | 把预览条、共用 mock 数据和支付块写进 `b/index.html`（幂等） |
 | `design/previews/design/{index.html,app.css,app.js}` | 完整功能原型（无框架，原生 JS） |
-| `design/previews/design/data/{subs,cards}.json` | 真实第 1 集字幕（`data/subs.json`）与知识卡（PR #12 分支带 `level` 字段的 `cards.json`）的快照 |
+| `design/previews/design/data/{subs,cards}.json` | 真实第 1 集字幕（`data/subs.json`）与知识卡（main 上带 `level` 字段的 `data/cards.json`）的快照 |
 | `design/previews/design/gen-testbars.sh` | 用 ffmpeg 生成 22:52 的彩条占位视频 `video/testbars.mp4`（约 0.5MB，**不进仓库**，`.gitignore` 已忽略 `video/`） |
 | `design/previews/audit.mjs` | `/b/` 验收脚本 |
 | `design/previews/audit-design.mjs` | `/design/` 验收脚本：1440 与 390 下全部页面与弹窗、点字幕跳转、跟随与暂停跟随、AI 点数、付费墙、夜读、聚焦环、手机布局 |

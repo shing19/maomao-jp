@@ -1,0 +1,217 @@
+{
+  "S01E01": {
+    "video_offset_ms": 0,
+    "offset_measured": true,
+    "method": "audio-energy vs speech-mask, ±6s, 50ms step",
+    "parts_ms": [
+      50,
+      0,
+      0
+    ],
+    "peak": 0.41
+  },
+  "S01E02": {
+    "video_offset_ms": -1050,
+    "offset_measured": true,
+    "method": "audio-energy vs speech-mask, ±6s, 50ms step",
+    "parts_ms": [
+      -1100,
+      -1000,
+      -1150
+    ],
+    "peak": 0.566
+  },
+  "S01E03": {
+    "video_offset_ms": null,
+    "offset_measured": false,
+    "method": "audio-energy vs speech-mask, ±6s, 50ms step",
+    "parts_ms": [
+      -950,
+      -1100,
+      -1250
+    ],
+    "peak": 0.481,
+    "note": "三段结果相差 300ms 或峰值 0.481 不够突出，需要人工抽测"
+  },
+  "S01E04": {
+    "video_offset_ms": null,
+    "offset_measured": false,
+    "method": "audio-energy vs speech-mask, ±6s, 50ms step",
+    "parts_ms": [
+      -50,
+      -300,
+      -300
+    ],
+    "peak": 0.422,
+    "note": "三段结果相差 250ms 或峰值 0.422 不够突出，需要人工抽测"
+  },
+  "S01E05": {
+    "video_offset_ms": null,
+    "offset_measured": false,
+    "method": "audio-energy vs speech-mask, ±6s, 50ms step",
+    "parts_ms": [
+      100,
+      -300,
+      -100
+    ],
+    "peak": 0.342,
+    "note": "三段结果相差 400ms 或峰值 0.342 不够突出，需要人工抽测"
+  },
+  "S01E06": {
+    "video_offset_ms": null,
+    "offset_measured": false,
+    "method": "audio-energy vs speech-mask, ±6s, 50ms step",
+    "parts_ms": [
+      -950,
+      -1100,
+      -1200
+    ],
+    "peak": 0.463,
+    "note": "三段结果相差 250ms 或峰值 0.463 不够突出，需要人工抽测"
+  },
+  "S01E07": {
+    "video_offset_ms": null,
+    "offset_measured": false,
+    "method": "audio-energy vs speech-mask, ±6s, 50ms step",
+    "parts_ms": [
+      -950,
+      -1200,
+      -900
+    ],
+    "peak": 0.361,
+    "note": "三段结果相差 300ms 或峰值 0.361 不够突出，需要人工抽测"
+  },
+  "S01E08": {
+    "video_offset_ms": -1050,
+    "offset_measured": true,
+    "method": "audio-energy vs speech-mask, ±6s, 50ms step",
+    "parts_ms": [
+      -1050,
+      -1150,
+      -1100
+    ],
+    "peak": 0.462
+  },
+  "S01E09": {
+    "video_offset_ms": null,
+    "offset_measured": false,
+    "method": "audio-energy vs speech-mask, ±6s, 50ms step",
+    "parts_ms": [
+      -1050,
+      -1050,
+      -1350
+    ],
+    "peak": 0.373,
+    "note": "三段结果相差 300ms 或峰值 0.373 不够突出，需要人工抽测"
+  },
+  "S01E10": {
+    "video_offset_ms": null,
+    "offset_measured": false,
+    "method": "audio-energy vs speech-mask, ±6s, 50ms step",
+    "parts_ms": [
+      -1100,
+      -1000,
+      -1300
+    ],
+    "peak": 0.477,
+    "note": "三段结果相差 300ms 或峰值 0.477 不够突出，需要人工抽测"
+  },
+  "S01E11": {
+    "video_offset_ms": null,
+    "offset_measured": false,
+    "method": "audio-energy vs speech-mask, ±6s, 50ms step",
+    "parts_ms": [
+      -1150,
+      -1300,
+      -1050
+    ],
+    "peak": 0.422,
+    "note": "三段结果相差 250ms 或峰值 0.422 不够突出，需要人工抽测"
+  },
+  "S01E12": {
+    "video_offset_ms": null,
+    "offset_measured": false,
+    "method": "audio-energy vs speech-mask, ±6s, 50ms step",
+    "parts_ms": [
+      -1100,
+      -1250,
+      -1450
+    ],
+    "peak": 0.331,
+    "note": "三段结果相差 350ms 或峰值 0.331 不够突出，需要人工抽测"
+  },
+  "S01E13": {
+    "video_offset_ms": null,
+    "offset_measured": false,
+    "method": "audio-energy vs speech-mask, ±6s, 50ms step",
+    "parts_ms": [
+      -1200,
+      -1050,
+      -1300
+    ],
+    "peak": 0.358,
+    "note": "三段结果相差 250ms 或峰值 0.358 不够突出，需要人工抽测"
+  },
+  "S01E14": {
+    "video_offset_ms": null,
+    "offset_measured": false,
+    "method": "audio-energy vs speech-mask, ±6s, 50ms step",
+    "parts_ms": [
+      -1000,
+      -1100,
+      -1000
+    ],
+    "peak": 0.291,
+    "note": "三段结果相差 100ms 或峰值 0.291 不够突出，需要人工抽测"
+  },
+  "S01E15": {
+    "video_offset_ms": null,
+    "offset_measured": false,
+    "note": "本机没有该集视频（16–22 集只有 .qkdownloading 半成品），到手后跑 scripts/season1/measure-offset.mjs"
+  },
+  "S01E16": {
+    "video_offset_ms": null,
+    "offset_measured": false,
+    "note": "本机没有该集视频（16–22 集只有 .qkdownloading 半成品），到手后跑 scripts/season1/measure-offset.mjs"
+  },
+  "S01E17": {
+    "video_offset_ms": null,
+    "offset_measured": false,
+    "note": "本机没有该集视频（16–22 集只有 .qkdownloading 半成品），到手后跑 scripts/season1/measure-offset.mjs"
+  },
+  "S01E18": {
+    "video_offset_ms": null,
+    "offset_measured": false,
+    "note": "本机没有该集视频（16–22 集只有 .qkdownloading 半成品），到手后跑 scripts/season1/measure-offset.mjs"
+  },
+  "S01E19": {
+    "video_offset_ms": null,
+    "offset_measured": false,
+    "note": "本机没有该集视频（16–22 集只有 .qkdownloading 半成品），到手后跑 scripts/season1/measure-offset.mjs"
+  },
+  "S01E20": {
+    "video_offset_ms": null,
+    "offset_measured": false,
+    "note": "本机没有该集视频（16–22 集只有 .qkdownloading 半成品），到手后跑 scripts/season1/measure-offset.mjs"
+  },
+  "S01E21": {
+    "video_offset_ms": null,
+    "offset_measured": false,
+    "note": "本机没有该集视频（16–22 集只有 .qkdownloading 半成品），到手后跑 scripts/season1/measure-offset.mjs"
+  },
+  "S01E22": {
+    "video_offset_ms": null,
+    "offset_measured": false,
+    "note": "本机没有该集视频（16–22 集只有 .qkdownloading 半成品），到手后跑 scripts/season1/measure-offset.mjs"
+  },
+  "S01E23": {
+    "video_offset_ms": null,
+    "offset_measured": false,
+    "note": "本机没有该集视频（16–22 集只有 .qkdownloading 半成品），到手后跑 scripts/season1/measure-offset.mjs"
+  },
+  "S01E24": {
+    "video_offset_ms": null,
+    "offset_measured": false,
+    "note": "本机没有该集视频（16–22 集只有 .qkdownloading 半成品），到手后跑 scripts/season1/measure-offset.mjs"
+  }
+}
