@@ -34,6 +34,38 @@ async function run(browser, label, base, videoPath) {
   const loaded = () => p.waitForFunction(() => document.querySelector('#count').textContent.includes('知识卡'));
   await p.goto(base + '/ep01'); await loaded();
   t('数据加载', (await p.textContent('#count')) === '369 句字幕 · 164 张知识卡');
+  // 级别徽章、筛选、折叠、偏移（M1-a）
+  const lvl = await p.evaluate(async () => {
+    const cards = (await (await fetch('/data/cards.json')).json()).cards; const n4 = cards.filter((c) => c.level === 'N4').length, n5 = cards.filter((c) => c.level === 'N5').length;
+    return { n4, n5, badges: document.querySelectorAll('.item.card .lv').length, first: document.querySelector('.item.card .lv').textContent };
+  });
+  t('每张知识卡都有级别徽章', lvl.badges === 164 && /^(N[1-5]|日常|其他)$/.test(lvl.first), JSON.stringify(lvl));
+  const shown = () => p.evaluate(() => ({ li: [...document.querySelectorAll('#timeline li')].filter((l) => !l.hidden).length, subs: [...document.querySelectorAll('#timeline li:not([hidden]) .item.sub')].length, cards: [...document.querySelectorAll('#timeline li:not([hidden]) .item.card')].length, pins: [...document.querySelectorAll('#track .pin')].filter((x) => !x.hidden).length, folded: document.querySelectorAll('.item.card.folded').length, lv: localStorage.getItem('jpl.level'), fold: localStorage.getItem('jpl.fold') }));
+  let sh = await shown();
+  t('默认折叠 N5：N5 卡折叠成一行，其余展开', sh.folded === lvl.n5 && sh.cards === 164, JSON.stringify([sh, lvl.n5]));
+  await p.click('.item.card.folded');
+  t('点折叠的卡：展开并跳播', (await shown()).folded === lvl.n5 - 1 && (await p.evaluate(() => window.__jpl.v.currentTime)) > 0);
+  await p.selectOption('#f-fold', 'n4'); sh = await shown();
+  t('折叠 N5–N4：N5 与 N4 卡都折叠，选择存 jpl.fold', sh.folded === lvl.n5 + lvl.n4 && sh.fold === '"n4"', JSON.stringify(sh));
+  await p.selectOption('#f-fold', 'none'); sh = await shown();
+  t('不折叠：没有折叠的卡', sh.folded === 0);
+  await p.selectOption('#f-level', 'N4'); sh = await shown();
+  t('选 N4：只显示 N4 卡，字幕保留，pin 同步', sh.cards === lvl.n4 && sh.subs === 369 && sh.pins === lvl.n4 && sh.lv === '"N4"', JSON.stringify([sh, lvl.n4]));
+  await p.reload(); await loaded();
+  t('刷新后级别筛选仍是 N4、折叠仍是不折叠', (await p.inputValue('#f-level')) === 'N4' && (await p.inputValue('#f-fold')) === 'none' && (await shown()).cards === lvl.n4);
+  await p.selectOption('#f-level', 'all'); sh = await shown();
+  t('回到全部级别：字幕与卡都回来', sh.li === 369 + 164 && sh.pins === 164, JSON.stringify(sh));
+  // 偏移：cards.json 带 video_offset_ms 时，卡片与字幕整体平移，且只在 offset_measured 不为 false 时生效
+  const probe = async (patch) => {
+    const q = await browser.newPage();
+    await q.route('**/data/cards.json', async (r) => { const j = await (await r.fetch()).json(); await r.fulfill({ json: { ...j, ...patch } }); });
+    await q.goto(base + '/ep01'); await q.waitForFunction(() => document.querySelector('#count').textContent.includes('知识卡'));
+    const out = await q.evaluate(() => ({ card: +document.querySelector('.item.card').dataset.start, sub: window.__jpl.st.subs[4].start }));
+    await q.close(); return out;
+  };
+  const base0 = await probe({}), plus = await probe({ video_offset_ms: -1050, offset_measured: true }), unmeasured = await probe({ video_offset_ms: -1050, offset_measured: false });
+  t('video_offset_ms 平移卡片与字幕（−1050ms）', Math.abs(plus.card - (base0.card - 1.05)) < 0.002 && Math.abs(plus.sub - (base0.sub - 1.05)) < 0.002, JSON.stringify([base0, plus]));
+  t('offset_measured:false 不应用偏移', unmeasured.card === base0.card && unmeasured.sub === base0.sub, JSON.stringify([base0, unmeasured]));
   await p.waitForFunction(() => document.querySelector('#v').readyState >= 1);
   const src = await p.evaluate(() => new URL(document.querySelector('#v').currentSrc).pathname);
   t(`入口正确（视频 ${videoPath}）`, src === videoPath, src);

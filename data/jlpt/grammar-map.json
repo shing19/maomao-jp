@@ -1,0 +1,363 @@
+{
+  "_note": "本项目自编的「语法/表达形式 → JLPT 级别」映射，只存模式和级别，不抄任何来源的解说文字。级别依据见 docs/jlpt-sources.md（《新完全マスター》各级文型安排、JLPT Sensei / Tanos 的分级、旧《出題基準》），来源之间有出入时取多数；拿不准的在 overrides 里用 model 标记。pattern 对卡片的 phrase 匹配（不是整句字幕）。level 取 N5..N1，或 日常 / 其他（见规则）。",
+  "version": 2,
+  "rules": [
+    {
+      "id": "te-kureru",
+      "pattern": "て(くれ|くださ)",
+      "level": "N4",
+      "label": "〜てくれる/くださる（授受）"
+    },
+    {
+      "id": "te-morau",
+      "pattern": "て(もら|もらい|もらお|いただ)",
+      "level": "N4",
+      "label": "〜てもらう/いただく（授受）"
+    },
+    {
+      "id": "te-kuru",
+      "pattern": "て(く(る|ます|るよ)|こい|き(て|た|ま))",
+      "level": "N4",
+      "label": "〜てくる（方向/变化）"
+    },
+    {
+      "id": "te-iku",
+      "pattern": "て(い(く|った|って)|いっ)",
+      "level": "N4",
+      "label": "〜ていく"
+    },
+    {
+      "id": "te-miru",
+      "pattern": "てみ(る|よう|たい|て|ます)",
+      "level": "N4",
+      "label": "〜てみる"
+    },
+    {
+      "id": "te-oku",
+      "pattern": "て(おく|おい|おき)",
+      "level": "N4",
+      "label": "〜ておく"
+    },
+    {
+      "id": "te-aru",
+      "pattern": "てあり",
+      "level": "N4",
+      "label": "〜てある"
+    },
+    {
+      "id": "te-shimau",
+      "pattern": "てしま",
+      "level": "N4",
+      "label": "〜てしまう"
+    },
+    {
+      "id": "temo",
+      "pattern": "[てで]も(おかしくない|よろしい)",
+      "level": "N4",
+      "label": "〜ても"
+    },
+    {
+      "id": "n-da",
+      "pattern": "(ん|の)(だ|です|でしょう|ですが|なら)",
+      "level": "N4",
+      "label": "〜のだ/んです（说明）"
+    },
+    {
+      "id": "tai",
+      "pattern": "た(い|く|かった)",
+      "level": "N5",
+      "label": "〜たい"
+    },
+    {
+      "id": "tarashii",
+      "pattern": "らしい",
+      "level": "N4",
+      "label": "〜らしい（传闻/推量）"
+    },
+    {
+      "id": "mitai",
+      "pattern": "(?<!て)みたい",
+      "level": "N4",
+      "label": "〜みたい"
+    },
+    {
+      "id": "darou",
+      "pattern": "(だろう|でしょう|でしょ)",
+      "level": "N4",
+      "label": "〜だろう/でしょう"
+    },
+    {
+      "id": "tahou",
+      "pattern": "たほうが",
+      "level": "N4",
+      "label": "〜たほうがいい"
+    },
+    {
+      "id": "koto-ga-aru",
+      "pattern": "ことがある",
+      "level": "N4",
+      "label": "〜ことがある"
+    },
+    {
+      "id": "koto-ni-naru",
+      "pattern": "ことになっ",
+      "level": "N4",
+      "label": "〜ことになる/なっている"
+    },
+    {
+      "id": "sugiru",
+      "pattern": "すぎる|すぎ(だろ|て)",
+      "level": "N4",
+      "label": "〜すぎる"
+    },
+    {
+      "id": "ba",
+      "pattern": "(れ|け|え|げ|せ|め|べ|ね)ば|ていれば",
+      "level": "N4",
+      "label": "〜ば（条件）"
+    },
+    {
+      "id": "nara",
+      "pattern": "なら$|^[^が]*なら[^な]",
+      "level": "N4",
+      "label": "〜なら"
+    },
+    {
+      "id": "to-suru-to",
+      "pattern": "とすれば",
+      "level": "N2",
+      "label": "〜とすれば"
+    },
+    {
+      "id": "to-shitemo",
+      "pattern": "としても",
+      "level": "N3",
+      "label": "〜としても"
+    },
+    {
+      "id": "ijou",
+      "pattern": "以上",
+      "level": "N2",
+      "label": "〜以上（は）"
+    },
+    {
+      "id": "dake-atte",
+      "pattern": "だけあって",
+      "level": "N2",
+      "label": "〜だけあって"
+    },
+    {
+      "id": "ni-kurabete",
+      "pattern": "に比べて",
+      "level": "N3",
+      "label": "〜に比べて"
+    },
+    {
+      "id": "ni-suginai",
+      "pattern": "にすぎない|すぎない",
+      "level": "N2",
+      "label": "〜にすぎない"
+    },
+    {
+      "id": "kiri-gen",
+      "pattern": "(それ|これ|あれ|二人|一度|たっ)きり",
+      "level": "N2",
+      "label": "〜きり（限定・それっきり）",
+      "note": "复合词「持ちきり」「かかりきり」「つきっきり」不走本规则，按词条或惯用语单独定级"
+    },
+    {
+      "id": "shikirenai",
+      "pattern": "しきれ|しきる",
+      "level": "N2",
+      "label": "〜きれない/きる"
+    },
+    {
+      "id": "shika-nai",
+      "pattern": "しか.*ない|しかしない",
+      "level": "N4",
+      "label": "〜しか〜ない"
+    },
+    {
+      "id": "nante",
+      "pattern": "なんて",
+      "level": "N3",
+      "label": "〜なんて"
+    },
+    {
+      "id": "toka",
+      "pattern": "とか",
+      "level": "N4",
+      "label": "〜とか〜とか（列举）"
+    },
+    {
+      "id": "sae-ba",
+      "pattern": "さえ",
+      "level": "N3",
+      "label": "〜さえ〜ば"
+    },
+    {
+      "id": "beki",
+      "pattern": "べき",
+      "level": "N3",
+      "label": "〜べき"
+    },
+    {
+      "id": "tokoro",
+      "pattern": "たところ",
+      "level": "N3",
+      "label": "〜たところ（结果发现）"
+    },
+    {
+      "id": "furi",
+      "pattern": "ふり",
+      "level": "N3",
+      "label": "〜ふりをする"
+    },
+    {
+      "id": "noni",
+      "pattern": "のに",
+      "level": "N4",
+      "label": "〜のに"
+    },
+    {
+      "id": "karato",
+      "pattern": "からと$|だからと|だからといって",
+      "level": "N3",
+      "label": "〜からといって"
+    },
+    {
+      "id": "kurai-nara",
+      "pattern": "くらいなら|ぐらいなら",
+      "level": "N2",
+      "label": "〜くらいなら"
+    },
+    {
+      "id": "pass-ind",
+      "pattern": "(され|させ|られ|われ|かれ|まれ|ばれ|めれ|ばれ)(て|た|る|ない)|呼び出され",
+      "level": "N4",
+      "label": "被动/使役"
+    },
+    {
+      "id": "ni-naru-son",
+      "pattern": "お[^\\s]{1,4}に(なっ|なり|なる)|ご[^\\s]{1,4}に(なっ|なり|なる)",
+      "level": "N4",
+      "label": "お〜になる（尊敬）"
+    },
+    {
+      "id": "o-suru-ken",
+      "pattern": "お[^\\s]{1,3}(し|いた)(て|ま)",
+      "level": "N4",
+      "label": "お〜する（谦让）"
+    },
+    {
+      "id": "gozaimasu",
+      "pattern": "ございま",
+      "level": "N4",
+      "label": "ございます"
+    },
+    {
+      "id": "mairu",
+      "pattern": "まいりま|参り",
+      "level": "N3",
+      "label": "参る（谦让）"
+    },
+    {
+      "id": "ni-yoru-youni",
+      "pattern": "ように(と|$)|るように",
+      "level": "N4",
+      "label": "〜ように（指示）",
+      "note": "句末省略式间接指令在部分教材里归 N3，这里取多数 N4"
+    },
+    {
+      "id": "volitional",
+      "pattern": "(よう|おう)(か|$)|みよう|逃げよ$",
+      "level": "N4",
+      "label": "意向形"
+    },
+    {
+      "id": "potential",
+      "pattern": "(え|け|げ|め|ね|べ|せ|て|れ)る$|られる",
+      "level": "N4",
+      "label": "可能形"
+    },
+    {
+      "id": "colloq-rare",
+      "pattern": "(出|帰ってこ|来)れる$|^出れる|ってこれる|帰ってこれる",
+      "level": "日常",
+      "label": "ら抜き言葉"
+    },
+    {
+      "id": "colloq-chau",
+      "pattern": "ちゃ|じゃ(ない|った)|っちゃ|んじゃ",
+      "level": "日常",
+      "label": "縮約形（ちゃ/じゃ/ちゃう）"
+    },
+    {
+      "id": "colloq-toku",
+      "pattern": "とく|とい(て|た)|てん|てる|ってん",
+      "level": "日常",
+      "label": "縮約形（とく/てん）"
+    },
+    {
+      "id": "colloq-tte",
+      "pattern": "(だ|た|る|い)って$|ってこと|んだって|だって$",
+      "level": "日常",
+      "label": "って（引用・伝聞・反発）"
+    },
+    {
+      "id": "colloq-tee",
+      "pattern": "てえ$|ねえ|なあ$",
+      "level": "日常",
+      "label": "口语变体/拉长"
+    },
+    {
+      "id": "colloq-slang",
+      "pattern": "ヤバい|てか|バレ|ハメ",
+      "level": "日常",
+      "label": "俗语"
+    },
+    {
+      "id": "colloq-ippo",
+      "pattern": "ぽっち|ばかし|ちいと",
+      "level": "日常",
+      "label": "口语变体"
+    },
+    {
+      "id": "kakeru-kanenai",
+      "pattern": "かねない",
+      "level": "N2",
+      "label": "〜かねない",
+      "note": "Tanos / JLPT Sensei / 新完全マスター 一致为 N2"
+    },
+    {
+      "id": "nan-da-yo",
+      "pattern": "なんだよ|なんです|なんだ",
+      "level": "N4",
+      "label": "〜なんだ（のだ・说明）"
+    },
+    {
+      "id": "sonkei-rareru",
+      "pattern": "(?<=[わかさたなまらがばざ])れる|られる",
+      "level": "N4",
+      "label": "〜れる・られる（尊敬）"
+    },
+    {
+      "id": "to-shite",
+      "pattern": "として",
+      "level": "N3",
+      "label": "〜として"
+    },
+    {
+      "id": "nagara-gyaku",
+      "pattern": "ながら",
+      "level": "N3",
+      "label": "〜ながら（逆接）"
+    },
+    {
+      "id": "tara",
+      "pattern": "たら",
+      "level": "N4",
+      "label": "〜たら（条件）"
+    }
+  ]
+}
