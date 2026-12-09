@@ -58,6 +58,20 @@ for (const dir of DIRS) {
           homeOn: !!(q('#v-home') && q('#v-home').classList.contains('on')),
         };
       });
+      if (dir === 'b') {
+        // 方向 B 的扁平按钮：按钮类元素的 computed box-shadow 必须为 none；Tab 能看到 outline 聚焦环
+        const shadows = await page.evaluate(() => [...document.querySelectorAll('button,select,input,.btn')]
+          .filter((e) => e.offsetParent !== null || getComputedStyle(e).position === 'fixed')
+          .map((e) => ({ c: e.className || e.tagName, s: getComputedStyle(e).boxShadow })).filter((x) => x.s !== 'none'));
+        if (shadows.length) bad(`${dir.toUpperCase()} ${sizeName} ${view}: 按钮有 box-shadow ${JSON.stringify(shadows.slice(0, 4))}`);
+        const rings = [];
+        for (let i = 0; i < 4; i++) {
+          await page.keyboard.press('Tab');
+          rings.push(await page.evaluate(() => { const e = document.activeElement; const c = getComputedStyle(e); return { w: parseFloat(c.outlineWidth), st: c.outlineStyle, sh: c.boxShadow, tag: e.tagName }; }));
+        }
+        const okRing = rings.filter((x) => x.st !== 'none' && x.w >= 2 && x.sh === 'none');
+        if (okRing.length < 3) bad(`${dir.toUpperCase()} ${sizeName} ${view}: Tab 聚焦环不清晰 ${JSON.stringify(rings)}`);
+      }
       const status = resp.status();
       const xr = resp.headers()['x-robots-tag'];
       const ok = [];
