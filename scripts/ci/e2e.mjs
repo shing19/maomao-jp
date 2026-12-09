@@ -164,7 +164,7 @@ async function aiPanel(browser, base, label, routerBase, key) {
   t('Key 只发给了 Router 的 Authorization 头', sent.length >= 2 && sent.every((r) => r.headers.authorization === 'Bearer ' + key), String(sent.length));
   const blocked = await p.evaluate(() => new Promise((res) => { document.addEventListener('securitypolicyviolation', (e) => res(e.violatedDirective), { once: true }); fetch('http://192.0.2.1/x').catch(() => {}); setTimeout(() => res('none'), 3000); }));
   t('CSP 拦截非回环的明文 http（connect-src）', blocked === 'connect-src', blocked);
-  t('无页面异常、无 CSP 违规', pageErrs.length === 0 && cspMsgs.length <= 1, JSON.stringify([pageErrs, cspMsgs]));   // 允许 1 条：上面故意触发的那次拦截
+  t('无页面异常、无 CSP 违规', pageErrs.length === 0 && cspMsgs.every((m) => m.includes('192.0.2.1')), JSON.stringify([pageErrs, cspMsgs]));   // 只允许上面故意触发的那次拦截（控制台会记两条）
   await p.close();
 }
 
