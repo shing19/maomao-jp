@@ -206,7 +206,7 @@
       try { await navigator.clipboard.writeText(code); out.copied = true; note.textContent = '已复制'; out.onCopy?.(); }
       catch { const r = document.createRange(); r.selectNodeContents(text); const s = getSelection(); s.removeAllRanges(); s.addRange(r); note.textContent = '复制失败：已选中激活码，请手动复制或抄下，并勾选「我已抄下」'; }
     } }, '复制');
-    const dl = h('button', { type: 'button', class: 'btn', id: 'pw-dl', onclick: () => { const a = h('a', { href: URL.createObjectURL(new Blob([`猫猫陪你学日语 激活码\n${code}\n换设备时输入它；请当密码保管。\n`], { type: 'text/plain' })), download: 'maomao-activation-code.txt' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1500); } }, '下载文本');
+    const dl = h('button', { type: 'button', class: 'btn', id: 'pw-dl', onclick: () => { const a = h('a', { href: URL.createObjectURL(new Blob([`猫猫教室 激活码\n${code}\n换设备时输入它；请当密码保管。\n`], { type: 'text/plain' })), download: 'maomao-activation-code.txt' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1500); } }, '下载文本');
     out.el = h('div', { class: 'pw-codebox' }, text, h('div', { class: 'pw-row' }, btn, dl, note));
     return out;
   }

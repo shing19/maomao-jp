@@ -15,7 +15,12 @@ import { paymentFromEnv } from './payments/index.mjs';
 import * as limiter from './ratelimit.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-export const loadConfig = (file = path.join(here, 'config.json')) => JSON.parse(fs.readFileSync(file, 'utf8'));
+// productName：产品名在服务端的唯一出处（订单商品名）。前端的在 public/config.js，scripts/ci/frontend.test.mjs 校验两处一致
+export const loadConfig = (file = path.join(here, 'config.json')) => {
+  const c = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (typeof c.productName !== 'string' || !c.productName) throw new Error(`${file}: 缺少 productName`);
+  return c;
+};
 
 export function apiFromEnv(env = process.env) {
   const dataDir = path.resolve(nonEmpty(env.MAOMAO_DATA_DIR, 'MAOMAO_DATA_DIR'));

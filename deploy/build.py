@@ -28,14 +28,9 @@ for name in names:
     shutil.copyfile(source, out)
 for name in ("server.mjs", "range.mjs", "runtime.mjs", "site-files.json"):
     shutil.copyfile(root / "deploy" / name, dest / name)
+# 视频地址与 HEVC 检测都在页面脚本里（public/player.js）：播放页先检测浏览器能不能解 HEVC，能才请求 /video/01.mp4；
+# 公网的 /video/01.mp4 是 media/hevc.mp4 的别名（deploy/server.mjs）。所以这里不再改写 index.html 或追加脚本，构建产物就是白名单文件的原样复制。
 entry = site / "index.html"
 html = entry.read_text()
-if html.count('src="/video/01.mp4" ') != 1 or html.count("playsinline></video>") != 1:
-    raise ValueError("Review the current player markup before replacing its source")
-# 只有 HEVC 一份：type 写完整的 codecs 串（Main 档 Level 4 + AAC），浏览器不支持时 public/hevc-gate.js 显示提示卡
-sources = """<source src="/video/hevc.mp4" type='video/mp4; codecs="hvc1.1.6.L120.90, mp4a.40.2"'>"""
-entry.write_text(html.replace('src="/video/01.mp4" ', "").replace("playsinline></video>", "playsinline>" + sources + "</video>"))
-app = site / "app.js"
-with app.open("a") as out:
-    out.write('\nv.addEventListener("loadedmetadata", () => { document.querySelector("#c-dl").href = v.currentSrc; });\n')
-
+if html.count("<video") != 1 or "<source" in html:
+    raise ValueError("播放器标记变了：index.html 里应恰好一个 <video>，且不带 <source>（视频源由脚本在 HEVC 检测通过后设置）")

@@ -16,7 +16,7 @@ export function quote(db, config, { plan, season, pack, targetCodeId = null }) {
     if (!s) return { ok: false, error: 'bad_plan' };
     if (s.status !== 'live') return { ok: false, error: 'not_for_sale' };   // 不能单独购买未上线的季
     if (ownedActive.has(s.id)) return { ok: false, error: 'already_unlocked' };
-    return { ok: true, plan, planRef: String(s.id), amountCents: p.season_cents, name: `猫猫陪你学日语 第${s.id}季`, grants: { seasons: [{ season: s.id, status: 'active' }], pointsMilli: bonus } };
+    return { ok: true, plan, planRef: String(s.id), amountCents: p.season_cents, name: `${config.productName} 第${s.id}季`, grants: { seasons: [{ season: s.id, status: 'active' }], pointsMilli: bonus } };
   }
   if (plan === 'pass' || plan === 'pass_points') {
     if (!passEnabled(config)) return { ok: false, error: 'not_for_sale' };   // 第二季有日期前不上架
@@ -26,13 +26,13 @@ export function quote(db, config, { plan, season, pack, targetCodeId = null }) {
     if (all.every((id) => ownedActive.has(id))) return { ok: false, error: 'already_unlocked' };
     // 已买单季再买通票：补差价（通票价减去已付的单季价）
     const paid = all.filter((id) => ownedActive.has(id)).length * p.season_cents;
-    return { ok: true, plan, planRef: '', amountCents: Math.max(1, base - paid), name: plan === 'pass' ? '猫猫陪你学日语 三季通票' : '猫猫陪你学日语 三季通票（含点数）',
+    return { ok: true, plan, planRef: '', amountCents: Math.max(1, base - paid), name: plan === 'pass' ? `${config.productName} 三季通票` : `${config.productName} 三季通票（含点数）`,
       grants: { seasons: all.map((id) => ({ season: id, status: live(config).includes(id) ? 'active' : 'prepaid' })), pointsMilli: Math.round(pts * config.points.milliPerPoint) } };
   }
   if (plan === 'points') {
     const pk = Number.isInteger(pack) ? p.points_packs[pack] : undefined;
     if (!pk) return { ok: false, error: 'bad_pack' };
-    return { ok: true, plan, planRef: String(pack), amountCents: pk.cents, name: `猫猫陪你学日语 ${pk.points} 点`, grants: { seasons: [], pointsMilli: Math.round(pk.points * config.points.milliPerPoint) } };
+    return { ok: true, plan, planRef: String(pack), amountCents: pk.cents, name: `${config.productName} ${pk.points} 点`, grants: { seasons: [], pointsMilli: Math.round(pk.points * config.points.milliPerPoint) } };
   }
   return { ok: false, error: 'bad_plan' };
 }
