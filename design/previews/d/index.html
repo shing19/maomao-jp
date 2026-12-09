@@ -1,0 +1,1365 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="data:,">
+<meta name="color-scheme" content="light dark">
+<script>try{var t=localStorage.getItem("maomao-preview-theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<title>猫猫教室 · 方向 D 推荐方案</title>
+<style>
+:root{
+  color-scheme:light;
+  --paper:#F6F4ED;
+  --surface:#FFFDF8;
+  --stone:#ECE9DD;
+  --stone-2:#E0DCCD;
+  --stage:#121721;
+  --ink:#171E29;
+  --ink-2:#4A5563;
+  --ink-3:#576371;
+  --on-ink:#FFFFFF;
+  --on-seal:#FFFDF8;
+  --jade:#1B6B5C;
+  --jade-deep:#135045;
+  --jade-soft:#E2EFE8;
+  --jade-line:#A8D3C8;
+  --vermilion:#B2342B;
+  --vermilion-soft:#F9EAE4;
+  --verm-line:#E5B2AE;
+  --ochre:#734D14;
+  --ochre-soft:#F6EEDC;
+  --ochre-line:#DEC89D;
+  --wisteria:#544175;
+  --wisteria-soft:#EEE9F2;
+  --wisteria-line:#CBC0DF;
+  --rule:#D9D5C5;
+  --rule-light:#E8E4D6;
+  --trial-bg:#F1F6EE;
+  --header-bg:rgba(246,244,237,.95);
+  --hl:rgba(27,107,92,.28);
+  --font-serif:"Noto Serif SC","Songti SC","Hiragino Mincho ProN","Source Han Serif SC",serif;
+  --font-sans:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","PingFang SC",system-ui,sans-serif;
+  --font-mono:ui-monospace,"SF Mono","Menlo","Consolas",monospace;
+  --r:2px;
+}
+/* 夜读：深靛底 + 翡翠柔光注音，避免暗红眩光 */
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --paper:#141923;
+  --surface:#1B2230;
+  --stone:#232C3C;
+  --stone-2:#2C3647;
+  --stage:#0B0F16;
+  --ink:#E8ECF1;
+  --ink-2:#B4BECB;
+  --ink-3:#98A4B3;
+  --on-ink:#141923;
+  --on-seal:#2A0F0D;
+  --jade:#8AD4C3;
+  --jade-deep:#8AD4C3;
+  --jade-soft:#1F3A3C;
+  --jade-line:#2F5E5B;
+  --vermilion:#F2877B;
+  --vermilion-soft:#3A2326;
+  --verm-line:#6A3A38;
+  --ochre:#E6BE78;
+  --ochre-soft:#34291A;
+  --ochre-line:#5E4A25;
+  --wisteria:#BBA8E6;
+  --wisteria-soft:#2B2540;
+  --wisteria-line:#51467A;
+  --rule:#313B4D;
+  --rule-light:#262F3F;
+  --trial-bg:#1A2A2E;
+  --header-bg:rgba(20,25,35,.95);
+  --hl:rgba(138,212,195,.3);
+}
+*{box-sizing:border-box;margin:0}
+html{background:var(--paper);-webkit-text-size-adjust:100%}
+body{
+  font:15px/1.75 var(--font-sans);
+  color:var(--ink);
+  background:var(--paper);
+  min-height:100vh;
+}
+button,input,select{font:inherit;color:inherit}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--jade);outline-offset:2px}
+.serif{font-family:var(--font-serif)}
+.mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.wrap{max-width:1280px;margin:0 auto;padding:0 28px}
+.grow{flex:1}
+
+/* ---- Control Grammar: crisp 2px editorial corner, 1px hairline rule, flat high-contrast states ---- */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:44px;padding:0 20px;border-radius:var(--r);
+  border:1px solid var(--ink);background:var(--surface);color:var(--ink);
+  cursor:pointer;font-weight:600;letter-spacing:.04em;white-space:nowrap;
+  transition:background .16s,color .16s,border-color .16s;
+}
+.btn:hover{background:var(--stone)}
+.btn:active{background:var(--stone-2)}
+.btn.primary{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
+.btn.primary:hover{background:var(--jade);border-color:var(--jade)}
+.btn.primary:active{background:var(--jade-deep);border-color:var(--jade-deep)}
+.btn.ghost{border-color:var(--rule);color:var(--ink-2)}
+.btn.ghost:hover{border-color:var(--ink);color:var(--ink);background:var(--surface)}
+.btn.sm{min-height:36px;padding:0 13px;font-size:13px;gap:6px}
+.btn svg{width:16px;height:16px;display:block;flex-shrink:0}
+
+/* ---- 朱印：克制的小方印，只用在「试看 / 解锁 / 当前」三处 ---- */
+.stamp{
+  display:inline-grid;place-items:center;flex-shrink:0;
+  height:24px;padding:0 6px;border:2px solid var(--vermilion);border-radius:3px;
+  color:var(--vermilion);background:var(--vermilion-soft);
+  font-family:var(--font-serif);font-weight:900;font-size:12px;letter-spacing:.06em;line-height:1;
+  transform:rotate(-5deg);white-space:nowrap;
+}
+.stamp.lg{height:34px;padding:0 9px;font-size:18px;border-radius:4px}
+
+/* ---- 日读 / 夜读 切换：分段按钮，两个选项都写出文字 ---- */
+.theme-seg{
+  display:inline-flex;align-items:stretch;flex-shrink:0;
+  border:1.5px solid var(--ink);border-radius:999px;padding:2px;background:var(--surface);
+}
+.theme-seg button{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  min-height:30px;padding:0 11px;border:0;border-radius:999px;background:none;
+  font-size:13px;font-weight:600;color:var(--ink-2);cursor:pointer;white-space:nowrap;
+}
+.theme-seg button svg{width:15px;height:15px;display:block;flex-shrink:0}
+.theme-seg button[aria-pressed=true]{background:var(--ink);color:var(--on-ink)}
+.theme-seg button:not([aria-pressed=true]):hover{color:var(--ink)}
+
+/* 插画线稿跟随主题 */
+.botanical [stroke="#171E29"]{stroke:var(--ink)}
+.botanical [stroke="#D4DBD2"]{stroke:var(--rule)}
+.botanical [stroke="#E5EAE3"]{stroke:var(--rule-light)}
+.botanical [stroke="#1B6B5C"]{stroke:var(--jade)}
+.botanical [stroke="#9AA4AE"]{stroke:var(--ink-3)}
+.botanical [stroke="#B9372E"]{stroke:var(--vermilion)}
+.botanical [fill="#B9372E"]{fill:var(--vermilion)}
+.botanical [fill="#E4F1ED"]{fill:var(--jade-soft)}
+.botanical [fill="#F7F8F5"]{fill:var(--paper)}
+.botanical [fill="#FAEBE9"]{fill:var(--vermilion-soft)}
+.botanical text[fill="#4A5563"]{fill:var(--ink-2)}
+.botanical text[fill="#5E6A78"]{fill:var(--ink-3)}
+.botanical text[fill="#B9372E"]{fill:var(--vermilion)}
+
+/* ---- Badges & JLPT Levels ---- */
+.tag{
+  display:inline-flex;align-items:center;gap:4px;
+  height:22px;padding:0 8px;border-radius:var(--r);
+  font-size:12px;font-weight:600;line-height:1;white-space:nowrap;
+  border:1px solid var(--rule);background:var(--surface);color:var(--ink-2);
+}
+.tag svg{width:12px;height:12px;display:block;flex-shrink:0}
+.tag.n5,.tag.n4,.tag.jade{background:var(--jade-soft);border-color:var(--jade-line);color:var(--jade-deep)}
+.tag.n3{background:var(--ochre-soft);border-color:var(--ochre-line);color:var(--ochre)}
+.tag.n2,.tag.n1{background:var(--wisteria-soft);border-color:var(--wisteria-line);color:var(--wisteria)}
+.tag.active{background:var(--vermilion-soft);border-color:var(--verm-line);color:var(--vermilion)}
+.tag.dark{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
+.tag.mono{letter-spacing:.04em}
+
+/* ---- Dropdowns: mathematically vertically centered 16x16 icon via flex wrapper ---- */
+.sel{position:relative;display:inline-flex;align-items:center;vertical-align:middle}
+.sel select{
+  appearance:none;-webkit-appearance:none;
+  height:36px;padding:0 34px 0 12px;border-radius:var(--r);
+  border:1px solid var(--rule);background:var(--surface);color:var(--ink);
+  font-size:13px;font-weight:500;cursor:pointer;line-height:1.2;
+  transition:border-color .16s;
+}
+.sel select:hover,.sel select:focus{border-color:var(--ink);outline:none}
+.sel .ico{
+  position:absolute;right:10px;top:0;bottom:0;
+  display:flex;align-items:center;justify-content:center;
+  pointer-events:none;color:var(--ink-2);
+}
+.sel .ico svg{width:16px;height:16px;display:block;flex-shrink:0}
+
+.field{
+  width:100%;height:48px;padding:0 14px;border-radius:var(--r);
+  border:1px solid var(--ink);background:var(--surface);
+  font-family:var(--font-mono);font-size:18px;font-weight:600;
+  letter-spacing:.14em;text-align:center;text-transform:uppercase;
+}
+.field::placeholder{color:var(--ink-3);opacity:.7}
+.field:focus{outline:none;border-color:var(--jade);box-shadow:0 0 0 3px var(--jade-soft)}
+.field.err{border-color:var(--vermilion);background:var(--vermilion-soft);color:var(--vermilion)}
+
+/* ---- Header (Masthead) ---- */
+.top{
+  position:sticky;top:0;z-index:20;
+  background:var(--header-bg);
+  backdrop-filter:blur(8px);
+  border-bottom:1px solid var(--rule);
+}
+.top-main{display:flex;align-items:center;gap:20px;height:64px}
+.brand{
+  display:inline-flex;align-items:center;gap:11px;
+  border:0;background:none;padding:0;cursor:pointer;text-align:left;
+}
+.brand-mark{
+  width:34px;height:34px;border:2px solid var(--vermilion);border-radius:4px;
+  display:grid;place-items:center;background:var(--vermilion);
+  font-family:var(--font-serif);font-weight:900;font-size:17px;color:var(--on-seal);
+  transform:rotate(-4deg);
+  box-shadow:inset 0 0 0 2px var(--vermilion),inset 0 0 0 3px rgba(255,253,248,.55);
+  flex-shrink:0;
+}
+.brand-txt{display:flex;flex-direction:column;line-height:1.15}
+.brand-txt b{font-family:var(--font-serif);font-size:18px;letter-spacing:.1em;font-weight:900}
+.brand-txt small{font-family:var(--font-mono);font-size:10px;letter-spacing:.14em;color:var(--ink-3);margin-top:2px}
+
+.nav{display:flex;align-items:stretch;gap:4px;margin-left:14px;height:64px}
+.nav button{
+  position:relative;display:inline-flex;align-items:center;
+  border:0;background:none;padding:0 14px;cursor:pointer;
+  font-size:14px;font-weight:500;color:var(--ink-2);letter-spacing:.04em;
+  transition:color .16s;
+}
+.nav button:hover{color:var(--ink)}
+.nav button[aria-current=page]{color:var(--ink);font-weight:700}
+.nav button[aria-current=page]::after{
+  content:"";position:absolute;left:12px;right:12px;bottom:0;
+  height:2px;background:var(--jade);
+}
+
+.pts{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:4px 10px;border-radius:var(--r);
+  background:var(--stone);font-size:13px;color:var(--ink-2);
+  white-space:nowrap;
+}
+.pts svg{width:15px;height:15px;display:block;flex-shrink:0;color:var(--jade)}
+.pts b{color:var(--ink);font-family:var(--font-mono);font-size:14px}
+
+/* Mobile view switcher strip: keeps navigation 1-tap reachable at 390px */
+.mob-nav{
+  display:none;
+  border-top:1px solid var(--rule-light);
+  background:var(--paper);
+}
+.mob-nav .wrap{display:grid;grid-template-columns:1fr 1fr;gap:0;padding:0}
+.mob-nav button{
+  height:40px;border:0;background:none;cursor:pointer;
+  font-size:13px;font-weight:600;color:var(--ink-2);
+  border-bottom:2px solid transparent;
+}
+.mob-nav button[aria-current=page]{
+  color:var(--jade-deep);border-bottom-color:var(--jade);background:var(--surface);
+}
+
+.view{display:none}.view.on{display:block}
+
+/* ---- HOME: Editorial Masthead + Botanical Plate + Ledger Index ---- */
+.issue-strip{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  padding:12px 0;margin-top:20px;
+  border-top:2px solid var(--ink);border-bottom:1px solid var(--rule);
+  font-size:12px;color:var(--ink-2);letter-spacing:.08em;
+}
+.issue-strip .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--jade);margin-right:6px;vertical-align:1px}
+
+.cover{
+  display:grid;grid-template-columns:minmax(0,1.22fr) minmax(0,.78fr);
+  gap:40px;padding:34px 0 38px;
+  border-bottom:1px solid var(--rule);
+  align-items:stretch;
+}
+.cover-copy{display:flex;flex-direction:column;justify-content:space-between;gap:24px}
+.kicker{
+  display:inline-flex;align-items:center;gap:8px;
+  font-size:12px;font-weight:600;letter-spacing:.16em;color:var(--jade-deep);
+}
+.kicker::before{content:"";width:20px;height:1.5px;background:var(--jade)}
+h1.ed-title{
+  font-family:var(--font-serif);
+  font-size:clamp(34px,4.5vw,58px);
+  line-height:1.18;font-weight:900;letter-spacing:.02em;
+  margin-top:14px;color:var(--ink);
+}
+h1.ed-title u{
+  text-decoration:underline;text-decoration-color:var(--hl);text-decoration-thickness:.2em;text-underline-offset:.1em;text-decoration-skip-ink:none;
+  padding:0 2px;
+}
+.ed-deck{
+  margin-top:18px;font-size:16px;line-height:1.8;
+  color:var(--ink-2);max-width:38em;
+}
+.ed-acts{display:flex;align-items:center;gap:12px;margin-top:24px;flex-wrap:wrap}
+
+.ed-metrics{
+  display:grid;grid-template-columns:repeat(3,1fr);
+  border-top:1px solid var(--rule);padding-top:18px;gap:16px;
+}
+.ed-metrics div{border-left:1px solid var(--rule-light);padding-left:14px}
+.ed-metrics div:first-child{border-left:0;padding-left:0}
+.ed-metrics strong{display:block;font-family:var(--font-serif);font-size:24px;line-height:1.15;color:var(--ink)}
+.ed-metrics span{display:block;font-size:12px;color:var(--ink-3);margin-top:3px}
+
+/* Botanical Specimen Plate (original fine-line vector art) */
+.plate{
+  position:relative;display:flex;flex-direction:column;justify-content:space-between;
+  background:var(--surface);border:1px solid var(--rule);border-radius:var(--r);
+  padding:18px 20px 16px;cursor:pointer;text-align:left;width:100%;
+  transition:border-color .18s;
+}
+.plate:hover{border-color:var(--ink)}
+.plate-top{
+  display:flex;justify-content:space-between;align-items:center;gap:8px;
+  font-size:11px;letter-spacing:.12em;color:var(--ink-3);
+  border-bottom:1px solid var(--rule-light);padding-bottom:10px;
+}
+.plate-canvas{
+  position:relative;flex:1;min-height:220px;
+  display:grid;place-items:center;margin:14px 0;
+  background:
+    radial-gradient(circle at 50% 48%,rgba(27,107,92,.06),transparent 62%),
+    linear-gradient(90deg,rgba(23,30,41,.03) 1px,transparent 1px) 0 0/28px 28px,
+    linear-gradient(rgba(23,30,41,.03) 1px,transparent 1px) 0 0/28px 28px,
+    var(--paper);
+  border:1px solid var(--rule-light);
+}
+.plate-canvas svg.botanical{width:min(240px,78%);height:auto;display:block}
+.plate-play{
+  position:absolute;right:12px;bottom:12px;
+  display:inline-flex;align-items:center;gap:6px;
+  height:32px;padding:0 12px;border-radius:var(--r);
+  background:var(--ink);color:var(--on-ink);font-size:12px;font-weight:600;
+}
+.plate-play svg{width:13px;height:13px;display:block;flex-shrink:0}
+.plate-foot{
+  display:flex;justify-content:space-between;align-items:baseline;gap:10px;
+  border-top:1px solid var(--rule-light);padding-top:10px;font-size:12px;color:var(--ink-2);
+}
+.plate-foot small{color:var(--ink-3);font-size:11px}
+
+/* Section header */
+.sec{padding:38px 0 6px}
+.sec-h{
+  display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+  padding-bottom:14px;border-bottom:2px solid var(--ink);
+  margin-bottom:18px;
+}
+.sec-h h2{font-family:var(--font-serif);font-size:24px;font-weight:900;letter-spacing:.06em}
+.sec-h .sub{font-size:13px;color:var(--ink-3)}
+.sec-tools{display:flex;align-items:center;gap:10px;margin-left:auto}
+
+/* Editorial Episode Ledger (2-col on desktop, 1-col on mobile) */
+.ledger{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  border-top:1px solid var(--rule);border-left:1px solid var(--rule);
+  background:var(--surface);
+}
+.ep-row{
+  display:grid;grid-template-columns:54px minmax(0,1fr) auto;
+  gap:14px;align-items:center;
+  padding:16px 18px;text-align:left;cursor:pointer;
+  border:0;border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);
+  background:var(--surface);transition:background .15s;
+}
+.ep-row:hover{background:var(--paper)}
+.ep-row.trial{background:var(--trial-bg)}
+.ep-row.trial:hover{background:var(--jade-soft)}
+.ep-num{
+  font-family:var(--font-serif);font-size:26px;font-weight:900;
+  line-height:1;color:var(--ink);font-variant-numeric:tabular-nums;
+}
+.ep-row.trial .ep-num{color:var(--jade-deep)}
+.ep-row.locked .ep-num{color:var(--ink-3)}
+.ep-body{min-width:0}
+.ep-title{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  font-weight:700;font-size:15px;color:var(--ink);
+}
+.ep-row.locked .ep-title{color:var(--ink-2)}
+.ep-meta{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  margin-top:4px;font-size:12px;color:var(--ink-3);
+}
+.ep-levels{display:inline-flex;gap:4px;flex-wrap:wrap}
+.ep-state{display:flex;align-items:center;flex-shrink:0}
+.ep-row.hidden-ep{display:none}
+.ledger.expanded .ep-row.hidden-ep{display:grid}
+
+.ledger-foot{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  margin-top:14px;font-size:13px;color:var(--ink-2);
+}
+
+/* Upcoming Seasons (VOL.02 & VOL.03) */
+.issues{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.issue-card{
+  position:relative;background:var(--surface);
+  border:1px solid var(--rule);border-top:3px solid var(--stone-2);
+  border-radius:var(--r);padding:22px 24px;
+  display:flex;flex-direction:column;gap:10px;
+}
+.issue-card::before{
+  content:"";position:absolute;left:0;right:0;top:-3px;height:3px;
+  background:repeating-linear-gradient(90deg,var(--ink-3) 0 10px,transparent 10px 16px);
+  opacity:.35;
+}
+.issue-card-h{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.issue-card h3{font-family:var(--font-serif);font-size:21px;font-weight:900;letter-spacing:.05em}
+.issue-card p{font-size:14px;color:var(--ink-2)}
+.issue-card .meta{font-size:12px;color:var(--ink-3);padding-top:8px;border-top:1px solid var(--rule-light)}
+
+.foot{
+  margin-top:52px;padding:20px 0 32px;
+  border-top:1px solid var(--rule);
+  display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  font-size:12px;color:var(--ink-3);
+}
+
+/* ---- WATCH: High-Legibility Japanese Study Workbench ---- */
+.crumb{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  padding:14px 0 12px;border-bottom:1px solid var(--rule);
+}
+.crumb-l{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap}
+.back-btn{
+  display:inline-flex;align-items:center;gap:5px;
+  min-height:36px;padding:0 10px 0 6px;border-radius:var(--r);
+  border:1px solid var(--rule);background:var(--surface);color:var(--ink);
+  font-size:13px;font-weight:600;cursor:pointer;
+}
+.back-btn:hover{border-color:var(--ink)}
+.back-btn svg{width:15px;height:15px;display:block;flex-shrink:0}
+.crumb-title{font-family:var(--font-serif);font-size:16px;font-weight:700;color:var(--ink)}
+.crumb-meta{font-size:12px;color:var(--ink-3)}
+
+.watch-grid{
+  display:grid;grid-template-columns:minmax(0,1fr) 376px;
+  gap:24px;padding:20px 0 44px;align-items:start;
+}
+
+/* Video Stage: calm dark indigo matte, zero overlapping labels */
+.stage{
+  position:relative;aspect-ratio:16/9;border-radius:var(--r);overflow:hidden;
+  background:radial-gradient(ellipse at 50% 35%,#1E2738,var(--stage) 75%);
+  border:1px solid var(--ink);
+}
+.stage-mark{
+  position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;opacity:.08;
+}
+.stage-mark svg{width:34%;height:auto}
+.stage-ph{
+  position:absolute;left:14px;top:12px;
+  font-size:11px;letter-spacing:.12em;color:rgba(255,255,255,.72);
+  background:rgba(18,23,33,.65);border:1px solid rgba(255,255,255,.16);
+  padding:3px 9px;border-radius:var(--r);
+}
+.stage-time{
+  position:absolute;right:14px;top:12px;
+  font-family:var(--font-mono);font-size:11px;color:rgba(255,255,255,.78);
+  background:rgba(18,23,33,.65);padding:3px 8px;border-radius:var(--r);
+}
+.stage-sub{
+  position:absolute;left:16px;right:16px;bottom:14px;
+  text-align:center;pointer-events:none;
+}
+.stage-sub span{
+  display:inline-block;max-width:100%;
+  background:rgba(12,16,24,.82);color:#FFFFFF;
+  padding:7px 16px;border-radius:var(--r);
+  font-family:var(--font-sans);font-size:20px;font-weight:500;line-height:1.95;
+  letter-spacing:.03em;
+}
+.stage-sub rt{font-size:.5em;color:#A6E0D3;font-weight:500;letter-spacing:.02em}
+.stage-sub.no-ruby rt{display:none}
+.stage-sub .zh-over{display:block;font-size:13px;line-height:1.4;color:#D4DCE6;margin-top:2px}
+.stage-sub:not(.with-zh) .zh-over{display:none}
+
+/* Timeline track */
+.timeline{
+  position:relative;height:28px;display:flex;align-items:center;
+  margin-top:8px;cursor:pointer;
+}
+.timeline-rail{
+  position:relative;width:100%;height:4px;background:var(--stone-2);border-radius:2px;
+}
+.timeline-fill{
+  position:absolute;left:0;top:0;bottom:0;width:34%;
+  background:var(--jade);border-radius:2px;
+}
+.timeline-pin{
+  position:absolute;top:-5px;width:4px;height:14px;border-radius:1px;
+  background:var(--ink-3);transform:translateX(-2px);
+}
+.timeline-pin.active{background:var(--vermilion);width:6px;height:16px;top:-6px;transform:translateX(-3px)}
+
+/* Controls row */
+.ctl-bar{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  margin-top:6px;
+}
+.ctl-play{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ctl-opts{display:flex;align-items:center;gap:8px;margin-left:auto}
+
+/* Active Reading Sentence Sheet */
+.sentence-sheet{
+  margin-top:16px;padding:20px 24px;
+  background:var(--surface);
+  border:1px solid var(--rule);border-top:2px solid var(--ink);
+  border-radius:var(--r);
+}
+.sheet-head{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  margin-bottom:10px;font-size:12px;color:var(--ink-3);
+}
+.sheet-ja{
+  font-family:var(--font-sans);font-size:24px;font-weight:600;
+  line-height:2.25;letter-spacing:.03em;color:var(--ink);
+}
+.sheet-ja ruby{ruby-align:center}
+.sheet-ja rt{font-size:.5em;color:var(--jade-deep);font-weight:600;letter-spacing:.02em}
+.sheet-ja.no-ruby rt{display:none}
+.sheet-ja.no-ruby{line-height:1.7}
+.sheet-zh{margin-top:8px;font-size:15px;color:var(--ink-2)}
+
+/* Knowledge Cards (JLPT N5–N2 color-coded badges) */
+.kc-head-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  margin:22px 0 12px;
+}
+.kc-head-bar h2{font-family:var(--font-serif);font-size:18px;font-weight:900;letter-spacing:.04em}
+.kc-legend{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+
+.kcards{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.kc{
+  display:flex;flex-direction:column;justify-content:space-between;gap:12px;
+  background:var(--surface);border:1px solid var(--rule);
+  border-left:3px solid var(--jade);border-radius:var(--r);
+  padding:16px 18px;
+}
+.kc.current{border-left-color:var(--vermilion);box-shadow:0 2px 10px -6px rgba(23,30,41,.16)}
+.kc .stamp{margin-left:2px}
+.kc.wide{grid-column:1 / -1;border-left-color:var(--wisteria)}
+.kc-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.kc-badges{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.kc h3{font-family:var(--font-sans);font-size:19px;font-weight:700;color:var(--ink);margin-top:8px}
+.kc p{font-size:14px;line-height:1.75;color:var(--ink-2);margin-top:6px}
+.kc .nuance{
+  margin-top:8px;padding:8px 10px;border-radius:var(--r);
+  background:var(--paper);border-left:2px solid var(--rule);
+  font-size:13px;color:var(--ink-2);
+}
+.kc-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:4px}
+
+/* Right AI Sidebar: Editorial Margin Notes */
+.aside{
+  position:sticky;top:80px;
+  display:flex;flex-direction:column;
+  height:calc(100vh - 110px);min-height:540px;max-height:700px;
+  background:var(--surface);border:1px solid var(--rule);border-top:2px solid var(--ink);
+  border-radius:var(--r);overflow:hidden;
+}
+.aside-h{
+  display:flex;align-items:center;gap:10px;
+  padding:14px 16px;border-bottom:1px solid var(--rule);
+  background:var(--paper);
+}
+.aside-av{
+  width:34px;height:34px;border-radius:var(--r);
+  background:var(--ink);color:var(--on-ink);
+  display:grid;place-items:center;font-family:var(--font-serif);font-weight:900;font-size:16px;
+  flex-shrink:0;
+}
+.aside-h strong{display:block;font-size:15px;line-height:1.2}
+.aside-h small{display:block;font-size:12px;color:var(--ink-3)}
+.aside-ctx{
+  padding:8px 16px;background:var(--stone);border-bottom:1px solid var(--rule-light);
+  font-size:12px;color:var(--ink-2);display:flex;align-items:center;gap:6px;
+}
+.aside-ctx b{color:var(--jade-deep);font-family:var(--font-mono)}
+
+.notes{
+  flex:1;overflow:auto;padding:16px;
+  display:flex;flex-direction:column;gap:14px;
+}
+.note-q{
+  align-self:flex-end;max-width:90%;
+  padding:9px 13px;border-radius:var(--r);
+  background:var(--stone);color:var(--ink);
+  font-size:14px;line-height:1.65;font-weight:500;
+}
+.note-a{
+  align-self:stretch;
+  padding:2px 0 2px 12px;
+  border-left:2px solid var(--jade);
+  font-size:14px;line-height:1.78;color:var(--ink);
+}
+.note-a .jp{
+  display:inline-block;padding:0 5px;margin:0 1px;
+  background:var(--jade-soft);color:var(--jade-deep);
+  border-radius:var(--r);font-weight:600;
+}
+.note-a small{display:block;margin-top:4px;font-size:12px;color:var(--ink-3)}
+
+.chips{
+  display:flex;gap:6px;flex-wrap:wrap;
+  padding:10px 16px 8px;border-top:1px solid var(--rule-light);
+  background:var(--paper);
+}
+.chip{
+  height:30px;padding:0 10px;border-radius:var(--r);
+  border:1px solid var(--rule);background:var(--surface);
+  font-size:12px;font-weight:500;color:var(--ink-2);cursor:pointer;
+  transition:border-color .15s,color .15s;
+}
+.chip:hover{border-color:var(--jade);color:var(--jade-deep)}
+.cost-bar{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:0 16px 8px;background:var(--paper);
+  font-size:12px;color:var(--ink-3);
+}
+.composer{
+  display:flex;gap:8px;padding:10px 16px 14px;
+  border-top:1px solid var(--rule);background:var(--surface);
+}
+.composer input{
+  flex:1;min-width:0;height:44px;padding:0 12px;border-radius:var(--r);
+  border:1px solid var(--rule);background:var(--paper);color:var(--ink);
+  font-size:14px;
+}
+.composer input:focus{outline:none;border-color:var(--jade);background:var(--surface)}
+
+/* ---- MODAL: Editorial Subscription Pass ---- */
+.scrim{
+  position:fixed;inset:0;background:rgba(18,23,33,.64);
+  display:none;align-items:center;justify-content:center;
+  padding:20px;z-index:50;
+}
+.scrim.on{display:flex}
+.modal{
+  position:relative;width:min(700px,100%);max-height:92vh;overflow:auto;
+  background:var(--surface);border:1px solid var(--ink);border-top:3px solid var(--ink);
+  border-radius:var(--r);box-shadow:0 24px 60px -20px rgba(18,23,33,.45);
+  animation:fadeUp .22s ease-out;
+}
+@keyframes fadeUp{from{transform:translateY(8px);opacity:0}}
+.modal-head{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:18px 22px;border-bottom:1px solid var(--rule);
+  background:var(--paper);
+}
+.modal-head h2{font-family:var(--font-serif);font-size:22px;font-weight:900;letter-spacing:.06em;display:flex;align-items:center;gap:12px}
+.modal-head small{display:block;font-size:12px;color:var(--ink-3);margin-top:2px}
+.close-btn{
+  width:40px;height:40px;display:grid;place-items:center;flex-shrink:0;
+  border:1px solid var(--rule);border-radius:var(--r);
+  background:var(--surface);color:var(--ink);cursor:pointer;
+}
+.close-btn:hover{border-color:var(--ink)}
+.close-btn svg{width:18px;height:18px;display:block}
+
+.modal-grid{display:grid;grid-template-columns:240px minmax(0,1fr)}
+.modal-side{
+  padding:22px;background:var(--stone);border-right:1px solid var(--rule);
+  display:flex;flex-direction:column;justify-content:space-between;gap:18px;
+}
+.modal-side h3{font-family:var(--font-serif);font-size:16px;font-weight:900;margin-bottom:10px}
+.perks{list-style:none;padding:0;display:flex;flex-direction:column;gap:10px;font-size:13px;color:var(--ink-2)}
+.perks li{display:flex;align-items:flex-start;gap:8px;line-height:1.55}
+.perks li svg{width:15px;height:15px;display:block;flex-shrink:0;color:var(--jade);margin-top:3px}
+.modal-note{font-size:12px;color:var(--ink-3);line-height:1.6;border-top:1px solid var(--rule);padding-top:12px}
+
+.modal-main{padding:22px 24px 24px}
+.plans{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.plan{
+  padding:13px 14px;border:1px solid var(--rule);border-radius:var(--r);
+  background:var(--paper);cursor:pointer;text-align:left;
+  transition:border-color .15s,background .15s;
+}
+.plan:hover{border-color:var(--ink)}
+.plan[aria-pressed=true]{
+  border:2px solid var(--ink);padding:12px 13px;
+  background:var(--jade-soft);
+}
+.plan-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.plan b{font-family:var(--font-serif);font-size:17px;font-weight:900}
+.plan .dot{
+  width:14px;height:14px;border-radius:50%;border:1.5px solid var(--ink-3);flex-shrink:0;
+}
+.plan[aria-pressed=true] .dot{border-color:var(--jade-deep);background:var(--jade-deep);box-shadow:inset 0 0 0 3px var(--jade-soft)}
+.plan span{display:block;font-size:12px;color:var(--ink-2);margin-top:4px}
+
+.pay{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.pay-opt{
+  display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 12px;
+  border:1px solid var(--rule);border-radius:var(--r);background:var(--paper);cursor:pointer;text-align:left;
+  transition:border-color .15s,background .15s;
+}
+.pay-opt:hover{border-color:var(--ink)}
+.pay-opt svg{width:22px;height:22px;display:block;flex-shrink:0;color:var(--jade)}
+.pay-opt .pay-t{flex:1;min-width:0}
+.pay-opt b{display:block;font-family:var(--font-serif);font-weight:900;line-height:1.3}
+.pay-opt small{display:block;font-size:12px;color:var(--ink-2);line-height:1.4}
+.pay-dot{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--ink-3);flex-shrink:0}
+.pay-opt[aria-checked=true]{border:2px solid var(--ink);padding:7px 11px;background:var(--jade-soft)}
+.pay-opt[aria-checked=true] .pay-dot{border-color:var(--jade-deep);background:var(--jade-deep);box-shadow:inset 0 0 0 3px var(--jade-soft)}
+.pay-total{display:flex;justify-content:space-between;align-items:baseline;margin:14px 2px 0;font-size:13px;color:var(--ink-2)}
+.pay-total b{font-family:var(--font-serif);font-size:24px;color:var(--ink)}
+.pay-go{width:100%;margin-top:10px}
+.pay-note{display:none;margin-top:8px;font-size:12px;color:var(--ink-3);text-align:center}
+.pay-note.on{display:block;color:var(--jade-deep)}
+
+.or{
+  display:flex;align-items:center;gap:10px;margin:18px 0 14px;
+  font-size:12px;color:var(--ink-3);letter-spacing:.12em;
+}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--rule)}
+.msg-err{
+  display:flex;align-items:center;gap:6px;margin-top:8px;
+  font-size:13px;color:var(--vermilion);font-weight:500;
+}
+.msg-err svg{width:15px;height:15px;display:block;flex-shrink:0}
+.fine{
+  margin-top:14px;font-size:12px;color:var(--ink-3);
+  text-align:center;line-height:1.7;
+}
+.fine a{color:var(--jade-deep);font-weight:600;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+
+/* ---- Responsive ---- */
+@media (max-width:960px){
+  .cover{grid-template-columns:1fr;gap:24px;padding:24px 0 28px}
+  .ledger{grid-template-columns:1fr}
+  .issues{grid-template-columns:1fr}
+  .watch-grid{grid-template-columns:1fr}
+  .aside{position:static;height:560px}
+  .nav{display:none}
+  .mob-nav{display:block}
+}
+@media (max-width:640px){
+  .wrap{padding-left:16px;padding-right:16px}
+  .top-main{height:56px;gap:10px}
+  .brand-txt small{display:none}
+  .brand-txt b{font-size:16px}
+  .pts{display:none}
+  .pre{display:none}
+  .brand-txt b{white-space:nowrap;font-size:15px}
+  .top-main{gap:8px}
+  .theme-seg button{padding:0 9px;font-size:12px}
+  .top-main .btn.sm{padding:0 10px}
+  h1.ed-title{font-size:27px;line-height:1.3}
+  .ed-metrics{grid-template-columns:repeat(3,1fr);gap:10px}
+  .ed-metrics strong{font-size:19px}
+  .ed-metrics div{padding-left:10px}
+  .kcards{grid-template-columns:1fr}
+  .sheet-ja{font-size:20px}
+  .stage-sub span{font-size:14px;padding:5px 10px}
+  .ctl-play{width:100%;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .ctl-play .btn.sm{padding:0 6px;font-size:12px}
+  .ctl-opts{width:100%;margin-left:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .ctl-opts .sel,.ctl-opts .sel select{width:100%}
+  .back-btn{display:none}
+  .crumb{padding:8px 0}
+  .crumb-meta{font-size:11px;white-space:nowrap}
+  .modal-grid{grid-template-columns:1fr}
+  .modal-main{order:-1;padding:18px}
+  .modal-side{border-right:0;border-top:1px solid var(--rule);padding:16px 18px}
+  .plans,.pay{grid-template-columns:1fr}
+  .ep-row{grid-template-columns:40px minmax(0,1fr) auto;gap:10px;padding:14px 12px}
+  .ep-num{font-size:22px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<!--pv:top-->
+<style>
+#pvbar{position:relative;z-index:60;background:#10141b;color:#E9ECEF;font:12px/1.5 -apple-system,"PingFang SC","Hiragino Sans GB","Noto Sans SC",system-ui,sans-serif}
+#pvbar .in{max-width:1280px;margin:0 auto;padding:6px 16px;display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap}
+#pvbar b{color:#fff;font-weight:700;white-space:nowrap}
+#pvbar .tag{background:#2B3340;color:#C9D1DB;border-radius:3px;padding:0 6px;font-size:11px;letter-spacing:.06em}
+#pvbar .tip{color:#BFC7D1;flex:1 1 260px;min-width:0}
+#pvbar nav{display:flex;gap:4px;flex-wrap:wrap}
+#pvbar nav a,#pvbar nav span{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:3px;border:1px solid #3A4352;color:#E9ECEF;text-decoration:none;white-space:nowrap}
+#pvbar nav a:hover{border-color:#8FA0B5;background:#1B222D}
+#pvbar nav span{background:#F2F4F7;color:#10141b;border-color:#F2F4F7;font-weight:700}
+#pvbar a:focus-visible{outline:2px solid #8FD0FF;outline-offset:1px}
+.scrim{padding-top:calc(var(--pvh,0px) + 12px)!important}
+.scrim .modal{max-height:calc(100vh - var(--pvh,0px) - 24px)!important}
+.pay-label{margin-top:16px;font-size:13px;font-weight:700;letter-spacing:.08em}
+.pay-label small{font-weight:400;opacity:.75;letter-spacing:0;margin-left:6px}
+@media (max-width:640px){#pvbar .in{padding:6px 12px}#pvbar .tip{order:3;flex-basis:100%}#pvbar nav{margin-left:0}}
+</style>
+<div id="pvbar" role="region" aria-label="预览条"><div class="in">
+<span class="tag">预览</span><b>方向 D · 推荐方案</b><span class="tip">C 的骨架与排版 + B 的暖纸底和朱印，可切夜读深色。</span>
+<nav aria-label="切换方向"><a href="../a/" data-dir="a">A 朱墙</a><a href="../b/" data-dir="b">B 药草手帖</a><a href="../c/" data-dir="c">C 本草誌</a><span aria-current="page">D 推荐方案</span><a href="../" data-root>入口</a></nav>
+</div></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-wallet" viewBox="0 0 16 16"><rect x="2" y="4" width="12" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.5 4.2L11 2.6v1.6M10.5 8.5h3.5v2h-3.5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+<symbol id="i-card" viewBox="0 0 16 16"><rect x="1.8" y="3.5" width="12.4" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2 6.6h12M4 10.2h3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+</defs></svg>
+<script>window.PV={"titles":["猫猫","焦躁的药师","幽灵骚动","恫吓","暗中活跃","园游会","归乡","麦秆","自杀还是他杀","蜂蜜","二分为一","宦官与妓女","外廷勤务","新淑妃","脍","铅","逛街","罗汉","偶然还是必然","曼陀罗华","赎身作战","蓝蔷薇","凤仙花与酢浆草","壬氏与猫猫"],"plans":{"season1":{"name":"第一季","price":98},"all":{"name":"全部季","price":198}}};</script>
+<!--/pv:top-->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-chev" viewBox="0 0 16 16"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="7" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-play" viewBox="0 0 16 16"><path d="M4.2 2.8l9.2 5.2-9.2 5.2z" fill="currentColor"/></symbol>
+  <symbol id="i-x" viewBox="0 0 18 18"><path d="M4 4l10 10M14 4L4 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 4.6v3.8M8 10.9v.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-send" viewBox="0 0 16 16"><path d="M2 8l12-5-4.5 11L7.5 9.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+  <symbol id="i-back" viewBox="0 0 16 16"><path d="M10 3.5L5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="M3.2 8.4l3.1 3.1L12.8 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.5v1.8M8 12.7v1.8M1.5 8h1.8M12.7 8h1.8M3.4 3.4l1.3 1.3M11.3 11.3l1.3 1.3M12.6 3.4l-1.3 1.3M4.7 11.3l-1.3 1.3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13 9.6A5.6 5.6 0 0 1 6.4 3a5.6 5.6 0 1 0 6.6 6.6z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+  <symbol id="i-herb" viewBox="0 0 16 16"><path d="M3 13C3 7.5 7.2 3 13 3c0 5.8-4.5 10-10 10zM3 13l6.2-6.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+</defs></svg>
+
+<header class="top">
+  <div class="wrap top-main">
+    <button class="brand" data-go="home" aria-label="返回猫猫教室首页">
+      <span class="brand-mark">猫</span>
+      <span class="brand-txt"><b>猫猫教室</b><small>HONZŌ-SHI · 薬屋日語誌</small></span>
+    </button>
+    <nav class="nav" aria-label="主导航">
+      <button data-go="home" aria-current="page">选集目录</button>
+      <button data-go="watch">精读播放</button>
+    </nav>
+    <span class="grow"></span>
+    <div class="theme-seg" role="group" aria-label="阅读主题">
+      <button type="button" data-theme-set="light" aria-pressed="true"><svg aria-hidden="true"><use href="#i-sun"/></svg>日读</button>
+      <button type="button" data-theme-set="dark" aria-pressed="false"><svg aria-hidden="true"><use href="#i-moon"/></svg>夜读</button>
+    </div>
+    <span class="pts" title="AI 点数余额"><svg aria-hidden="true"><use href="#i-herb"/></svg><b>1,280</b><span class="l">点</span></span>
+    <button class="btn sm" data-open="modal"><span class="pre">输入</span>激活码</button>
+  </div>
+  <nav class="mob-nav" aria-label="移动导航">
+    <div class="wrap">
+      <button data-go="home" aria-current="page">选集目录</button>
+      <button data-go="watch">精读播放</button>
+    </div>
+  </nav>
+</header>
+
+<!-- ===== 首页 / 杂志目录 ===== -->
+<main id="v-home" class="view on">
+  <div class="wrap">
+    <div class="issue-strip mono">
+      <span><i class="dot"></i>VOL. 01 · 第一季全 24 话</span>
+      <span>JLPT N5 — N2 场景精解 · 逐句假名注音</span>
+    </div>
+
+    <section class="cover">
+      <div class="cover-copy">
+        <div>
+          <div class="kicker">藥屋のひとりごと ・ 本草推理精读</div>
+          <h1 class="ed-title">把《药屋》的每句台词，<br>读成可查可问的<u>日语句典</u></h1>
+          <p class="ed-deck">像猫猫拆解毒草与谜题一样拆解日语。原声逐句精听、按 N5–N2 标注的时间轴知识卡、随时暂停发起语境 AI 批注——清爽高对比版面，连看两小时也不累眼。</p>
+          <div class="ed-acts">
+            <button class="btn primary" data-go="watch"><svg aria-hidden="true"><use href="#i-play"/></svg>免费试看第 01 话</button>
+            <button class="btn" data-open="modal">解锁第一季</button>
+          </div>
+        </div>
+        <div class="ed-metrics">
+          <div><strong>24 话</strong><span>第一季完整收录</span></div>
+          <div><strong>164 张</strong><span>第 01 话知识卡</span></div>
+          <div><strong>N5–N2</strong><span>按语境实时分级</span></div>
+        </div>
+      </div>
+
+      <button class="plate" data-go="watch" aria-label="点击试看第 01 话">
+        <div class="plate-top mono">
+          <span>FIG. 01 · 酢漿草 / カタバミ</span>
+          <span class="stamp">試看</span>
+        </div>
+        <div class="plate-canvas">
+          <!-- Original botanical fine-line SVG illustration (oxalis / katabami specimen plate) -->
+          <svg class="botanical" viewBox="0 0 260 200" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <circle cx="126" cy="94" r="72" stroke="#D4DBD2" stroke-width="1" stroke-dasharray="3 4"/>
+            <circle cx="126" cy="94" r="56" stroke="#E5EAE3" stroke-width="1"/>
+            <!-- Main stem and lateral branches -->
+            <path d="M126 172 C125 144, 127 116, 126 88" stroke="#171E29" stroke-width="1.4" stroke-linecap="round"/>
+            <path d="M126 138 C108 131, 90 120, 76 105" stroke="#171E29" stroke-width="1.15" stroke-linecap="round"/>
+            <path d="M126 126 C144 121, 162 108, 178 94" stroke="#171E29" stroke-width="1.15" stroke-linecap="round"/>
+            <!-- Trifoliate wood-sorrel (katabami) leaves with fine venation -->
+            <path d="M126 88 C113 67, 98 56, 113 41 C121 33, 126 46, 126 53 C126 46, 131 33, 139 41 C154 56, 139 67, 126 88 Z" fill="#E4F1ED" stroke="#1B6B5C" stroke-width="1.45"/>
+            <path d="M126 86 V54 M126 72 L115 58 M126 72 L137 58" stroke="#1B6B5C" stroke-width=".8" stroke-opacity=".55" stroke-linecap="round"/>
+            <path d="M126 88 C105 86, 86 98, 79 81 C75 70, 89 69, 96 72 C90 66, 85 55, 98 53 C115 51, 117 73, 126 88 Z" fill="#F7F8F5" stroke="#1B6B5C" stroke-width="1.45"/>
+            <path d="M124 87 L94 73 M110 81 L99 63" stroke="#1B6B5C" stroke-width=".8" stroke-opacity=".5" stroke-linecap="round"/>
+            <path d="M126 88 C147 86, 166 98, 173 81 C177 70, 163 69, 156 72 C162 66, 167 55, 154 53 C137 51, 135 73, 126 88 Z" fill="#F7F8F5" stroke="#1B6B5C" stroke-width="1.45"/>
+            <path d="M128 87 L158 73 M142 81 L153 63" stroke="#1B6B5C" stroke-width=".8" stroke-opacity=".5" stroke-linecap="round"/>
+            <!-- Small flower bud + vermilion callout ring -->
+            <circle cx="180" cy="91" r="6.5" fill="#FAEBE9" stroke="#B9372E" stroke-width="1.3"/>
+            <circle cx="180" cy="91" r="2.1" fill="#B9372E"/>
+            <path d="M76 105 C69 100, 64 92, 70 86 C76 81, 82 91, 76 105 Z" fill="#E4F1ED" stroke="#1B6B5C" stroke-width="1.2"/>
+            <!-- Editorial callout leader lines -->
+            <path d="M150 48 H206" stroke="#9AA4AE" stroke-width=".8" stroke-dasharray="2 2"/>
+            <text x="210" y="51" fill="#4A5563" font-family="ui-monospace,monospace" font-size="9">A.葉</text>
+            <path d="M188 91 H212" stroke="#B9372E" stroke-width=".8" stroke-dasharray="2 2"/>
+            <text x="216" y="94" fill="#B9372E" font-family="ui-monospace,monospace" font-size="9">B.蕾</text>
+            <!-- Botanical scale baseline -->
+            <path d="M46 172 H206" stroke="#171E29" stroke-width="1"/>
+            <path d="M62 168 V176 M126 166 V178 M190 168 V176" stroke="#171E29" stroke-width="1"/>
+            <text x="46" y="190" fill="#5E6A78" font-family="ui-monospace,monospace" font-size="8.5" letter-spacing="1.2">OXALIS CORNICULATA · SCALE 1:1</text>
+          </svg>
+          <span class="plate-play"><svg aria-hidden="true"><use href="#i-play"/></svg>进入第 01 话</span>
+        </div>
+        <div class="plate-foot">
+          <span><b>第 01 话 · 猫猫</b></span>
+          <small>原创线稿占位 · 不使用动画截图</small>
+        </div>
+      </button>
+    </section>
+
+    <section class="sec" aria-labelledby="s1">
+      <div class="sec-h">
+        <h2 id="s1">第一季 · 剧集索引</h2>
+        <span class="sub">共 24 话 · 第 01 话开放完整试看</span>
+        <div class="sec-tools">
+          <label class="sel">
+            <span class="sr">排序方式</span>
+            <select aria-label="排序">
+              <option>按集数</option>
+              <option>按知识卡数量</option>
+            </select>
+            <span class="ico" aria-hidden="true"><svg><use href="#i-chev"/></svg></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="ledger" id="ep-ledger"></div>
+
+      <div class="ledger-foot">
+        <span id="ep-count">当前显示前 8 话，共 24 话</span>
+        <button class="btn sm ghost" id="ep-toggle" type="button">展开全部 24 话</button>
+      </div>
+    </section>
+
+    <section class="sec" aria-labelledby="s2">
+      <div class="sec-h">
+        <h2 id="s2">后续卷册</h2>
+        <span class="sub">按季独立解锁，互不捆绑</span>
+      </div>
+      <div class="issues">
+        <article class="issue-card">
+          <div class="issue-card-h">
+            <span class="mono" style="font-size:12px;color:var(--ink-3)">VOL. 02</span>
+            <span class="tag">即将推出</span>
+          </div>
+          <h3>第二季</h3>
+          <p>字幕校对与时间轴知识卡制作中。上线后将优先通知已解锁第一季的读者。</p>
+          <div class="meta mono">预计收录：全季精听字幕 · N5–N1 分级词卡 · 语境 AI</div>
+        </article>
+        <article class="issue-card">
+          <div class="issue-card-h">
+            <span class="mono" style="font-size:12px;color:var(--ink-3)">VOL. 03</span>
+            <span class="tag">即将推出</span>
+          </div>
+          <h3>第三季</h3>
+          <p>后续篇章规划中。按季单独付费或兑换激活码，不为未上线内容提前捆绑收费。</p>
+          <div class="meta mono">状态：排期规划中 · 独立通行证</div>
+        </article>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <span>学习用站点 · 视频与字幕版权归原权利人所有</span>
+      <span>方向 D「推荐方案」视觉预览 · 静态页面 · 画面为占位，不接后端与支付</span>
+    </footer>
+  </div>
+</main>
+
+<!-- ===== 播放页 / 精读工作台 ===== -->
+<main id="v-watch" class="view">
+  <div class="wrap">
+    <div class="crumb">
+      <div class="crumb-l">
+        <button class="back-btn" data-go="home"><svg aria-hidden="true"><use href="#i-back"/></svg>选集</button>
+        <span class="crumb-title">第 01 话 · 猫猫</span>
+        <span class="stamp">試看</span>
+      </div>
+      <span class="crumb-meta mono">164 CARDS · 02:42 / 24:10</span>
+    </div>
+
+    <div class="watch-grid">
+      <div>
+        <div class="stage">
+          <div class="stage-mark" aria-hidden="true">
+            <svg viewBox="0 0 160 160" fill="none">
+              <circle cx="80" cy="80" r="62" stroke="#FFFFFF" stroke-width="1" stroke-dasharray="3 5"/>
+              <circle cx="80" cy="80" r="34" stroke="#FFFFFF" stroke-width="1"/>
+              <path d="M73 67l22 13-22 13z" fill="#FFFFFF"/>
+            </svg>
+          </div>
+          <span class="stage-ph">占位画面 · 正式站不使用动画截图</span>
+          <span class="stage-time">02:42</span>
+          <div class="stage-sub" id="stage-sub">
+            <span><ruby>緑<rt>ろく</rt>青<rt>しょう</rt>館<rt>かん</rt></ruby>に<ruby>薬<rt>くすり</rt></ruby>を<ruby>届<rt>とど</rt></ruby>けてくれないか<span class="zh-over">能不能帮我把药送到绿青馆去？</span></span>
+          </div>
+        </div>
+
+        <div class="timeline" aria-label="播放进度与知识卡时间点">
+          <div class="timeline-rail">
+            <div class="timeline-fill"></div>
+            <span class="timeline-pin" style="left:12%" title="01:10 知识卡"></span>
+            <span class="timeline-pin active" style="left:34%" title="02:42 当前知识卡"></span>
+            <span class="timeline-pin" style="left:51%" title="04:08 知识卡"></span>
+            <span class="timeline-pin" style="left:74%" title="06:15 知识卡"></span>
+          </div>
+        </div>
+
+        <div class="ctl-bar">
+          <div class="ctl-play">
+            <button class="btn sm ghost" type="button">上一句</button>
+            <button class="btn sm ghost" type="button">重听</button>
+            <button class="btn sm primary" type="button"><svg aria-hidden="true"><use href="#i-play"/></svg>播放</button>
+            <button class="btn sm ghost" type="button">下一句</button>
+          </div>
+          <div class="ctl-opts">
+            <label class="sel">
+              <span class="sr">播放倍速</span>
+              <select aria-label="倍速">
+                <option>倍速 1×</option>
+                <option>0.75×</option>
+                <option>1.25×</option>
+              </select>
+              <span class="ico" aria-hidden="true"><svg><use href="#i-chev"/></svg></span>
+            </label>
+            <label class="sel">
+              <span class="sr">字幕显示模式</span>
+              <select id="sub-mode" aria-label="字幕">
+                <option value="ruby">日文 + 注音</option>
+                <option value="plain">仅日文</option>
+                <option value="bi">日中双语</option>
+              </select>
+              <span class="ico" aria-hidden="true"><svg><use href="#i-chev"/></svg></span>
+            </label>
+          </div>
+        </div>
+
+        <section class="sentence-sheet" aria-label="当前精读台词">
+          <div class="sheet-head">
+            <span class="mono">LINE 024 · 02:42</span>
+            <span>语境：养父罗门 → 猫猫（家人间缓和请求）</span>
+          </div>
+          <div class="sheet-ja" id="sheet-ja"><ruby>緑<rt>ろく</rt>青<rt>しょう</rt>館<rt>かん</rt></ruby>に<ruby>薬<rt>くすり</rt></ruby>を<ruby>届<rt>とど</rt></ruby>けてくれないか</div>
+          <div class="sheet-zh">能不能帮我把药送到绿青馆去？</div>
+        </section>
+
+        <div class="kc-head-bar">
+          <h2>时间轴知识卡</h2>
+          <div class="kc-legend">
+            <span class="tag n5 mono">N5</span>
+            <span class="tag n4 mono">N4</span>
+            <span class="tag n3 mono">N3</span>
+            <span class="tag n2 mono">N2</span>
+          </div>
+        </div>
+
+        <div class="kcards">
+          <article class="kc current">
+            <div>
+              <div class="kc-top">
+                <div class="kc-badges">
+                  <span class="tag n4 mono">N4</span>
+                  <span class="tag active">当前句</span>
+                  <span class="tag">请求语气</span>
+                </div>
+                <span class="mono" style="font-size:12px;color:var(--ink-3)">02:42</span>
+              </div>
+              <h3>届けてくれないか</h3>
+              <p>「届ける」＋「てくれる」＋否定「ない」＋「か」，字面为「不能帮我送一下吗」。</p>
+              <div class="nuance">长辈对家人的口吻：比命令「届けてくれ」柔和，比礼貌体「届けてくれますか」更亲近随意。</div>
+            </div>
+            <div class="kc-acts">
+              <button class="btn sm ghost" type="button">跳到原声</button>
+              <button class="btn sm" type="button" id="ask-card">问问猫猫</button>
+            </div>
+          </article>
+
+          <article class="kc">
+            <div>
+              <div class="kc-top">
+                <div class="kc-badges">
+                  <span class="tag n5 mono">N5</span>
+                  <span class="tag">应答</span>
+                </div>
+                <span class="mono" style="font-size:12px;color:var(--ink-3)">02:46</span>
+              </div>
+              <h3>分かった</h3>
+              <p>「分かる」的た形。这里并不强调过去时，而是表示「现在已经听明白并接受了」。</p>
+              <div class="nuance">口语里对家人或平辈常用「分かった / 分かったよ」，对长官则改用「承知しました」。</div>
+            </div>
+            <div class="kc-acts">
+              <button class="btn sm ghost" type="button">跳到原声</button>
+            </div>
+          </article>
+
+          <article class="kc wide">
+            <div>
+              <div class="kc-top">
+                <div class="kc-badges">
+                  <span class="tag n2 mono">N2 拓展</span>
+                  <span class="tag">敬语对照</span>
+                </div>
+                <span class="mono" style="font-size:12px;color:var(--ink-3)">02:42 关联</span>
+              </div>
+              <h3>届けていただけませんか</h3>
+              <p>同一请求放到后宫侍女对上级官吏的场景中，需把「〜てくれないか」升级为谦让授受「〜ていただけませんか」，礼貌度与距离感一次拉满。</p>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <aside class="aside" aria-label="站内 AI 批注">
+        <div class="aside-h">
+          <div class="aside-av">猫</div>
+          <div>
+            <strong>猫猫批注</strong>
+            <small>结合当前台词上下文解答</small>
+          </div>
+          <span class="grow"></span>
+          <label class="sel">
+            <span class="sr">AI 模型</span>
+            <select aria-label="模型">
+              <option>标准</option>
+              <option>深度</option>
+            </select>
+            <span class="ico" aria-hidden="true"><svg><use href="#i-chev"/></svg></span>
+          </label>
+        </div>
+
+        <div class="aside-ctx">
+          <b>EP.01 · 02:42</b>
+          <span>「届けてくれないか」</span>
+        </div>
+
+        <div class="notes" id="ai-notes">
+          <div class="note-q">为什么这里要用否定疑问？</div>
+          <div class="note-a">
+            因为这是委婉请求。<span class="jp">〜てくれないか</span> 把「帮我送一下」转成「不能帮我送吗」，给对方留了余地，是长辈对晚辈或家人最自然的说法。
+          </div>
+          <div class="note-q">换成敬语怎么说？</div>
+          <div class="note-a">
+            对外人或上级可以用 <span class="jp">届けていただけませんか</span>；若只是礼貌一点的日常口语，用 <span class="jp">届けてくれませんか</span> 就够了。
+            <small>可点击下方问题继续追问，或保存为复习卡</small>
+          </div>
+        </div>
+
+        <div class="chips">
+          <button class="chip" type="button" data-q="再举个日常例句">再举个例句</button>
+          <button class="chip" type="button" data-q="和「ください」有什么区别？">和「ください」区别</button>
+        </div>
+        <div class="cost-bar mono">
+          <span>本次约 12 点</span>
+          <span>余额 1,280 点</span>
+        </div>
+        <div class="composer">
+          <input id="ai-input" placeholder="针对这一句提问…" aria-label="提问">
+          <button class="btn primary sm" id="ai-send" type="button" aria-label="发送"><svg aria-hidden="true"><use href="#i-send"/></svg></button>
+        </div>
+      </aside>
+    </div>
+  </div>
+</main>
+
+<!-- ===== 付费 / 激活码弹窗 ===== -->
+<div class="scrim" id="modal" role="dialog" aria-modal="true" aria-labelledby="m-t">
+  <div class="modal">
+    <div class="modal-head">
+      <div>
+        <h2 id="m-t"><span class="stamp lg" aria-hidden="true">解</span> 解锁第一季通行证</h2>
+        <small>按季独立买断 · 不自动续费</small>
+      </div>
+      <button class="close-btn" data-close type="button" aria-label="关闭"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+
+    <div class="modal-grid">
+      <div class="modal-side">
+        <div>
+          <h3>本季包含</h3>
+          <ul class="perks">
+            <li><svg aria-hidden="true"><use href="#i-check"/></svg><span>第一季全 24 话日文假名与双语字幕</span></li>
+            <li><svg aria-hidden="true"><use href="#i-check"/></svg><span>按时间轴精校的 N5–N2 场景知识卡</span></li>
+            <li><svg aria-hidden="true"><use href="#i-check"/></svg><span>站内语境 AI 批注与原声跳转</span></li>
+            <li><svg aria-hidden="true"><use href="#i-check"/></svg><span>后续第二、三季独立发行，互不捆绑</span></li>
+          </ul>
+        </div>
+        <div class="modal-note">
+          激活码与当前设备绑定，支持在已授权设备上长期离线查阅词卡记录。
+        </div>
+      </div>
+
+      <div class="modal-main">
+        <div class="plans" role="group" aria-label="方案选择">
+          <button class="plan" type="button" data-plan="season1" aria-pressed="true">
+            <div class="plan-top"><b>第一季</b><i class="dot" aria-hidden="true"></i></div>
+            <span>¥98 · 全 24 话</span>
+          </button>
+          <button class="plan" type="button" data-plan="all" aria-pressed="false">
+            <div class="plan-top"><b>全部季</b><i class="dot" aria-hidden="true"></i></div>
+            <span>¥198 · 含后续季</span>
+          </button>
+        </div>
+
+        <!--pv:pay-->
+<div class="pay-label" id="pay-label">支付方式 <small>默认支付宝</small></div>
+<div class="pay" role="radiogroup" aria-labelledby="pay-label">
+  <button type="button" class="pay-opt" role="radio" aria-checked="true" data-pay="alipay"><svg aria-hidden="true"><use href="#i-wallet"/></svg><span class="pay-t"><b>支付宝</b><small>扫码或跳转 App</small></span><i class="pay-dot" aria-hidden="true"></i></button>
+  <button type="button" class="pay-opt" role="radio" aria-checked="false" data-pay="card"><svg aria-hidden="true"><use href="#i-card"/></svg><span class="pay-t"><b>银行卡</b><small>借记卡 / 信用卡</small></span><i class="pay-dot" aria-hidden="true"></i></button>
+</div>
+<div class="pay-total"><span>应付 · <span id="pay-plan">第一季</span></span><b id="pay-amount">¥98.00</b></div>
+<button class="btn primary pay-go" type="button" id="pay-go">用支付宝支付 ¥98</button>
+<p class="pay-note" id="pay-note" role="status">预览站不接入支付，按钮不会扣款。价格为示意。</p>
+<!--/pv:pay-->
+
+        <div class="or">已有激活码</div>
+
+        <label class="sr" for="code-in">输入 12 位激活码</label>
+        <input class="field err" id="code-in" value="MAO-7Q2K-" aria-invalid="true" placeholder="MAO-XXXX-XXXX">
+        <div class="msg-err" role="alert"><svg aria-hidden="true"><use href="#i-warn"/></svg><span>激活码不完整，应为 12 位。</span></div>
+
+        <button class="btn" type="button" style="width:100%;margin-top:14px">兑换并解锁</button>
+        <p class="fine">单个激活码最多绑定 N 台设备（待定） · <a href="#modal">用订单号找回</a></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var ledger = document.getElementById('ep-ledger');
+  var titles = [
+    '猫猫','焦躁的药师','幽灵骚动','恫吓','暗中活跃','园游会','归乡','麦秆',
+    '自杀还是他杀','蜂蜜','二分为一','宦官与妓女','外廷勤务','新淑妃','脍',
+    '铅','逛街','罗汉','偶然还是必然','曼陀罗华','赎身作战','蓝蔷薇','凤仙花与酢浆草','壬氏与猫猫'
+  ];
+  var html = '';
+  for (var i = 0; i < 24; i++) {
+    var num = (i < 9 ? '0' : '') + (i + 1);
+    var hidden = i >= 8 ? ' hidden-ep' : '';
+    if (i === 0) {
+      html += '<button class="ep-row trial" type="button" data-go="watch">'
+        + '<span class="ep-num">' + num + '</span>'
+        + '<span class="ep-body"><span class="ep-title">第 ' + num + ' 话 · ' + titles[i] + '</span>'
+        + '<span class="ep-meta"><span>164 张知识卡 · 24:10</span><span class="ep-levels"><span class="tag n5 mono">N5</span><span class="tag n4 mono">N4</span><span class="tag n3 mono">N3</span><span class="tag n2 mono">N2</span></span></span></span>'
+        + '<span class="ep-state"><span class="stamp">試看</span></span></button>';
+    } else {
+      html += '<button class="ep-row locked' + hidden + '" type="button" data-open="modal">'
+        + '<span class="ep-num">' + num + '</span>'
+        + '<span class="ep-body"><span class="ep-title">第 ' + num + ' 话 · ' + titles[i] + '</span>'
+        + '<span class="ep-meta"><span>知识卡整理中 · 需解锁第一季</span></span></span>'
+        + '<span class="ep-state"><span class="tag"><svg aria-hidden="true"><use href="#i-lock"/></svg>已锁定</span></span></button>';
+    }
+  }
+  ledger.innerHTML = html;
+
+  var epToggle = document.getElementById('ep-toggle');
+  var epCount = document.getElementById('ep-count');
+  epToggle.addEventListener('click', function(){
+    var on = ledger.classList.toggle('expanded');
+    epToggle.textContent = on ? '收起至前 8 话' : '展开全部 24 话';
+    epCount.textContent = on ? '已展开全部 24 话' : '当前显示前 8 话，共 24 话';
+  });
+
+  var views = { home: document.getElementById('v-home'), watch: document.getElementById('v-watch') };
+  var modal = document.getElementById('modal');
+  function go(v){
+    for (var k in views) views[k].classList.toggle('on', k === v);
+    document.querySelectorAll('.nav button, .mob-nav button').forEach(function(b){
+      if (b.dataset.go === v) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    });
+    window.scrollTo(0, 0);
+    try { history.replaceState(null, '', '#' + v); } catch (e) {}
+  }
+
+  document.addEventListener('click', function(e){
+    var g = e.target.closest('[data-go]');
+    if (g) { modal.classList.remove('on'); go(g.dataset.go); return; }
+    if (e.target.closest('[data-open]')) { modal.classList.add('on'); return; }
+    if (e.target.closest('[data-close]') || e.target === modal) { modal.classList.remove('on'); return; }
+    var p = e.target.closest('.plan');
+    if (p) {
+      document.querySelectorAll('.plan').forEach(function(x){ x.setAttribute('aria-pressed', x === p ? 'true' : 'false'); });
+      return;
+    }
+    var chip = e.target.closest('.chip');
+    if (chip && chip.dataset.q) {
+      var notes = document.getElementById('ai-notes');
+      var q = document.createElement('div');
+      q.className = 'note-q';
+      q.textContent = chip.dataset.q;
+      var a = document.createElement('div');
+      a.className = 'note-a';
+      a.textContent = chip.dataset.q.indexOf('ください') >= 0
+        ? '「届けてください」偏直接指示；「届けてくれないか」带“能不能帮我…”的商量语气，更有亲近感。'
+        : '例：ちょっと窓を開けてくれないか？（能不能帮我稍微开一下窗？）';
+      notes.appendChild(q);
+      notes.appendChild(a);
+      notes.scrollTop = notes.scrollHeight;
+    }
+  });
+
+  document.getElementById('ask-card').addEventListener('click', function(){
+    var inp = document.getElementById('ai-input');
+    inp.value = '「届けてくれないか」如果换成女性口语怎么说？';
+    inp.focus();
+  });
+
+  document.getElementById('sub-mode').addEventListener('change', function(){
+    var v = this.value;
+    var over = document.getElementById('stage-sub');
+    var sheet = document.getElementById('sheet-ja');
+    over.classList.toggle('no-ruby', v === 'plain');
+    over.classList.toggle('with-zh', v === 'bi');
+    sheet.classList.toggle('no-ruby', v === 'plain');
+  });
+
+  function setTheme(t, save){
+    document.documentElement.setAttribute('data-theme', t);
+    document.querySelectorAll('[data-theme-set]').forEach(function(b){ b.setAttribute('aria-pressed', String(b.dataset.themeSet === t)); });
+    if (save) { try { localStorage.setItem('maomao-preview-theme', t); } catch (e) {} }
+  }
+  document.addEventListener('click', function(e){
+    var b = e.target.closest('[data-theme-set]');
+    if (b) setTheme(b.dataset.themeSet, true);
+  });
+  setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light', false);
+
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') modal.classList.remove('on'); });
+  var h = location.hash.replace('#', '');
+  if (h === 'modal' || h === 'paywall') modal.classList.add('on');
+  else if (views[h]) go(h);
+})();
+</script>
+<!--pv:logic-->
+<script>
+(function(){
+  var PAY={alipay:'支付宝',card:'银行卡'},plan='season1',pay='alipay';
+  function sync(){
+    var p=PV.plans[plan],amt=document.getElementById('pay-amount');if(!amt)return;
+    amt.textContent='¥'+p.price+'.00';
+    document.getElementById('pay-plan').textContent=p.name;
+    document.getElementById('pay-go').textContent='用'+PAY[pay]+'支付 ¥'+p.price;
+    document.querySelectorAll('.pay-opt').forEach(function(b){b.setAttribute('aria-checked',String(b.dataset.pay===pay))});
+  }
+  document.addEventListener('click',function(e){
+    var o=e.target.closest('.pay-opt');if(o){pay=o.dataset.pay;sync();return}
+    var p=e.target.closest('.plan[data-plan]');if(p){plan=p.dataset.plan;sync();return}
+    if(e.target.closest('#pay-go')){var n=document.getElementById('pay-note');n.classList.add('on');return}
+    var a=e.target.closest('#pvbar a[data-dir],#pvbar a[data-root]');
+    if(a&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey){e.preventDefault();location.href=a.getAttribute('href')+(a.hasAttribute('data-dir')?location.hash:'')}
+  });
+  document.addEventListener('keydown',function(e){
+    var o=e.target.closest&&e.target.closest('.pay-opt');if(!o||(e.key!=='ArrowRight'&&e.key!=='ArrowLeft'&&e.key!=='ArrowDown'&&e.key!=='ArrowUp'))return;
+    e.preventDefault();var all=[].slice.call(document.querySelectorAll('.pay-opt')),n=all[(all.indexOf(o)+1)%all.length];pay=n.dataset.pay;sync();n.focus();
+  });
+  var bar=document.getElementById('pvbar');function pvh(){document.documentElement.style.setProperty('--pvh',bar.offsetHeight+'px')}pvh();window.addEventListener('resize',pvh);
+  window.addEventListener('hashchange',function(){location.reload()});
+  sync();
+})();
+</script>
+<!--/pv:logic-->
+</body>
+</html>

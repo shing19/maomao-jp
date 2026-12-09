@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# 把视觉预览的静态文件和 preview-serve.mjs 放到生产机的开发容器工作区（deploy-site 从那里取文件）。
+# 只写 /home/orca-dev/workspace/maomao-preview/；不碰别的站点。用法：tools/deploy/maomao-preview-sync
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+SSH=(ssh -F "$HOME/.codex/private/hostinger-660652-recovery/rebuild-320/clean-ssh.conf" -o BatchMode=yes -o ConnectTimeout=20 ir320-clean-660652)
+DEST=/home/orca-dev/workspace/maomao-preview
+STAGE=$(mktemp -d)
+trap 'rm -rf "$STAGE"' EXIT
+mkdir -p "$STAGE/site"
+for f in index.html a/index.html b/index.html c/index.html d/index.html; do
+  mkdir -p "$STAGE/site/$(dirname "$f")"
+  cp "design/previews/$f" "$STAGE/site/$f"
+done
+cp tools/deploy/preview-serve.mjs "$STAGE/serve.mjs"
+COPYFILE_DISABLE=1 tar -C "$STAGE" -cf - . | "${SSH[@]}" "set -euo pipefail; mkdir -p $DEST; rm -rf $DEST/site $DEST/serve.mjs; tar -C $DEST -xf -; chown -R orca-dev:orca-dev $DEST; find $DEST -type f | sort"
+echo "已同步到 $DEST"

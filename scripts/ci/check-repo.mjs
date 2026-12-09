@@ -10,7 +10,7 @@ const VIDEO_EXT = /\.(mp4|mkv|mov|webm|avi|m4v|ts|flv|wmv|m2ts|mts)$/i;
 const BINARY_EXT = /\.(png|jpe?g|gif|webp|ico|pdf|woff2?)$/i;
 const PRIVACY = [
   ['macOS 本机路径', /\/Users\/[A-Za-z0-9._-]+\//],
-  ['Linux 本机路径', /\/home\/[a-z][a-z0-9._-]*\//],
+  ['Linux 本机路径', /\/home\/(?!orca-dev\/workspace\/)[a-z][a-z0-9._-]*\//], // 生产机开发容器的公开部署路径除外（tools/deploy/maomao-preview.json）
   ['Windows 本机路径', /[A-Za-z]:\\Users\\/],
   ['GitHub token', /\b(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,})\b/],
   ['OpenAI/Anthropic 类 API key', /\bsk-(ant-)?[A-Za-z0-9_-]{24,}\b/],

@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="data:,">
+<title>猫猫教室 · 方向 A 朱墙</title>
+<style>
+:root{
+  --night:#1B1017; --night-2:#241620; --lacquer:#6A2430; --lacquer-2:#842F3D; --lacquer-3:#4A1822;
+  --gold:#D2AB62; --gold-dim:#9E7E45; --gold-soft:rgba(210,171,98,.28);
+  --paper:#F4E4CC; --paper-dim:#C9B79C; --jade:#3E8F84; --jade-deep:#1F5A55; --danger:#E0715F;
+  --font-serif:"Noto Serif SC","Songti SC","Hiragino Mincho ProN","Source Han Serif SC",serif;
+  --font-ui:"PingFang SC","Hiragino Sans GB","Noto Sans SC",system-ui,sans-serif;
+  --r:3px; --lattice:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48'%3E%3Cpath d='M0 24h48M24 0v48M8 8h32v32H8z' fill='none' stroke='%23D2AB62' stroke-opacity='.10' stroke-width='1.2'/%3E%3C/svg%3E");
+}
+*{box-sizing:border-box;margin:0}
+html{background:var(--night)}
+body{font:15px/1.7 var(--font-ui);color:var(--paper);background:var(--night) var(--lattice);min-height:100vh}
+button,input,select{font:inherit;color:inherit}
+a{color:inherit;text-decoration:none}
+.serif{font-family:var(--font-serif)}
+.wrap{max-width:1280px;margin:0 auto;padding:0 24px}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+
+/* ---- control grammar: 3px radius, gold hairline, lacquer fill, press = 1px down ---- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 22px;border-radius:var(--r);border:1px solid var(--gold);background:transparent;color:var(--gold);cursor:pointer;font-weight:600;letter-spacing:.08em;transition:background .2s,color .2s,transform .08s}
+.btn:hover{background:var(--gold-soft)}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:linear-gradient(180deg,#E2BE7A,#C69A52);color:#2A1710;border-color:#E2BE7A;box-shadow:0 0 0 3px rgba(210,171,98,.14)}
+.btn.primary:hover{background:linear-gradient(180deg,#EACB90,#D2A85D)}
+.btn.sm{min-height:36px;padding:0 14px;font-size:13px}
+.btn svg,.sel svg{width:16px;height:16px;display:block;flex-shrink:0}
+.badge{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:2px;font-size:12px;letter-spacing:.1em;border:1px solid var(--gold-dim);color:var(--gold)}
+.badge.seal{background:var(--lacquer-2);border-color:var(--gold);color:var(--paper)}
+.badge.jade{background:var(--jade-deep);border-color:var(--jade);color:#CFEDE7}
+.badge.mute{border-color:rgba(244,228,204,.25);color:var(--paper-dim)}
+.badge svg{width:12px;height:12px;display:block;flex-shrink:0}
+.sel{position:relative;display:inline-flex;align-items:center}
+.sel select{appearance:none;-webkit-appearance:none;height:36px;padding:0 34px 0 12px;border-radius:var(--r);border:1px solid var(--gold-dim);background:var(--night-2);cursor:pointer;line-height:34px}
+.sel svg{position:absolute;right:11px;top:50%;margin-top:-8px;pointer-events:none;color:var(--gold)}
+.field{width:100%;height:52px;padding:0 16px;border-radius:var(--r);border:1px solid var(--gold-dim);background:rgba(0,0,0,.28);font-family:var(--font-serif);font-size:20px;letter-spacing:.18em;text-align:center;text-transform:uppercase}
+.field::placeholder{color:rgba(244,228,204,.3)}
+.field:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px var(--gold-soft)}
+.field.err{border-color:var(--danger);background:rgba(224,113,95,.1)}
+.panel{position:relative;background:linear-gradient(180deg,var(--lacquer-3),#3A141C);border:1px solid var(--gold-dim);border-radius:var(--r);box-shadow:inset 0 0 0 4px var(--night),inset 0 0 0 5px var(--gold-soft)}
+
+/* ---- header ---- */
+.top{border-bottom:1px solid var(--gold-dim);background:rgba(27,16,23,.92);position:sticky;top:0;z-index:20;backdrop-filter:blur(6px)}
+.top .wrap{display:flex;align-items:center;gap:20px;height:68px}
+.brand{display:flex;align-items:center;gap:12px;font-family:var(--font-serif);font-weight:900;font-size:21px;letter-spacing:.14em}
+.brand i{width:34px;height:34px;border:1px solid var(--gold);display:grid;place-items:center;background:var(--lacquer);font-style:normal;font-size:18px;color:var(--gold);border-radius:2px}
+.nav{display:flex;gap:4px;margin-left:12px}
+.mnav{display:none;border-top:1px solid var(--gold-soft);background:rgba(27,16,23,.96)}
+.mnav .wrap{display:grid;grid-template-columns:1fr 1fr;padding:0}
+.mnav button{height:40px;background:none;border:0;border-bottom:2px solid transparent;color:var(--paper-dim);letter-spacing:.12em;cursor:pointer;font-size:14px}
+.mnav button[aria-current=page]{color:var(--gold);border-bottom-color:var(--gold);background:rgba(210,171,98,.08)}
+.nav button{background:none;border:0;padding:8px 14px;cursor:pointer;letter-spacing:.12em;color:var(--paper-dim);border-bottom:2px solid transparent}
+.nav button[aria-current=page]{color:var(--gold);border-color:var(--gold)}
+.nav button:hover{color:var(--paper)}
+.grow{flex:1}
+.points{display:inline-flex;align-items:center;gap:8px;color:var(--gold);font-family:var(--font-serif)}
+.points b{font-size:18px}
+
+.view{display:none}.view.on{display:block}
+
+/* ---- home ---- */
+.hero{position:relative;overflow:hidden;border-bottom:1px solid var(--gold-dim);background:radial-gradient(900px 420px at 78% 40%,rgba(132,47,61,.75),transparent 70%),linear-gradient(180deg,#2A121B,var(--night))}
+.hero .wrap{display:grid;grid-template-columns:1.05fr .95fr;gap:40px;align-items:center;padding-top:56px;padding-bottom:56px}
+.eyebrow{font-size:13px;letter-spacing:.3em;color:var(--gold)}
+h1.serif{font-size:clamp(40px,5.2vw,68px);line-height:1.18;font-weight:900;letter-spacing:.06em;margin:14px 0 18px}
+h1 em{font-style:normal;color:var(--gold)}
+.lead{color:var(--paper-dim);max-width:34em;font-size:16px}
+.hero .acts{display:flex;gap:14px;margin-top:28px;flex-wrap:wrap}
+.frame{position:relative;aspect-ratio:16/9;border:1px solid var(--gold);border-radius:2px;overflow:hidden;background:
+  repeating-linear-gradient(90deg,rgba(0,0,0,.18) 0 2px,transparent 2px 46px),
+  linear-gradient(160deg,#8C3A3F 0%,#5A1E2A 46%,#2A1119 100%);box-shadow:0 0 0 6px var(--night),0 0 0 7px var(--gold-dim),0 30px 60px -20px rgba(0,0,0,.7)}
+.frame::before{content:"";position:absolute;inset:0;background:var(--lattice);background-size:96px 96px;opacity:1}
+.frame .roof{position:absolute;left:-5%;right:-5%;top:0;height:34%;background:linear-gradient(180deg,#D8B268,#9E7A3B);clip-path:polygon(0 100%,8% 40%,50% 0,92% 40%,100% 100%);opacity:.85}
+.frame .ph{position:absolute;left:12px;top:10px;z-index:1;font-size:11px;letter-spacing:.2em;color:rgba(244,228,204,.6);background:rgba(0,0,0,.45);padding:2px 8px;border-radius:2px}
+.frame .play{position:absolute;inset:0;margin:auto;width:64px;height:64px;border-radius:50%;border:1px solid var(--gold);background:rgba(27,16,23,.6);display:grid;place-items:center;color:var(--gold)}
+.frame .play svg{width:26px;height:26px;display:block;margin-left:3px}
+.lantern{position:absolute;z-index:2;right:28px;top:-14px;width:30px;height:46px;border-radius:12px 12px 14px 14px;background:radial-gradient(circle at 50% 55%,#FFD58A,#D8553B 70%);box-shadow:0 0 40px 10px rgba(255,150,70,.35);animation:flick 5s ease-in-out infinite}
+@keyframes flick{0%,100%{opacity:.9}40%{opacity:1}55%{opacity:.82}}
+
+.sec{padding:52px 0 8px}
+.sec-h{display:flex;align-items:baseline;gap:16px;margin-bottom:24px}
+.sec-h h2{font-family:var(--font-serif);font-size:28px;letter-spacing:.14em}
+.sec-h .rule{flex:1;height:1px;background:linear-gradient(90deg,var(--gold-dim),transparent)}
+.eps{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.ep{position:relative;display:block;text-align:left;padding:0;cursor:pointer;border:1px solid var(--gold-dim);background:var(--night-2);border-radius:var(--r);overflow:hidden;transition:transform .2s,border-color .2s}
+.ep:hover{transform:translateY(-3px);border-color:var(--gold)}
+.ep[hidden]{display:none}
+.ep .th{aspect-ratio:16/9;background:linear-gradient(160deg,var(--lacquer-2),var(--lacquer-3));position:relative;border-bottom:1px solid var(--gold-soft)}
+.ep .th::after{content:"";position:absolute;inset:0;background:var(--lattice)}
+.ep .th b{position:absolute;left:12px;bottom:6px;font-family:var(--font-serif);font-size:34px;color:var(--gold);z-index:1;line-height:1}
+.ep .th .badge{position:absolute;right:10px;top:10px;z-index:1}
+.ep .meta{padding:12px 14px 14px}
+.ep h3{font-family:var(--font-serif);font-size:17px;letter-spacing:.08em}
+.ep p{font-size:13px;color:var(--paper-dim)}
+.ep .th .badge.mute{color:var(--paper)}
+.ep.locked .th{background:linear-gradient(160deg,#4B2A33,#33161E)}
+.ep.locked .th b{color:#B8A07A}
+.ep.locked .th .badge{background:#2A1620;border-color:var(--gold);color:var(--paper)}
+.ep.locked h3{color:var(--paper-dim)}
+.more{display:flex;justify-content:center;margin-top:22px}
+
+.seasons{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:8px}
+.season{padding:26px 26px 24px}
+.season h3{font-family:var(--font-serif);font-size:22px;letter-spacing:.12em;margin:8px 0 6px}
+.season p{color:var(--paper-dim);font-size:14px}
+.season.soon{opacity:.8;background:repeating-linear-gradient(135deg,transparent 0 10px,rgba(210,171,98,.05) 10px 11px),linear-gradient(180deg,#2A1620,#22121A)}
+.foot{margin-top:64px;border-top:1px solid var(--gold-dim);padding:22px 0;color:var(--paper-dim);font-size:13px}
+
+/* ---- watch ---- */
+.watch{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:22px;padding-top:24px;padding-bottom:40px;align-items:start}
+.bar{display:flex;align-items:center;gap:12px;margin:12px 0 0;flex-wrap:wrap}
+.bar .grow{flex:1}
+.seek{height:4px;background:rgba(244,228,204,.18);border-radius:2px;position:relative;margin-top:14px}
+.seek i{position:absolute;left:0;top:0;bottom:0;width:34%;background:var(--gold);border-radius:2px}
+.seek u{position:absolute;top:-4px;width:2px;height:12px;background:var(--lacquer-2);outline:1px solid var(--gold-dim)}
+.sub{margin-top:16px;padding:18px 22px;text-align:center}
+.sub .ja{font-family:var(--font-serif);font-size:26px;letter-spacing:.06em;line-height:2.2}
+ruby rt{font-size:.5em;color:var(--gold);letter-spacing:.04em}
+.sub .zh{color:var(--paper-dim)}
+.sub.on-frame{position:absolute;left:0;right:0;bottom:6%;margin:0 auto;width:max-content;max-width:90%;padding:6px 16px;background:rgba(0,0,0,.55);border:0;box-shadow:none;border-radius:2px}
+.kc{margin-top:18px;padding:22px 26px}
+.kc-h{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.kc h3{font-family:var(--font-serif);font-size:24px;letter-spacing:.08em}
+.kc p{color:var(--paper);margin-top:6px}
+.kc p.dim{color:var(--paper-dim)}
+.tags{display:flex;gap:8px;flex-wrap:wrap}
+.kc-legend{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:22px}
+.kc-legend h2{font-size:20px;letter-spacing:.1em}
+
+.chat{position:sticky;top:90px;display:flex;flex-direction:column;height:calc(100vh - 120px);min-height:560px;max-height:760px}
+.chat-h{display:flex;align-items:center;gap:10px;padding:16px 18px 12px;border-bottom:1px solid var(--gold-soft)}
+.chat-h .av{width:34px;height:34px;border-radius:50%;background:var(--lacquer-2);border:1px solid var(--gold);display:grid;place-items:center;font-size:17px}
+.chat-h strong{font-family:var(--font-serif);letter-spacing:.1em;display:block;line-height:1.2}
+.chat-h small{color:var(--paper-dim);font-size:12px}
+.msgs{flex:1;overflow:auto;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.ctx{align-self:center;font-size:12px;color:var(--gold);border:1px dashed var(--gold-dim);padding:3px 10px;border-radius:2px}
+.msg{max-width:88%;padding:10px 14px;font-size:14px;line-height:1.75;border-radius:var(--r)}
+.msg.me{align-self:flex-end;background:var(--gold);color:#2A1710;border-radius:var(--r) var(--r) 0 var(--r)}
+.msg.ai{align-self:flex-start;background:var(--night);border:1px solid var(--gold-dim);border-radius:var(--r) var(--r) var(--r) 0}
+.msg .jp{font-family:var(--font-serif);color:var(--gold);letter-spacing:.04em}
+.chips{display:flex;gap:8px;flex-wrap:wrap;padding:0 18px 10px}
+.chip{height:30px;padding:0 12px;border-radius:2px;border:1px solid var(--gold-dim);background:none;cursor:pointer;font-size:13px;color:var(--paper-dim)}
+.chip:hover{color:var(--gold);border-color:var(--gold)}
+.composer{display:flex;gap:8px;padding:12px 18px 16px;border-top:1px solid var(--gold-soft)}
+.composer input{flex:1;min-width:0;height:44px;padding:0 14px;border-radius:var(--r);border:1px solid var(--gold-dim);background:rgba(0,0,0,.3)}
+.composer input:focus{outline:none;border-color:var(--gold)}
+.cost{display:flex;justify-content:space-between;padding:0 18px 12px;font-size:12px;color:var(--paper-dim)}
+
+/* ---- modal ---- */
+.scrim{position:fixed;inset:0;background:rgba(10,4,8,.78);display:none;align-items:center;justify-content:center;padding:20px;z-index:50}
+.scrim.on{display:flex}
+.modal{width:min(560px,100%);padding:34px 34px 28px;max-height:94vh;overflow:auto;animation:rise .35s cubic-bezier(.2,.8,.2,1)}
+@keyframes rise{from{transform:translateY(14px);opacity:0}}
+.modal h2{font-family:var(--font-serif);font-size:28px;letter-spacing:.14em;text-align:center}
+.modal .sub-t{text-align:center;color:var(--paper-dim);margin:6px 0 22px}
+.modal .seal-top{width:56px;height:56px;margin:0 auto 14px;background:var(--lacquer-2);border:1px solid var(--gold);display:grid;place-items:center;font-family:var(--font-serif);font-size:28px;color:var(--gold);transform:rotate(-4deg);border-radius:3px}
+.msg-err{display:flex;align-items:center;gap:8px;color:#FFD9D1;background:rgba(224,113,95,.14);border-left:3px solid var(--danger);padding:6px 10px;font-size:13px;margin-top:8px}
+.msg-err svg{width:14px;height:14px;display:block;flex-shrink:0}
+.plans{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:22px 0 6px}
+.plan{padding:14px 16px;border:1px solid var(--gold-dim);border-radius:var(--r);background:rgba(0,0,0,.22);cursor:pointer;text-align:left}
+.plan[aria-pressed=true]{border-color:var(--gold);background:var(--lacquer);box-shadow:0 0 0 2px var(--gold-soft)}
+.plan b{font-family:var(--font-serif);font-size:18px;letter-spacing:.08em;display:block}
+.plan span{font-size:13px;color:var(--paper-dim)}
+.pay{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.pay-opt{display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 12px;border:1px solid var(--gold-dim);border-radius:var(--r);background:rgba(0,0,0,.22);cursor:pointer;text-align:left}
+.pay-opt svg{width:22px;height:22px;display:block;flex-shrink:0;color:var(--gold)}
+.pay-opt .pay-t{flex:1;min-width:0}.pay-opt b{display:block;font-family:var(--font-serif);letter-spacing:.08em;line-height:1.3}
+.pay-opt small{display:block;font-size:12px;color:var(--paper-dim);line-height:1.4}
+.pay-dot{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--gold-dim);flex-shrink:0}
+.pay-opt[aria-checked=true]{border-color:var(--gold);background:var(--lacquer);box-shadow:0 0 0 2px var(--gold-soft)}
+.pay-opt[aria-checked=true] .pay-dot{background:var(--gold);box-shadow:inset 0 0 0 3px var(--lacquer);border-color:var(--gold)}
+.pay-total{display:flex;justify-content:space-between;align-items:baseline;margin:14px 2px 0;color:var(--paper-dim);font-size:13px}
+.pay-total b{font-family:var(--font-serif);font-size:24px;color:var(--gold)}
+.pay-go{width:100%;margin-top:10px}
+.pay-note{display:none;margin-top:8px;font-size:12px;color:var(--paper-dim);text-align:center}.pay-note.on{display:block;color:var(--gold)}
+.or{display:flex;align-items:center;gap:12px;color:var(--paper-dim);font-size:12px;margin:20px 0 16px;letter-spacing:.2em}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--gold-soft)}
+.close{position:absolute;right:12px;top:12px;width:36px;height:36px;display:grid;place-items:center;background:none;border:0;cursor:pointer;color:var(--paper-dim)}
+.close svg{width:18px;height:18px;display:block}
+.fine{text-align:center;font-size:12px;color:var(--paper-dim);margin-top:14px}
+.fine a{color:var(--gold);text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+
+@media (max-width:900px){
+  .hero .wrap{grid-template-columns:1fr;padding-top:32px;padding-bottom:36px}
+  .eps{grid-template-columns:repeat(2,1fr);gap:12px}
+  .seasons{grid-template-columns:1fr}
+  .watch{grid-template-columns:1fr}
+  .chat{position:static;height:560px}
+  .nav{display:none}
+  .mnav{display:block}
+  .top .wrap{height:60px}
+  .bar .grow{display:none}
+  .bar .sel,.bar .sel select{width:100%}
+  .bar{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .bar .btn.sm{padding:0 6px;white-space:nowrap}
+  .bar .sel{grid-column:span 2}
+  .sub.on-frame{bottom:4%}
+}
+@media (max-width:480px){
+  .brand span,.brand b{white-space:nowrap}.btn.sm{white-space:nowrap}.top .wrap{gap:10px}.brand{font-size:17px;gap:8px}
+  .sub.on-frame .serif{font-size:14px!important}
+  .wrap{padding-left:16px;padding-right:16px}
+  .sub .ja{font-size:20px}
+  .plans,.pay{grid-template-columns:1fr}
+  .modal{padding:30px 20px 22px}
+  .points span.l{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<!--pv:top-->
+<style>
+#pvbar{position:relative;z-index:60;background:#10141b;color:#E9ECEF;font:12px/1.5 -apple-system,"PingFang SC","Hiragino Sans GB","Noto Sans SC",system-ui,sans-serif}
+#pvbar .in{max-width:1280px;margin:0 auto;padding:6px 16px;display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap}
+#pvbar b{color:#fff;font-weight:700;white-space:nowrap}
+#pvbar .tag{background:#2B3340;color:#C9D1DB;border-radius:3px;padding:0 6px;font-size:11px;letter-spacing:.06em}
+#pvbar .tip{color:#BFC7D1;flex:1 1 260px;min-width:0}
+#pvbar nav{display:flex;gap:4px;flex-wrap:wrap}
+#pvbar nav a,#pvbar nav span{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:3px;border:1px solid #3A4352;color:#E9ECEF;text-decoration:none;white-space:nowrap}
+#pvbar nav a:hover{border-color:#8FA0B5;background:#1B222D}
+#pvbar nav span{background:#F2F4F7;color:#10141b;border-color:#F2F4F7;font-weight:700}
+#pvbar a:focus-visible{outline:2px solid #8FD0FF;outline-offset:1px}
+.scrim{padding-top:calc(var(--pvh,0px) + 12px)!important}
+.scrim .modal{max-height:calc(100vh - var(--pvh,0px) - 24px)!important}
+.pay-label{margin-top:16px;font-size:13px;font-weight:700;letter-spacing:.08em}
+.pay-label small{font-weight:400;opacity:.75;letter-spacing:0;margin-left:6px}
+@media (max-width:640px){#pvbar .in{padding:6px 12px}#pvbar .tip{order:3;flex-basis:100%}#pvbar nav{margin-left:0}}
+</style>
+<div id="pvbar" role="region" aria-label="预览条"><div class="in">
+<span class="tag">预览</span><b>方向 A · 朱墙</b><span class="tip">暗红朱漆 + 金线窗棂，宫廷夜戏氛围最浓。</span>
+<nav aria-label="切换方向"><span aria-current="page">A 朱墙</span><a href="../b/" data-dir="b">B 药草手帖</a><a href="../c/" data-dir="c">C 本草誌</a><a href="../d/" data-dir="d">D 推荐方案</a><a href="../" data-root>入口</a></nav>
+</div></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-wallet" viewBox="0 0 16 16"><rect x="2" y="4" width="12" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.5 4.2L11 2.6v1.6M10.5 8.5h3.5v2h-3.5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+<symbol id="i-card" viewBox="0 0 16 16"><rect x="1.8" y="3.5" width="12.4" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2 6.6h12M4 10.2h3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+</defs></svg>
+<script>window.PV={"titles":["猫猫","焦躁的药师","幽灵骚动","恫吓","暗中活跃","园游会","归乡","麦秆","自杀还是他杀","蜂蜜","二分为一","宦官与妓女","外廷勤务","新淑妃","脍","铅","逛街","罗汉","偶然还是必然","曼陀罗华","赎身作战","蓝蔷薇","凤仙花与酢浆草","壬氏与猫猫"],"plans":{"season1":{"name":"第一季","price":98},"all":{"name":"全部季","price":198}}};</script>
+<!--/pv:top-->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-chev" viewBox="0 0 16 16"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z" fill="currentColor"/></symbol>
+  <symbol id="i-x" viewBox="0 0 18 18"><path d="M3 3l12 12M15 3L3 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 4.5v4M8 10.8v.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-send" viewBox="0 0 16 16"><path d="M2 8l12-5-4.5 11L7.5 9.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+  <symbol id="i-coin" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="5.5" y="5.5" width="5" height="5" fill="none" stroke="currentColor" stroke-width="1.2"/></symbol>
+</defs></svg>
+
+<header class="top">
+  <div class="wrap">
+    <button class="brand" data-go="home" aria-label="返回猫猫教室首页" style="background:none;border:0;padding:0;cursor:pointer"><i class="serif">猫</i><span>猫猫教室</span></button>
+    <nav class="nav" aria-label="主导航">
+      <button data-go="home" aria-current="page">选集</button>
+      <button data-go="watch">播放页</button>
+    </nav>
+    <span class="grow"></span>
+    <span class="points" title="AI 点数"><svg width="16" height="16" aria-hidden="true"><use href="#i-coin"/></svg><b>1,280</b><span class="l">点</span></span>
+    <button class="btn sm" data-open="modal">输入激活码</button>
+  </div>
+  <nav class="mnav" aria-label="移动导航"><div class="wrap">
+    <button data-go="home" aria-current="page">选集</button>
+    <button data-go="watch">播放页</button>
+  </div></nav>
+</header>
+
+<!-- ===== 首页 / 选集 ===== -->
+<main id="v-home" class="view on">
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <div class="eyebrow">藥屋のひとりごと ・ 第一季</div>
+        <h1 class="serif">在后宫的药香里，<br><em>学会</em>真正的日语</h1>
+        <p class="lead">跟着猫猫走进宫廷。原声逐句精听、按 N5–N2 标注的时间轴知识卡、随时暂停发起语境 AI 批注，每一个「为什么这样说」都有答案。</p>
+        <div class="acts">
+          <button class="btn primary" data-go="watch"><svg aria-hidden="true"><use href="#i-play"/></svg>免费试看第 1 集</button>
+          <button class="btn" data-open="modal">解锁第一季</button>
+        </div>
+      </div>
+      <div style="position:relative">
+        <div class="lantern" aria-hidden="true"></div>
+        <div class="frame"><div class="roof"></div><span class="ph">占位画面 · 正式站不使用动画截图</span><div class="play"><svg aria-hidden="true"><use href="#i-play"/></svg></div></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="wrap">
+    <section class="sec" aria-labelledby="s1">
+      <div class="sec-h"><h2 id="s1">第一季</h2><span class="badge mute">共 24 话</span><span class="rule"></span>
+        <label class="sel"><span class="sr" style="position:absolute;left:-9999px">排序</span><select aria-label="排序"><option>按集数</option><option>按知识卡数量</option></select><svg aria-hidden="true"><use href="#i-chev"/></svg></label>
+      </div>
+      <div class="eps" id="eps"></div>
+      <div class="more"><button class="btn sm" id="ep-toggle" type="button">展开全部 24 集</button></div>
+    </section>
+
+    <section class="sec" aria-labelledby="s2">
+      <div class="sec-h"><h2 id="s2">后续篇章</h2><span class="rule"></span></div>
+      <div class="seasons">
+        <div class="panel season soon"><span class="badge mute">即将推出</span><h3>第二季</h3><p>内容制作中。上线后已购第一季的用户可优先通知。</p></div>
+        <div class="panel season soon"><span class="badge mute">即将推出</span><h3>第三季</h3><p>内容制作中。按季解锁，互不捆绑。</p></div>
+      </div>
+    </section>
+    <div class="foot">学习用站点 · 视频与字幕版权归原权利人 · 本页为视觉预览，画面为占位，不接后端与支付</div>
+  </div>
+</main>
+
+<!-- ===== 播放页 ===== -->
+<main id="v-watch" class="view">
+  <div class="wrap watch">
+    <div>
+      <div class="frame" style="box-shadow:0 0 0 5px var(--night),0 0 0 6px var(--gold-dim)">
+        <div class="roof"></div><span class="ph">占位画面</span>
+        <div class="sub on-frame"><span class="serif" style="font-size:20px"><ruby>緑青館<rt>ろくしょうかん</rt></ruby>に<ruby>薬<rt>くすり</rt></ruby>を<ruby>届<rt>とど</rt></ruby>けてくれないか</span></div>
+      </div>
+      <div class="seek" aria-label="进度"><i></i><u style="left:12%"></u><u style="left:27%"></u><u style="left:48%"></u><u style="left:71%"></u></div>
+      <div class="bar">
+        <button class="btn sm">上一句</button><button class="btn sm">重听本句</button><button class="btn primary sm"><svg aria-hidden="true"><use href="#i-play"/></svg>播放</button><button class="btn sm">下一句</button>
+        <span class="grow"></span>
+        <label class="sel"><select aria-label="倍速"><option>倍速 1×</option><option>0.75×</option><option>1.25×</option></select><svg aria-hidden="true"><use href="#i-chev"/></svg></label>
+        <label class="sel"><select aria-label="字幕"><option>日文 + 注音</option><option>日文</option><option>日中双语</option></select><svg aria-hidden="true"><use href="#i-chev"/></svg></label>
+      </div>
+      <div class="panel sub">
+        <div class="ja"><ruby>緑青館<rt>ろくしょうかん</rt></ruby>に<ruby>薬<rt>くすり</rt></ruby>を<ruby>届<rt>とど</rt></ruby>けてくれないか</div>
+        <div class="zh">能不能帮我把药送到绿青馆去？</div>
+      </div>
+      <div class="kc-legend"><h2 class="serif">时间轴知识卡</h2><span class="tags"><span class="badge seal">N5</span><span class="badge seal">N4</span><span class="badge seal">N3</span><span class="badge seal">N2</span></span></div>
+      <article class="panel kc">
+        <div class="kc-h"><h3>届けてくれないか</h3><span class="badge seal">N4</span><span class="badge">当前句</span><span class="badge">请求语气</span><span class="badge jade">02:42</span></div>
+        <p>「届ける」＋「てくれる」＋否定「ない」＋「か」，字面为「不能帮我送一下吗」。</p>
+        <p class="dim">长辈对家人的口吻：比命令「届けてくれ」柔和，比礼貌体「届けてくれますか」更亲近随意。</p>
+        <div class="bar"><button class="btn sm">跳到原声</button><button class="btn sm">问问猫猫</button></div>
+      </article>
+      <article class="panel kc">
+        <div class="kc-h"><h3>分かった</h3><span class="badge seal">N5</span><span class="badge">应答</span><span class="badge jade">02:46</span></div>
+        <p>「分かる」的た形。这里并不强调过去时，而是表示「现在已经听明白并接受了」。</p>
+        <p class="dim">口语里对家人或平辈常用「分かった / 分かったよ」，对长官则改用「承知しました」。</p>
+      </article>
+      <article class="panel kc">
+        <div class="kc-h"><h3>届けていただけませんか</h3><span class="badge seal">N2 拓展</span><span class="badge">敬语对照</span><span class="badge jade">02:42 关联</span></div>
+        <p>同一请求放到后宫侍女对上级官吏的场景中，需把「〜てくれないか」升级为谦让授受「〜ていただけませんか」，礼貌度与距离感一次拉满。</p>
+      </article>
+    </div>
+
+    <aside class="panel chat" aria-label="AI 对话">
+      <div class="chat-h"><div class="av serif">猫</div><div><strong>猫猫老师</strong><small>读着当前这一句回答</small></div><span class="grow" style="flex:1"></span>
+        <label class="sel"><select aria-label="模型"><option>标准</option><option>深度</option></select><svg aria-hidden="true"><use href="#i-chev"/></svg></label></div>
+      <div class="msgs">
+        <span class="ctx">第 1 集 · 02:42「届けてくれないか」</span>
+        <div class="msg me">为什么这里要用否定疑问？</div>
+        <div class="msg ai">因为这是委婉请求。<span class="jp">〜てくれないか</span> 把「帮我送一下」转成「不能帮我送吗」，给对方留了余地，是长辈对晚辈或家人最自然的说法。</div>
+        <div class="msg me">换成敬语怎么说？</div>
+        <div class="msg ai">对外人或上级可以用 <span class="jp">届けていただけませんか</span>；若只是礼貌一点的日常口语，用 <span class="jp">届けてくれませんか</span> 就够了。</div>
+      </div>
+      <div class="chips"><button class="chip">再举个例句</button><button class="chip">和「ください」区别</button></div>
+      <div class="cost"><span>本次约 12 点</span><span>余额 1,280 点</span></div>
+      <div class="composer"><input placeholder="问问这句话…" aria-label="提问"><button class="btn primary sm" aria-label="发送"><svg aria-hidden="true"><use href="#i-send"/></svg></button></div>
+    </aside>
+  </div>
+</main>
+
+<!-- ===== 付费 / 激活码弹窗 ===== -->
+<div class="scrim" id="modal" role="dialog" aria-modal="true" aria-labelledby="m-t">
+  <div class="panel modal" style="position:relative">
+    <button class="close" data-close aria-label="关闭"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+    <div class="seal-top">解</div>
+    <h2 id="m-t">解锁第一季</h2>
+    <p class="sub-t">24 话字幕与知识卡 · 按季买断，不自动续费</p>
+    <div class="plans" role="group" aria-label="方案">
+      <button class="plan" data-plan="season1" aria-pressed="true"><b>第一季</b><span>¥98 · 全 24 话</span></button>
+      <button class="plan" data-plan="all" aria-pressed="false"><b>全部季</b><span>¥198 · 含后续季</span></button>
+    </div>
+    <!--pv:pay-->
+<div class="pay-label" id="pay-label">支付方式 <small>默认支付宝</small></div>
+<div class="pay" role="radiogroup" aria-labelledby="pay-label">
+  <button type="button" class="pay-opt" role="radio" aria-checked="true" data-pay="alipay"><svg aria-hidden="true"><use href="#i-wallet"/></svg><span class="pay-t"><b>支付宝</b><small>扫码或跳转 App</small></span><i class="pay-dot" aria-hidden="true"></i></button>
+  <button type="button" class="pay-opt" role="radio" aria-checked="false" data-pay="card"><svg aria-hidden="true"><use href="#i-card"/></svg><span class="pay-t"><b>银行卡</b><small>借记卡 / 信用卡</small></span><i class="pay-dot" aria-hidden="true"></i></button>
+</div>
+<div class="pay-total"><span>应付 · <span id="pay-plan">第一季</span></span><b id="pay-amount">¥98.00</b></div>
+<button class="btn primary pay-go" type="button" id="pay-go">用支付宝支付 ¥98</button>
+<p class="pay-note" id="pay-note" role="status">预览站不接入支付，按钮不会扣款。价格为示意。</p>
+<!--/pv:pay-->
+    <div class="or">已有激活码</div>
+    <input class="field err" value="MAO-7Q2K-" aria-label="激活码" aria-invalid="true">
+    <div class="msg-err"><svg aria-hidden="true"><use href="#i-warn"/></svg>激活码不完整，应为 12 位。</div>
+    <button class="btn" style="width:100%;margin-top:14px">兑换</button>
+    <p class="fine">一个激活码最多绑定 N 台设备（数字待定） · <a href="#">用订单号找回</a></p>
+  </div>
+</div>
+
+<script>
+(function(){
+  var lock='<svg aria-hidden="true"><use href="#i-lock"/></svg>',eps=document.getElementById('eps'),eh='';
+  PV.titles.forEach(function(t,i){var n=(i<9?'0':'')+(i+1);
+    eh+=i===0?'<button class="ep" data-go="watch"><div class="th"><span class="badge seal">试看</span><b>'+n+'</b></div><div class="meta"><h3>第 '+n+' 话 · '+t+'</h3><p>164 张知识卡 · N5–N2 · 24:10</p></div></button>'
+    :'<button class="ep locked'+(i>=8?' more-ep':'')+'" data-open="modal"'+(i>=8?' hidden':'')+'><div class="th"><span class="badge">'+lock+'已锁定</span><b>'+n+'</b></div><div class="meta"><h3>第 '+n+' 话 · '+t+'</h3><p>知识卡整理中</p></div></button>'});
+  eps.innerHTML=eh;
+  document.getElementById('ep-toggle').addEventListener('click',function(){var x=this.dataset.on!=='1';this.dataset.on=x?'1':'';
+    eps.querySelectorAll('.more-ep').forEach(function(b){b.hidden=!x});this.textContent=x?'收起至前 8 话':'展开全部 24 集'});
+  var views={home:document.getElementById("v-home"),watch:document.getElementById("v-watch")},modal=document.getElementById('modal');
+  function go(v){for(var k in views)views[k].classList.toggle('on',k===v);
+    document.querySelectorAll('.nav button').forEach(function(b){b.toggleAttribute('aria-current',b.dataset.go===v);if(b.dataset.go===v)b.setAttribute('aria-current','page')});
+    window.scrollTo(0,0);try{history.replaceState(null,'','#'+v)}catch(e){}}
+  document.addEventListener('click',function(e){
+    var g=e.target.closest('[data-go]');if(g){modal.classList.remove('on');go(g.dataset.go);return}
+    if(e.target.closest('[data-open]')){modal.classList.add('on');return}
+    if(e.target.closest('[data-close]')||e.target===modal){modal.classList.remove('on');return}
+    var p=e.target.closest('.plan');if(p){document.querySelectorAll('.plan').forEach(function(x){x.setAttribute('aria-pressed',x===p)})}
+  });
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')modal.classList.remove('on')});
+  var h=location.hash.replace('#','');
+  if(h==='modal'||h==='paywall'){modal.classList.add('on')}else if(views[h]){go(h)}
+})();
+</script>
+<!--pv:logic-->
+<script>
+(function(){
+  var PAY={alipay:'支付宝',card:'银行卡'},plan='season1',pay='alipay';
+  function sync(){
+    var p=PV.plans[plan],amt=document.getElementById('pay-amount');if(!amt)return;
+    amt.textContent='¥'+p.price+'.00';
+    document.getElementById('pay-plan').textContent=p.name;
+    document.getElementById('pay-go').textContent='用'+PAY[pay]+'支付 ¥'+p.price;
+    document.querySelectorAll('.pay-opt').forEach(function(b){b.setAttribute('aria-checked',String(b.dataset.pay===pay))});
+  }
+  document.addEventListener('click',function(e){
+    var o=e.target.closest('.pay-opt');if(o){pay=o.dataset.pay;sync();return}
+    var p=e.target.closest('.plan[data-plan]');if(p){plan=p.dataset.plan;sync();return}
+    if(e.target.closest('#pay-go')){var n=document.getElementById('pay-note');n.classList.add('on');return}
+    var a=e.target.closest('#pvbar a[data-dir],#pvbar a[data-root]');
+    if(a&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey){e.preventDefault();location.href=a.getAttribute('href')+(a.hasAttribute('data-dir')?location.hash:'')}
+  });
+  document.addEventListener('keydown',function(e){
+    var o=e.target.closest&&e.target.closest('.pay-opt');if(!o||(e.key!=='ArrowRight'&&e.key!=='ArrowLeft'&&e.key!=='ArrowDown'&&e.key!=='ArrowUp'))return;
+    e.preventDefault();var all=[].slice.call(document.querySelectorAll('.pay-opt')),n=all[(all.indexOf(o)+1)%all.length];pay=n.dataset.pay;sync();n.focus();
+  });
+  var bar=document.getElementById('pvbar');function pvh(){document.documentElement.style.setProperty('--pvh',bar.offsetHeight+'px')}pvh();window.addEventListener('resize',pvh);
+  window.addEventListener('hashchange',function(){location.reload()});
+  sync();
+})();
+</script>
+<!--/pv:logic-->
+</body>
+</html>

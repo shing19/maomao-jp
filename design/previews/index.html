@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="data:,">
+<meta name="color-scheme" content="light dark">
+<title>猫猫教室 · 视觉方向预览</title>
+<style>
+:root{--bg:#F5F5F2;--card:#FFFFFF;--ink:#1A2029;--ink2:#4A5563;--rule:#D8DCD6;--accent:#135045;--chip:#EEF1EC}
+@media (prefers-color-scheme:dark){:root{--bg:#12161D;--card:#1A202B;--ink:#E8ECF1;--ink2:#AEB9C6;--rule:#2F3847;--accent:#8AD4C3;--chip:#232B38}}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.75 -apple-system,"PingFang SC","Hiragino Sans GB","Noto Sans SC",system-ui,sans-serif;min-height:100vh}
+.wrap{max-width:1040px;margin:0 auto;padding:40px 20px 56px}
+h1{font-size:clamp(26px,4vw,36px);line-height:1.3;letter-spacing:.02em}
+.lead{color:var(--ink2);margin-top:10px;max-width:40em}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:30px}
+.card{display:flex;flex-direction:column;gap:12px;background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:22px 22px 20px}
+.card.rec{border:2px solid var(--accent)}
+.card h2{font-size:21px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.k{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:4px;background:var(--ink);color:var(--bg);font-weight:800;font-size:16px}
+.badge{font-size:12px;font-weight:700;color:var(--accent);border:1px solid var(--accent);border-radius:3px;padding:0 7px;line-height:20px}
+.card p{color:var(--ink2)}
+.sw{display:flex;gap:6px}.sw i{width:26px;height:26px;border-radius:50%;border:1px solid rgba(0,0,0,.18)}
+.links{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
+.links a{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:4px;border:1px solid var(--ink);color:var(--ink);text-decoration:none;font-weight:600;background:var(--chip)}
+.links a:first-child{background:var(--ink);color:var(--bg)}
+.links a:hover{border-color:var(--accent)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.note{margin-top:28px;padding-top:16px;border-top:1px solid var(--rule);color:var(--ink2);font-size:13px}
+@media (max-width:720px){.grid{grid-template-columns:1fr}.wrap{padding-top:28px}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>猫猫教室 · 四个视觉方向</h1>
+  <p class="lead">四个方向用同一套页面结构和同一份示例数据，只换视觉。每个方向都有三个页面：首页（选集）、播放页（占位视频 + 字幕 + 知识卡 + AI 对话）、付费墙（选集锁定 + 购买框）。页面顶部的预览条可以随时切到别的方向，停留在同一个页面。</p>
+  <div class="grid">
+    <section class="card">
+      <h2><span class="k">A</span>朱墙</h2>
+      <p>暗红朱漆 + 金线窗棂，宫廷夜戏氛围最浓；偏厚重，适合当作氛围参考。</p>
+      <div class="sw" aria-hidden="true"><i style="background:#1B1017"></i><i style="background:#6A2430"></i><i style="background:#D2AB62"></i><i style="background:#F4E4CC"></i></div>
+      <div class="links"><a href="a/#home">首页</a><a href="a/#watch">播放页</a><a href="a/#paywall">付费墙</a></div>
+    </section>
+    <section class="card">
+      <h2><span class="k">B</span>药草手帖</h2>
+      <p>暖和纸 + 绿青药柜，花街药铺的手账感；辨识度最高，拟物元素较多。</p>
+      <div class="sw" aria-hidden="true"><i style="background:#F3EBD8"></i><i style="background:#3C7662"></i><i style="background:#C8A875"></i><i style="background:#B2342B"></i></div>
+      <div class="links"><a href="b/#home">首页</a><a href="b/#watch">播放页</a><a href="b/#paywall">付费墙</a></div>
+    </section>
+    <section class="card">
+      <h2><span class="k">C</span>本草誌</h2>
+      <p>素白细线的编辑风，长时间精读最清爽，对比度全量达标；第一眼氛围偏冷静。</p>
+      <div class="sw" aria-hidden="true"><i style="background:#F7F8F5"></i><i style="background:#1B6B5C"></i><i style="background:#171E29"></i><i style="background:#B9372E"></i></div>
+      <div class="links"><a href="c/#home">首页</a><a href="c/#watch">播放页</a><a href="c/#paywall">付费墙</a></div>
+    </section>
+    <section class="card rec">
+      <h2><span class="k">D</span>推荐方案 <span class="badge">推荐</span></h2>
+      <p>C 的骨架与排版，加 B 的暖纸底色和克制的朱印点缀，右上角可切换「夜读」深色主题，选择会被记住。</p>
+      <div class="sw" aria-hidden="true"><i style="background:#F6F4ED"></i><i style="background:#1B6B5C"></i><i style="background:#B2342B"></i><i style="background:#141923"></i></div>
+      <div class="links"><a href="d/#home">首页</a><a href="d/#watch">播放页</a><a href="d/#paywall">付费墙</a></div>
+    </section>
+  </div>
+  <p class="note">这是视觉预览：纯静态页面，不接后端、不接支付；视频区是占位，不使用任何动画截图或版权素材；价格为示意。预览期结束后会撤下。</p>
+</main>
+</body>
+</html>
